@@ -83,9 +83,11 @@ body{font-size:13px;line-height:1.35;font-family:Geist,var(--font-sans);padding-
 /* bottom dock — Axiom-style 32px status bar */
 #paperBar.paperbar,.paperbar.dock{
   position:fixed;left:0;right:0;bottom:0;top:auto;z-index:40;height:var(--dock-h);
-  display:flex;align-items:center;gap:10px;width:100%;margin:0;padding:0 12px;
+  display:flex;align-items:center;flex-wrap:nowrap;gap:10px;width:100%;margin:0;padding:0 12px;
   background:#111318;border:0;border-top:1px solid #1e222b;color:#c8c9d1;
-  font:12px var(--font-sans);cursor:default;text-align:left;box-shadow:none}
+  font:12px var(--font-sans);cursor:default;text-align:left;box-shadow:none;
+  overflow-x:auto;overflow-y:hidden;white-space:nowrap;min-width:0}
+#paperBar.paperbar>*,.paperbar.dock>*{flex:0 0 auto;white-space:nowrap}
 .paperbar b{font-weight:600;font-variant-numeric:tabular-nums;color:#f9f9f8}
 .paperbar small,.paperbar #pbBarHint{margin-left:auto;color:#76798b;font-size:11px;letter-spacing:.01em}
 .paperbar .up{color:#14ab7d}.paperbar .dn{color:#ec397a}

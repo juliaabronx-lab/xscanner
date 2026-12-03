@@ -123,14 +123,40 @@ def cached_px(mint, *, now=None):
     return None, None
 
 
+HINT_SAME_BAND = 0.03  # cache within 3% of the displayed price is the same tick at lower precision
+
+
+def _same_displayed_tick(hint, cache):
+    """True when the cache is the displayed price rounded, truncated, or close enough that the user cannot tell them apart."""
+    h, c = _num(hint), _num(cache)
+    if not h or not c or h <= 0 or c <= 0:
+        return False
+    if abs(c - h) / h <= HINT_SAME_BAND:
+        return True
+    text = format(c, ".15g").lower().split("e")[0].replace("-", "").replace(".", "").lstrip("0")
+    n = max(1, len(text) if text else 1)
+    try:
+        rounded = float(format(h, f".{n}g"))
+    except (ValueError, OverflowError):
+        return False
+    return abs(c - rounded) <= max(abs(c), 1e-30) * 5 * 10 ** (-n)
+
+
 def resolve_px(mint, hint, *, now=None):
-    """Prefer a fresh server cache. Otherwise use the price the page is already showing."""
+    """Use the price the page is showing when the client sent one.
+
+    A fresh server cache wins only when it is a genuinely different tick (outside HINT_SAME_BAND and not just
+    the same number at fewer significant figures). Never replace a full-precision displayed price with a
+    rounded copy of itself. Slippage is applied later, on top of this spot.
+    """
+    hint_n = _num(hint)
     px, src = cached_px(mint, now=now)
+    if hint_n and hint_n > 0:
+        if not px or _same_displayed_tick(hint_n, px):
+            return hint_n, "displayed"
+        return px, src
     if px:
         return px, src
-    hint_n = _num(hint)
-    if hint_n and hint_n > 0:
-        return hint_n, "displayed"
     return None, None
 
 

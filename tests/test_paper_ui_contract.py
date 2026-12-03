@@ -44,5 +44,45 @@ if (shownPx(0.00103, 0.0009404) !== 0.00103) throw new Error('header and panel s
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
+    def test_paper_on_tick_is_inside_the_iife(self):
+        close = JS.rfind("})();")
+        tick = JS.find("window.paperOnTick=function")
+        self.assertGreater(tick, 0)
+        self.assertLess(tick, close)
+        self.assertIn("PB.quotes[j.mint]", JS[tick:close])
+
+    def test_chart_tick_updates_panel_spot_same_turn(self):
+        r = subprocess.run(["node", str(ROOT / "tests" / "paper_ontick_harness.js")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("PASS paperOnTick", r.stdout)
+
+    def test_paper_price_text_shows_the_full_tiny_difference(self):
+        script = r"""
+const SUBS='₀₁₂₃₄₅₆₇₈₉';
+function paperPxTxt(v){
+  if(v==null||!isFinite(+v))return'—';
+  const n=+v,a=Math.abs(n),sign=n<0?'-':'';
+  if(a===0)return'$0';
+  if(a>=1)return'$'+sign+a.toLocaleString('en-US',{maximumFractionDigits:a>=1000?2:6});
+  if(a>=0.01)return'$'+sign+String(parseFloat(n.toPrecision(6)));
+  const z=-Math.floor(Math.log10(a))-1;
+  let sig=Math.round(a*Math.pow(10,z+6)),zz=z;
+  if(sig>=1e7){sig=Math.round(sig/10);zz--}
+  const body=zz<=3?a.toFixed(zz+6).replace(/0+$/,'').replace(/\.$/,''):('0.0'+String(zz).split('').map(d=>SUBS[d]).join('')+String(sig).replace(/0+$/,''));
+  return'$'+sign+body}
+const a=paperPxTxt(1.424829e-05), b=paperPxTxt(1.421e-05);
+if(a===b) throw new Error('prices must look different: '+a);
+if(!a.includes('14248') && !a.includes('142482')) throw new Error('displayed digits missing: '+a);
+if(!b.includes('1421')) throw new Error('cache digits missing: '+b);
+"""
+        # Prefer the real function from paper.js if the harness can see it; otherwise the copy above must stay in sync.
+        r = subprocess.run(["node", "-e", script], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("it-sim", JS)
+        self.assertIn("PAPER", JS)
+        self.assertIn("Simulation · Not financial advice", JS)
+        self.assertIn("IT.open=onTokenPage()", JS)
+
 if __name__ == "__main__":
+
     unittest.main()

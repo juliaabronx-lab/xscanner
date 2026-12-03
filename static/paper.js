@@ -21,7 +21,20 @@ function clsPn(v){return v==null?'':(+v>=0?'up':'dn')}
 function fmtQty(v){if(v==null||!isFinite(+v))return'—';const n=+v,a=Math.abs(n);if(a>=1e9)return(n/1e9).toFixed(2)+'B';if(a>=1e6)return(n/1e6).toFixed(2)+'M';if(a>=1e3)return(n/1e3).toFixed(2)+'K';if(a>=1)return n.toFixed(2);return n.toPrecision(3)}
 function when(ts){if(!ts)return'—';try{return new Date(ts*1000).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return'—'}}
 function settings(){return(PB.acct&&PB.acct.settings)||{slippage_bps:150,priority_fee_sol:0.001,platform_fee_bps:100,exec_delay_ms:700}}
-function pxTxt(v){try{return fmtPx(v)}catch(e){return v==null||!isFinite(+v)?'—':String(v)}}
+function paperPxTxt(v){
+  /* Subscript style like fmtPx, but 6 significant digits so a displayed 1.424829e-05 and a 4-sig cache 1.421e-05 stay visually distinct. */
+  if(v==null||!isFinite(+v))return'—';
+  const n=+v,a=Math.abs(n),sign=n<0?'-':'';
+  if(a===0)return'$0';
+  if(a>=1)return'$'+sign+a.toLocaleString('en-US',{maximumFractionDigits:a>=1000?2:6});
+  if(a>=0.01)return'$'+sign+String(parseFloat(n.toPrecision(6)));
+  const SUBS='₀₁₂₃₄₅₆₇₈₉';
+  const z=-Math.floor(Math.log10(a))-1;
+  let sig=Math.round(a*Math.pow(10,z+6)),zz=z;
+  if(sig>=1e7){sig=Math.round(sig/10);zz--}
+  const body=zz<=3?a.toFixed(zz+6).replace(/0+$/,'').replace(/\.$/,''):('0.0'+String(zz).split('').map(d=>SUBS[d]).join('')+String(sig).replace(/0+$/,''));
+  return'$'+sign+body}
+function pxTxt(v){try{return paperPxTxt(v)}catch(e){try{return fmtPx(v)}catch(e2){return v==null||!isFinite(+v)?'—':String(v)}}}
 function mcTxt(v){const n=+v;if(!isFinite(n)||n<=0)return'—';if(n>=1e9)return'$'+(n/1e9).toFixed(2)+'B';if(n>=1e6)return'$'+(n/1e6).toFixed(2)+'M';if(n>=1e3)return'$'+(n/1e3).toFixed(1)+'K';return '$'+n.toFixed(0)}
 function posOf(mint){return PB.acct&&PB.acct.positions&&PB.acct.positions[mint]}
 function rowOf(mint){return((PB.summary&&PB.summary.positions)||[]).find(r=>r.mint===mint)}
@@ -38,8 +51,13 @@ function fillMsg(f){if(!f)return'Paper book updated.';
   if(f.side==='settings')return'Paper settings saved.';
   if(f.side==='cancel')return'Limit cancelled. Reserved paper funds are back in cash.';
   if(f.side==='limit')return'Limit placed. It fills only if the live price crosses it.';
-  if(f.side==='buy'){const mc=PB.token&&PB.token.mint===f.mint&&PB.token.market&&PB.token.market.mc;return 'BUY: '+solTxt(f.sol)+' @ MC '+(mc?mcTxt(mc):pxTxt(f.fill_px_usd))}
-  if(f.side==='sell'){const mc=PB.token&&PB.token.mint===f.mint&&PB.token.market&&PB.token.market.mc;return 'SELL @ MC '+(mc?mcTxt(mc):pxTxt(f.fill_px_usd))}
+  if(f.side==='buy'||f.side==='sell'){
+    const side=f.side==='buy'?('BUY: '+solTxt(f.sol)):'SELL';
+    const spot=f.px_usd,fill=f.fill_px_usd;
+    const px=spot?(' @ '+paperPxTxt(spot)):(fill?(' @ '+paperPxTxt(fill)):'');
+    const after=(fill&&spot&&Math.abs(fill-spot)/spot>1e-12)?' → fill '+paperPxTxt(fill)+' after slip':'';
+    return side+px+after}
+
   return'Paper book updated.'}
 
 async function refreshCsrf(){
@@ -111,20 +129,27 @@ function nudgeOff(el){
 }
 function placePnl(el){
   if(pnlMobile()){el.style.left='';el.style.top='';el.style.transform='';return}
+  if(!pnlShouldShow()){el.classList.add('hidden');return}
+  let restored=false;
   if(!el.dataset.placed){
     el.dataset.placed='1';
     try{const pos=JSON.parse(localStorage.getItem('xs_pnl_pos_v1')||'null');
-      if(pos&&pos.left&&pos.top){el.style.left=pos.left;el.style.top=pos.top;el.style.transform='none'}}catch(e){}
+      if(pos&&pos.left&&pos.top){el.style.left=pos.left;el.style.top=pos.top;el.style.transform='none';restored=true}}catch(e){}
+    if(restored){
+      const r=el.getBoundingClientRect();
+      if(tradeBlockers().filter(n=>n!==el).some(n=>rectsHit(r,n.getBoundingClientRect()))){
+        el.style.left='';el.style.top='';restored=false;
+        try{localStorage.removeItem('xs_pnl_pos_v1')}catch(e){}}
+    }
   }
   if(!el.style.left){
     const panel=document.getElementById('itCard');
-    const bar=document.querySelector('.chartcard .tfs');
     const chart=document.querySelector('.chartcard')||document.querySelector('#chWrap');
     const pr=panel&&!panel.classList.contains('hidden')?panel.getBoundingClientRect():null;
-    const br=bar?bar.getBoundingClientRect():null;
     const cr=chart?chart.getBoundingClientRect():null;
-    const left=pr?pr.right+12:(cr?cr.left+12:16);
-    const top=br?br.bottom+8:(cr?cr.top+52:120);
+    const safe=chartControlsBottom();
+    const left=pr?pr.right+12:(cr?Math.max(cr.left+12, (cr.right||0)-240):16);
+    const top=Math.max(safe?safe+8:0, pr?pr.top:(cr?cr.top+52:120));
     el.style.left=left+'px';el.style.top=top+'px';el.style.transform='none';
   }
   nudgeOff(el);
@@ -148,14 +173,16 @@ function bindPnlDrag(el){
     if(!el._drag||(e.pointerId!=null&&e.pointerId!==el._drag.pid))return;
     el._drag=null;el.classList.remove('pnl-drag');
     nudgeOff(el);
-    try{localStorage.setItem('xs_pnl_pos_v1',JSON.stringify({left:el.style.left,top:el.style.top}))}catch(err){}
+    const r=el.getBoundingClientRect();
+    const hit=tradeBlockers().filter(n=>n!==el).some(n=>rectsHit(r,n.getBoundingClientRect()));
+    try{if(hit)localStorage.removeItem('xs_pnl_pos_v1');else localStorage.setItem('xs_pnl_pos_v1',JSON.stringify({left:el.style.left,top:el.style.top}))}catch(err){}
   };
   el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
 }
 function paintPnlCard(){
   let el=document.getElementById('pnlCard');
   if(!el){el=document.createElement('div');el.id='pnlCard';el.className='pnl-card';el.innerHTML='<div class="pnl-row"><div><span>BALANCE</span><b id="pnlBal">0</b></div><div><span>PNL</span><b id="pnlPnL">0</b></div></div><div class="pnl-pos" id="pnlPos"></div>';document.body.appendChild(el);bindPnlDrag(el)}
-  const show=onTokenPage();
+  const show=pnlShouldShow();
   el.classList.toggle('hidden',!show);
   if(show)placePnl(el);
   const a=PB.acct,cash=a?a.cash_sol:0,u=liveUnrealized()||0,r=a?a.realized_sol:0;
@@ -493,7 +520,13 @@ function bindCal(el){
   el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
 }
 function rectsHit(a,b){if(!a||!b||a.width<2||b.width<2)return false;return !(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)}
-function tradeBlockers(){return [...document.querySelectorAll('#itCard:not(.hidden), .chartcard .tfs, #chLegend')].filter(n=>n.getBoundingClientRect().width>2)}
+function tradeBlockers(){return [...document.querySelectorAll('#itCard:not(.hidden), .chartcard .tfs, .chhead, #chLegend, .ch-legend, .ch-hud, .tk-head, .tk-stats')].filter(n=>n.getBoundingClientRect().width>2)}
+function chartControlsBottom(){
+  let bottom=0;
+  for(const n of document.querySelectorAll('.chhead, .chartcard .tfs, .ch-legend, .ch-hud, #chLegend, .tk-head, .tk-stats')){
+    const r=n.getBoundingClientRect();if(r.width>2)bottom=Math.max(bottom,r.bottom)}
+  return bottom}
+function pnlShouldShow(){return !!(typeof IT!=='undefined'&&IT.open&&onTokenPage())}
 function defaultCalPos(el){
   const blockers=tradeBlockers();
   try{const pos=JSON.parse(localStorage.getItem('xs_cal_pos_v1')||'null');
@@ -769,6 +802,7 @@ function itCardHTML(){
   const more=[2,3,5,10].filter(v=>am.indexOf(v)<0);
   return `<div class="it-head" data-itdrag="1">
       <span class="it-brand">xScanner</span>
+      <span class="pb-tag it-paper-tag">PAPER</span>
       <span class="it-bal" id="itBal">${mark}<b>${cash}</b></span>
       <button type="button" class="it-ico" id="itLim" title="Limit orders" aria-label="Limit orders">⇄</button>
       <span class="it-gear"><button type="button" class="it-ico" id="itGear" title="Settings" aria-label="Settings">⚙</button>
@@ -781,6 +815,7 @@ function itCardHTML(){
         </div></span>
       <button type="button" class="it-ico" id="itClose" title="Close" aria-label="Close">×</button>
     </div>
+    <p class="it-sim">Simulation · Not financial advice</p>
     <div class="it-tabs" role="tablist">${['P1','P2','P3'].map(k=>`<button type="button" data-ittab="${k}" class="${k===IT.tab?'on':''}">${k}</button>`).join('')}</div>
     <div class="it-edit ${IT.editing?'':'hidden'}" id="itEditBox">
       <div class="it-edit-row">${[0,1,2,3].map(i=>`<input data-itedit="${i}" type="number" min="0" step="any" value="${am[i]}">`).join('')}</div>
@@ -821,7 +856,7 @@ function ensureInstant(){
     el.id='itCard';
     el.className='it-card hidden';
     el.setAttribute('role','dialog');
-    el.setAttribute('aria-label','Instant Paper Trade');
+    el.setAttribute('aria-label','Instant Paper Trade — simulation, not financial advice');
     document.body.appendChild(el);
     el.innerHTML=itCardHTML();
     bindInstant(el);
@@ -866,11 +901,13 @@ function bindInstant(el){
     const x=Math.max(8,Math.min(window.innerWidth-el.offsetWidth-8,e.clientX-IT.drag.dx));
     const y=Math.max(8,Math.min(window.innerHeight-el.offsetHeight-8,e.clientY-IT.drag.dy));
     el.style.left=x+'px';el.style.top=y+'px';el.style.right='auto';el.style.bottom='auto';
+    clampInstantPos(el);
   });
   const end=e=>{
     if(!IT.drag)return;
     if(IT.drag.pid!=null&&e.pointerId!==IT.drag.pid&&e.type==='pointerup')return;
     el.classList.remove('it-drag');
+    clampInstantPos(el);
     try{itSave('xs_instant_pos_v1',{left:el.style.left,top:el.style.top,width:el.style.width})}catch(err){}
     IT.drag=null;
   };
@@ -883,6 +920,15 @@ function rebuildInstant(){
   IT.bound=false;bindInstant(el);paintInstant();
 }
 function onTokenPage(){if(PB.nav&&PB.nav!=='token')return false;return /^\/token\//.test(location.pathname)||document.documentElement.dataset.view==='token'}
+function clampInstantPos(el){
+  if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';return}
+  const w=el.offsetWidth||290,h=el.offsetHeight||320;
+  const safe=chartControlsBottom();
+  let left=Math.max(8,Math.min(window.innerWidth-w-8,parseFloat(el.style.left)||16));
+  let top=Math.max(8,Math.min(window.innerHeight-h-8,parseFloat(el.style.top)||72));
+  if(safe&&top<safe+8)top=Math.min(window.innerHeight-h-8,safe+8);
+  el.style.left=left+'px';el.style.top=top+'px';el.style.right='auto';el.style.bottom='auto';
+}
 function defaultInstantPos(el){
   if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';return}
   try{
@@ -893,13 +939,12 @@ function defaultInstantPos(el){
     const chart=document.querySelector('.chartcard')||document.querySelector('#chWrap');
     const w=290;
     let left=16,top=72;
-    if(chart){const r=chart.getBoundingClientRect();left=Math.max(16,r.left+12);top=Math.max(64,r.top+12)}
+    const safe=chartControlsBottom();
+    if(chart){const r=chart.getBoundingClientRect();left=Math.max(16,r.left+12);top=Math.max(64,safe?safe+8:r.top+48)}
+    else if(safe)top=Math.max(64,safe+8);
     el.style.left=left+'px';el.style.top=top+'px';el.style.width=w+'px';el.style.right='auto';el.style.bottom='auto';
   }
-  const w=el.offsetWidth||290,h=el.offsetHeight||320;
-  const left=Math.max(8,Math.min(window.innerWidth-w-8,parseFloat(el.style.left)||16));
-  const top=Math.max(8,Math.min(window.innerHeight-h-8,parseFloat(el.style.top)||72));
-  el.style.left=left+'px';el.style.top=top+'px';
+  clampInstantPos(el);
 }
 async function placeLimitFromCard(){
   const t=itTarget();if(!t||!t.mint){toast('Open a token first.','dn');return}
@@ -919,6 +964,7 @@ function setInstantOpen(on){
   el.classList.toggle('hidden',!(IT.open&&onTokenPage()));
   el.setAttribute('aria-hidden',IT.open?'false':'true');
   if(IT.open&&onTokenPage()){defaultInstantPos(el);paintInstant()}
+  try{paintPnlCard()}catch(e){}
   document.querySelectorAll('#itToggle,#dockInstant').forEach(b=>{
     if(!b)return;b.classList.toggle('on',IT.open);b.setAttribute('aria-pressed',IT.open?'true':'false');
   });
@@ -1058,7 +1104,7 @@ window.paperOnNavigate=function(v){
   const el=document.getElementById('itCard');
   if(el)el.classList.toggle('hidden',!(IT.open&&onTokenPage()));
   const pnl=document.getElementById('pnlCard');
-  if(pnl)pnl.classList.toggle('hidden',!onTokenPage());
+  if(pnl)pnl.classList.toggle('hidden',!pnlShouldShow());
 };
 window.paperEnsureCsrf=function(){return PB.csrf?Promise.resolve(PB.csrf):(PB.csrfReady=refreshCsrf())};
 window.paperLeaveToken=function(){try{if(typeof setCalOpen==='function')setCalOpen(false)}catch(e){}PB.token=null;PB.entryLine=null;paintInstant()};
@@ -1112,11 +1158,8 @@ window.paperOnAuth=function(user){
   const hook=()=>{const s=window.show;if(!s||s._paperWrapped)return;const w=function(){try{window.paperOnNavigate&&window.paperOnNavigate.apply(null,arguments)}catch(e){}return s.apply(this,arguments)};w._paperWrapped=true;window.show=w};
   hook();document.addEventListener('DOMContentLoaded',hook);
 })();
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
-})();
-
-
 window.paperOnTick=function(j){
+  // fix22: must close over PB / paintInstant (defined in this IIFE). A hook declared after })(); threw ReferenceError and the panel lagged the header.
   if(!j||!j.mint||!(+j.px>0))return;
   const now=Date.now()/1000;
   if(window.xsSetQuote)window.xsSetQuote(j.mint,+j.px,{src:'tick',mc:j.mc});
@@ -1125,3 +1168,5 @@ window.paperOnTick=function(j){
   if(PB.token&&PB.token.mint===j.mint&&PB.token.market){PB.token.market.px=+j.px;if(j.mc!=null)PB.token.market.mc=j.mc}
   try{paintInstant();paintBar();if(typeof paintChart==='function')paintChart();if(typeof updatePanelFigures==='function')updatePanelFigures()}catch(e){}
 };
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+})();
