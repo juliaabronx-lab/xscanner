@@ -88,11 +88,13 @@ $('#wlAdd').onsubmit=async e=>{e.preventDefault();const v=$('#wlIn').value.trim(
 
 // ===================================================================== PULSE
 const P={rows:new Map(),cols:{new:[],final:[],migrated:[]},ver:0,h:'',busy:false,els:new Map(),seg:'new',warming:true,okAt:0,first:true,src:null,filt:null,stale:0};
-const DEF_F={minLiq:0,minMc:0,maxMc:0,maxTop10:0,maxDev:0,maxAge:0,minHolders:0,minTx:0,hideBundled:false,hasSocials:false};
+const DEF_F={minLiq:0,minMc:0,maxMc:0,maxTop10:0,maxDev:0,maxAge:0,minHolders:0,minTx:0,hideBundled:false,hasSocials:false,lpOff:[]};
 const BUILTIN={'All':{},'Hide dust':{minLiq:1000},'Clean':{minLiq:3000,maxTop10:30,maxDev:5,hideBundled:true},'Fresh + socials':{maxAge:30,hasSocials:true,minLiq:2000},'Active':{minLiq:5000,minTx:40,minHolders:60},'Low cap':{maxMc:30000,minLiq:2500,hideBundled:true}};
-P.filt={...DEF_F,...LS('xs_pulse_filters_v1',{minLiq:1000})};
+// launchpads: lpOff lists the launchpads the viewer switched OFF; [] = every launchpad (default). No hidden minimum liquidity any more.
+P.filt={...DEF_F,...LS('xs_pulse_filters_v1',{})};if(!Array.isArray(P.filt.lpOff))P.filt.lpOff=[];
+P.lps={};
 let presets=LS('xs_pulse_presets_v1',{});
-let activePreset=LS('xs_pulse_active_v1','Hide dust');
+let activePreset=LS('xs_pulse_active_v1','All');
 const fNum=v=>{v=parseFloat(v);return isFinite(v)&&v>0?v:0};
 function passes(r){const F=P.filt,age=r.cr?now()-r.cr:null;
   if(F.minLiq&&(r.lq??0)<F.minLiq)return false;
@@ -105,16 +107,17 @@ function passes(r){const F=P.filt,age=r.cr?now()-r.cr:null;
   if(F.minTx&&((r.b1||0)+(r.s1||0))<F.minTx)return false;
   if(F.hideBundled&&(r.bd==='flagged'||r.ebl))return false;
   if(F.hasSocials&&!(r.tw||r.tg||r.web))return false;
+  if(F.lpOff&&F.lpOff.length&&F.lpOff.includes(r.lpi||'other'))return false;
   return true}
-function filtCount(){return Object.entries(P.filt).filter(([k,v])=>v&&v!==DEF_F[k]).length}
-function paintFilters(){const f=$('#pFilters');for(const [k,v] of Object.entries(P.filt)){const el=f.elements[k];if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v||''}
+function filtCount(){return Object.entries(P.filt).filter(([k,v])=>Array.isArray(v)?v.length>0:(v&&v!==DEF_F[k])).length}
+function paintFilters(){const f=$('#pFilters');try{paintLp()}catch(e){}for(const [k,v] of Object.entries(P.filt)){const el=f.elements[k];if(!el)continue;if(el.type==='checkbox')el.checked=!!v;else el.value=v||''}
   const n=filtCount(),b=$('#pFiltN');b.textContent=n;b.classList.toggle('hidden',!n);try{paintColFilt()}catch(e){}}
 function paintPresets(){const names=[...Object.keys(BUILTIN),...Object.keys(presets)];
   $('#pPresets').innerHTML=names.map(n=>`<button type="button" data-p="${esc(n)}" class="${n===activePreset?'on':''}">${esc(n)}${presets[n]?` <i data-del="${esc(n)}" title="Delete preset">×</i>`:''}</button>`).join('')}
 function setFilters(o,name){P.filt={...DEF_F,...o};activePreset=name||'';LSs('xs_pulse_filters_v1',P.filt);LSs('xs_pulse_active_v1',activePreset);paintFilters();paintPresets();renderAll()}
 $('#pPresets').onclick=e=>{const d=e.target.closest('[data-del]');if(d){e.stopPropagation();delete presets[d.dataset.del];LSs('xs_pulse_presets_v1',presets);if(activePreset===d.dataset.del)activePreset='';paintPresets();return}
   const b=e.target.closest('[data-p]');if(!b)return;const n=b.dataset.p;setFilters(BUILTIN[n]||presets[n]||{},n)};
-$('#pFiltBtn').onclick=()=>{const f=$('#pFilters'),open=f.classList.toggle('hidden')===false;$('#pFiltBtn').setAttribute('aria-expanded',open)};
+$('#pFiltBtn').onclick=()=>{const f=$('#pFilters'),open=f.classList.toggle('hidden')===false;$('#pFiltBtn').setAttribute('aria-expanded',open);$$('[data-colfilt]').forEach(b=>b.setAttribute('aria-expanded',open?'true':'false'));if(open)paintLp()};
 // fix20: the global Display / Filters / Quick Buy bar is gone; each column's gear opens the one filter + display form.
 document.addEventListener('click',e=>{const g=e.target.closest&&e.target.closest('[data-colfilt]');if(!g)return;e.preventDefault();
   const f=$('#pFilters'),open=f.classList.toggle('hidden')===false;$$('[data-colfilt]').forEach(b=>b.setAttribute('aria-expanded',open?'true':'false'));
@@ -123,12 +126,28 @@ function paintColFilt(){const n=filtCount();$$('[data-colfilt]').forEach(b=>{b.c
 $('#pFilters').addEventListener('input',e=>{const el=e.target;if(!el.name)return;P.filt[el.name]=el.type==='checkbox'?el.checked:fNum(el.value);activePreset='';LSs('xs_pulse_filters_v1',P.filt);LSs('xs_pulse_active_v1','');paintPresets();
   const n=filtCount(),b=$('#pFiltN');b.textContent=n;b.classList.toggle('hidden',!n);try{paintColFilt()}catch(e){}clearTimeout(P.ft);P.ft=setTimeout(renderAll,120)});
 $('#pFReset').onclick=()=>setFilters({}, 'All');
+// ---- launchpad filter: one chip per launchpad currently on the board (server `lps`), ALL on by default
+let lpKey='';
+function paintLp(){const box=$('#pLpBox');if(!box)return;const ids=Object.keys(P.lps||{}).sort((a,b)=>(P.lps[b].c-P.lps[a].c)||a.localeCompare(b));
+  const off=new Set(P.filt.lpOff||[]);const key=ids.map(k=>k+':'+P.lps[k].c+':'+(off.has(k)?0:1)).join('|');if(key===lpKey)return;lpKey=key;
+  const on=ids.filter(k=>!off.has(k)).length;
+  box.innerHTML=`<div class="lp-head"><b>Launchpads</b><span class="muted">${ids.length?on+' of '+ids.length+' shown':'none on the board yet'}</span><button type="button" class="ghost" data-lpall>All</button><button type="button" class="ghost" data-lpnone>None</button></div>`+
+    `<div class="lp-chips">${ids.map(k=>`<label class="lpchip${off.has(k)?'':' on'}" title="${esc(P.lps[k].n)}: ${P.lps[k].c} on the board"><input type="checkbox" data-lp="${esc(k)}"${off.has(k)?'':' checked'}><i class="lpdot" style="--h:${lpHue(k)}"></i>${esc(P.lps[k].n)} <small>${P.lps[k].c}</small><button type="button" class="lponly" data-lponly="${esc(k)}" title="Only ${esc(P.lps[k].n)}">only</button></label>`).join('')}</div>`}
+function lpHue(k){let h=0;for(const c of String(k))h=(h*31+c.charCodeAt(0))%360;return h}
+function setLpOff(arr){P.filt.lpOff=arr;activePreset='';LSs('xs_pulse_filters_v1',P.filt);LSs('xs_pulse_active_v1','');lpKey='';paintLp();paintPresets();
+  const n=filtCount(),b=$('#pFiltN');b.textContent=n;b.classList.toggle('hidden',!n);try{paintColFilt()}catch(e){}renderAll()}
+document.addEventListener('click',e=>{const t=e.target;if(!t.closest||!t.closest('#pLpBox'))return;
+  const all=Object.keys(P.lps||{});
+  if(t.closest('[data-lpall]')){setLpOff([]);return}
+  if(t.closest('[data-lpnone]')){setLpOff(all);return}
+  const only=t.closest('[data-lponly]');if(only){e.preventDefault();setLpOff(all.filter(k=>k!==only.dataset.lponly));return}});
+document.addEventListener('change',e=>{const c=e.target;if(!c.dataset||c.dataset.lp==null)return;const off=new Set(P.filt.lpOff||[]);if(c.checked)off.delete(c.dataset.lp);else off.add(c.dataset.lp);setLpOff([...off])});
 $('#pFSave').onclick=()=>{const n=(prompt('Name this preset (saved in this browser only):')||'').trim().slice(0,20);if(!n)return;if(BUILTIN[n]){toast('That name is built in.');return}
   presets[n]={...P.filt};LSs('xs_pulse_presets_v1',presets);activePreset=n;LSs('xs_pulse_active_v1',n);paintPresets();toast('Saved preset “'+esc(n)+'”')};
 $('#pSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;P.seg=b.dataset.c;paintSeg()};
 function paintSeg(){$$('#pSeg button').forEach(b=>b.classList.toggle('on',b.dataset.c===P.seg));$$('.pcol').forEach(c=>c.classList.toggle('on',c.dataset.c===P.seg))}
 $('#pSrcBtn').onclick=()=>{const b=$('#pSrcBox');b.classList.toggle('hidden');paintSrc()};
-function paintSrc(){const s=P.src;if(!s)return;const nm={gecko:'GeckoTerminal (new pools, pump.fun / pumpswap lists)',dexscreener:'DexScreener (price, liquidity, volume, buys/sells, socials)',jupiter:'Jupiter (holders, top-10 %, dev %)',rpc:'Solana RPC (bonding curve %, snipers)',rugcheck:'RugCheck (bundle check, via the scanner)'};
+function paintSrc(){const s=P.src;if(!s)return;const nm={gecko:'GeckoTerminal (new pools, launchpad pool lists, curve progress)',dexscreener:'DexScreener (price, liquidity, volume, buys/sells, socials)',jupiter:'Jupiter (holders, top-10 %, dev %)',rpc:'Solana RPC (bonding curve %, snipers)',rugcheck:'RugCheck (bundle check, via the scanner)'};
   $('#pSrcBox').innerHTML=Object.entries(nm).map(([k,t])=>{const x=s[k]||{};const st=x.cooling_s>0?`<b class="dn">rate-limited, retry in ${esc(x.cooling_s)}s</b>`:x.last_ok_s!=null?`<b class="up">ok</b> · last ${esc(x.last_ok_s)}s ago`:x.errors?`<b class="dn">${esc(x.last_error||'error')}</b>`:'<span class="muted">not used yet</span>';
     return `<div><span>${t}</span><span>${st}</span></div>`}).join('')+`<p class="muted">Free public APIs rate-limit shared servers, so a source can pause for a while; its fields then show — until it is back.</p>`}
 
@@ -157,11 +176,11 @@ function rowHTML(r,col){
   const snTxt=r.sn!=null?pTxt(r.sn,r.sn<10?1:0):(r.es==='too_old'?'n/a':'—');
   const snC=r.sn!=null?chipCls(r.sn,5,15):'na';
   const soc=[r.tw?ext(r.tw,'𝕏','soc'):'',r.tg?ext(r.tg,'TG','soc'):'',r.web?ext(r.web,'🌐','soc'):''].join('');
-  const curve=!mcc?`<i class="cvline" title="${cv!=null?(r.cvs==='chain'?'Bonding curve progress, read from the chain':'Estimated from market cap'):'Curve progress unavailable'}"><i style="width:${cv!=null?Math.min(100,cv):0}%" class="${cv!=null&&cv>=70?'hot':''}"></i></i>`:`<i class="cvline done" title="migrated${r.mg?' '+ageS(now()-r.mg)+' ago':''}"></i>`;
+  const curve=!mcc?`<i class="cvline" title="${cv!=null?(r.cvs==='chain'?'Bonding curve progress, read from the chain':r.cvs==='gecko'?'Launchpad curve progress reported by GeckoTerminal':'Estimated from market cap'):'Curve progress unavailable'}"><i style="width:${cv!=null?Math.min(100,cv):0}%" class="${cv!=null&&cv>=70?'hot':''}"></i></i>`:`<i class="cvline done" title="migrated${r.mg?' '+ageS(now()-r.mg)+' ago':''}"></i>`;
   return `<div class="pimg ${ringCls(r,col)}">${tokImgDirect(r)}<button class="star" data-star="${esc(r.m)}" aria-label="Watch"></button><div class="pca" title="${esc(r.m)}">${esc(shortMint(r.m))}</div></div>
   <div class="pmain">
      <div class="ptop"><b class="psym">${esc(symOf(r))}</b><span class="pname">${esc(r.n||'')}</span><button class="cpy mini" data-cp="${esc(r.m)}" title="Copy CA">⧉</button><span class="qlinks"><a href="${esc(jupLink(r.m))}" target="_blank" rel="noopener noreferrer" title="Opens Jupiter. xScanner never trades for you." data-noopen>Jup</a><a href="${esc(axLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ax</a><a href="${esc(phLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ph</a></span>${pulseQBuyOn()?`<button type="button" class="pqbuy" data-qbuy="${esc(r.m)}" data-sym="${esc(symOf(r))}" data-px="${esc(r.px||'')}" data-col="${col}" data-noopen title="Instant paper buy (simulation only)">⚡ ${typeof solMark==='function'?solMark():''} ${pulseQBuyAmt(col)}</button>`:''}</div>
-     <div class="psub"><span class="page" data-cr="${esc(r.cr||'')}" data-mg="${esc(r.mg||'')}" data-col="${col}">${ageS(r.cr?now()-r.cr:null)}</span>${soc?`<span class="psoc">${soc}</span>`:''}${r.h!=null?`<span class="pholds" title="Holders">${r.h.toLocaleString()}</span>`:''}${r.pc5!=null?` ${pc1(r.pc5)}`:''}</div>
+     <div class="psub"><span class="page" data-cr="${esc(r.cr||'')}" data-mg="${esc(r.mg||'')}" data-col="${col}">${ageS(r.cr?now()-r.cr:null)}</span>${soc?`<span class="psoc">${soc}</span>`:''}${r.h!=null?`<span class="pholds" title="Holders">${r.h.toLocaleString()}</span>`:''}${r.pc5!=null?` ${pc1(r.pc5)}`:''}${r.lpn?`<span class="lptag" style="--h:${lpHue(r.lpi||'other')}" title="Launchpad: ${esc(r.lpn)}"><i class="lpdot"></i>${esc(r.lpn)}</span>`:''}</div>
      <div class="pchips"><span class="chip ${chipCls(t10,20,35)}" title="Top 10 holders share (excluding the pool)">10 ${pTxt(t10,0)}</span><span class="chip ${chipCls(r.dv,3,10)}" title="Dev wallet holding">D ${pTxt(r.dv,1)}</span><span class="chip ${snC}" title="Supply bought in the first blocks after launch">S ${snTxt}</span><span class="chip ${bundC}" title="Bundle: RugCheck insider clusters or 4+ txs in one block">B ${bundTxt}</span></div>
   </div>
   <div class="pmets"><div class="pm"><span>MC</span><b class="mcv ${mcTier(r.mc)}">${usd(r.mc)}</b></div><div class="pm"><span>V</span><b>${usd(r.v1)}</b></div><div class="pm"><span>L</span><b>${usd(r.lq)}</b></div><div class="pm tx"><span>TX</span><b><i class="up">${b1??'—'}</i>/<i class="dn">${s1??'—'}</i></b>${bp!=null?`<i class="txbar" title="Buy share of 1h txs"><i style="width:${bp}%"></i></i>`:''}</div></div>
@@ -186,7 +205,8 @@ function renderCol(c){
   for(const el of want){if(cur===el){cur=cur.nextElementSibling;continue}list.insertBefore(el,cur)}
   while(cur){const nx=cur.nextElementSibling;cur.remove();cur=nx}
   if(!vis.length){let e=list.querySelector('.pempty');if(!e){e=document.createElement('div');e.className='pempty muted';list.appendChild(e)}
-    e.textContent=ids.length?'No rows match your filters. Loosen them or press Reset.':(c==='final'?'No tokens in the final stretch right now.':c==='migrated'?'No fresh migrations seen yet. They appear here as they happen.':'Waiting for new tokens…')}
+    if(ids.length){const n=filtCount();e.innerHTML='';e.append(`${ids.length} ${ids.length===1?'token is':'tokens are'} hidden by ${n} active ${n===1?'filter':'filters'}. `);const b=document.createElement('button');b.type='button';b.className='linkbtn';b.textContent='Reset filters';b.onclick=()=>setFilters({},'All');e.appendChild(b)}
+    else e.textContent=c==='final'?'The live feed has nothing in the final stretch right now.':c==='migrated'?'The live feed has no fresh migrations yet. They appear here as they happen.':'The live feed has no new launches yet…'}
   else list.querySelector('.pempty')?.remove()}
 function skelRows(n){return Array.from({length:n},()=>`<div class="prow skel-row" aria-hidden="true"><div class="pimg"><div class="skel pimgi"></div></div><div class="pmain"><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-line mid"></div></div></div>`).join('')}
 function renderAll(){if(view==='trend'){trendRender();P.first=false;return}for(const c of ['new','final','migrated'])renderCol(c);paintStars();P.first=false}
@@ -202,7 +222,7 @@ function applyPulse(j){
   P.okAt=now();P.src=j.sources;P.warming=!!j.warming;P.sol=j.sol_usd;if(j.sol_usd)paintSol(j.sol_usd);
   for(const r of j.rows||[])P.rows.set(r.m,r);
   if(j.cols){P.cols=j.cols;P.h=j.h}
-  P.ver=j.ver;
+  P.ver=j.ver;if(j.lps){P.lps=j.lps;try{paintLp()}catch(e){}}
   const missing=Object.values(P.cols).flat().some(m=>!P.rows.has(m));
   if((j.rows&&j.rows.length)||j.cols||P.first)renderAll();
   if(!$('#pSrcBox').classList.contains('hidden'))paintSrc();

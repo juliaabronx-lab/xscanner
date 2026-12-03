@@ -501,3 +501,24 @@ html,body{max-width:100%;overflow-x:hidden}
   .dock-tickers .bnb{display:none}
   .paperbar small,.paperbar #pbBarHint{font-size:10px}
 }
+
+/* lp1: launchpad filter + card tag. Colours are a hue derived from the launchpad id (our own mark, no third-party logos). */
+#pFiltBtn{display:inline-flex;align-items:center;gap:4px;flex:none}
+#pFiltBtn .nbadge{position:static}
+.pfilters .pf-lp{width:100%;display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px solid #1e222b}
+.pf-lp .lp-head{display:flex;align-items:center;gap:8px;font-size:12px;color:#a3a6b5}
+.pf-lp .lp-head button{padding:2px 8px;font-size:11px;height:22px;border-radius:4px}
+.pf-lp .lp-chips{display:flex;flex-wrap:wrap;gap:5px}
+.pf-lp .lpchip{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:5px!important;padding:3px 4px 3px 7px;border:1px solid #2a2f3a;border-radius:12px;background:#12151a;color:#76798b!important;font-size:11.5px!important;cursor:pointer;white-space:nowrap}
+.pf-lp .lpchip.on{color:#e6e8f0!important;border-color:hsl(var(--h,210) 55% 45% / .7)}
+.pf-lp .lpchip input{position:absolute;opacity:0;pointer-events:none}
+.pf-lp .lpchip:focus-within{outline:2px solid #3a86ff;outline-offset:1px}
+.pf-lp .lpchip small{color:#8a8ea0;font-size:10px}
+.pf-lp .lponly{border:0;background:transparent;color:#8fb5ff;font-size:10px;cursor:pointer;padding:0 3px;visibility:hidden}
+.pf-lp .lpchip:hover .lponly,.pf-lp .lpchip:focus-within .lponly{visibility:visible}
+@media(hover:none){.pf-lp .lponly{visibility:visible}}
+.lpdot{display:inline-block;width:7px;height:7px;border-radius:2px;background:hsl(var(--h,210) 70% 55%);flex:none}
+.lpchip:not(.on) .lpdot{opacity:.35}
+.lptag{display:inline-flex;align-items:center;gap:4px;max-width:96px;font-size:10px;line-height:1.2;color:#a3a6b5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lptag .lpdot{width:6px;height:6px}
+.pempty .linkbtn{display:inline;margin-left:2px}

@@ -96,7 +96,7 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
       <div class="plive"><i id="pLiveDot"></i><span id="pLiveTxt">connecting…</span><button class="linkbtn" id="pSrcBtn" type="button" title="Data sources">sources</button></div>
       <div class="ppresets hidden" id="pPresets" role="group" aria-label="Presets" hidden></div>
       <button class="ghost iconbtn hidden" id="pDispBtn" type="button" aria-expanded="false" title="Display" hidden>Display</button>
-      <button class="ghost iconbtn hidden" id="pFiltBtn" type="button" aria-expanded="false" title="Filters" hidden>Filters <span id="pFiltN" class="nbadge hidden"></span></button>
+      <button class="ghost iconbtn" id="pFiltBtn" type="button" aria-expanded="false" aria-controls="pFilters" title="Filters">Filters <span id="pFiltN" class="nbadge hidden"></span></button>
       <div class="pqbar hidden" id="pqBar" title="One-click paper buys on Pulse cards. Simulation only." hidden>
         <button type="button" class="ghost on" id="pqBuyBtn" aria-pressed="true">⚡ Quick Buy</button>
         <label class="pqamt" id="pqAmtWrap"><svg class="solmark" viewBox="0 0 398 312" width="12" height="10" aria-hidden="true"><use href="#solLogo"/></svg><input id="pqAmt" type="number" min="0.01" step="0.1" value="0.1" aria-label="Quick buy paper SOL amount"> SOL</label>
@@ -114,6 +114,7 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
       <label>Min txns 1h<input type="number" name="minTx" min="0" step="5" placeholder="0"></label>
       <label class="chk"><input type="checkbox" name="hideBundled"> Hide bundled</label>
       <label class="chk"><input type="checkbox" name="hasSocials"> Has socials</label>
+      <div id="pLpBox" class="pf-lp" role="group" aria-label="Launchpads"></div>
       <div id="pDispBox" class="pf-disp" role="group" aria-label="Display"><label>Row density <select id="pDens"><option value="comfy">Comfy</option><option value="compact" selected>Compact</option></select></label>
       <label>Button size <select id="pBtnSz"><option value="sm" selected>Small</option><option value="md">Medium</option></select></label>
       <label class="chk"><input type="checkbox" id="pShowMets" checked> Metric chips</label></div>
@@ -149,10 +150,10 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
           <span class="col-pills"><button type="button" data-colp="0.1">P1</button><button type="button" data-colp="0.5">P2</button><button type="button" data-colp="1">P3</button></span>
           <button type="button" class="col-filt" data-colfilt title="Column filter" aria-label="Filter Migrated">⚙</button>
         </div>
-        <small>Moved to an AMM pool (PumpSwap / Raydium) in the last 24 h</small>
+        <small>Graduated to an AMM pool (PumpSwap, Raydium, Meteora…) in the last 24 h</small>
       </header><div class="plist"></div></section>
     </div>
-    <p class="muted pnote">Rows come from free public APIs (GeckoTerminal, DexScreener, Jupiter, the Solana RPC) and are rate limited, so some fields fill in a few seconds after a token appears. <b>—</b> means not available yet, never “safe”. Bundle and sniper flags only show once a token has been checked. Bundle = RugCheck / holder clustering; “4+ in one block” = 4 or more txs in one block near launch; sniper % = supply bought in the first blocks.</p>
+    <p class="muted pnote">Rows are tokens from every Solana launchpad the free public APIs report (pump.fun, LetsBonk, Raydium LaunchLab, Meteora DBC, Boop, Moonshot, Bags and more; each card names its launchpad). They come from GeckoTerminal, DexScreener, Jupiter and the Solana RPC and are rate limited, so some fields fill in a few seconds after a token appears. <b>—</b> means not available yet, never “safe”. Bundle and sniper flags only show once a token has been checked. Bundle = RugCheck / holder clustering; “4+ in one block” = 4 or more txs in one block near launch; sniper % = supply bought in the first blocks.</p>
   </section>
 
   <section id="v-trend" class="view hidden">
@@ -165,7 +166,7 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
       <label class="chk"><input type="checkbox" id="trDust" checked> Hide dust (liq &lt; $1K)</label>
     </div>
     <div class="tablewrap"><table id="trTable" class="trtab"><thead><tr><th>#</th><th>Pair info</th><th>Market cap</th><th>Liquidity</th><th>Volume</th><th>TXNS</th><th>Token info</th><th>Action</th></tr></thead><tbody id="trBody"></tbody></table></div>
-    <p class="muted pnote">Ranked from the live Pulse universe (up to 600 pump.fun tokens from free public APIs), refreshed every few seconds while this tab is open. <b>—</b> means not available yet.</p>
+    <p class="muted pnote">Ranked from the live Pulse universe (up to 600 launchpad tokens, any Solana launchpad, from free public APIs), refreshed every few seconds while this tab is open. <b>—</b> means not available yet.</p>
   </section>
 
   <section id="v-watch" class="view hidden">

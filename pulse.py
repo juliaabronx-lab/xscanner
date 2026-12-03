@@ -1,10 +1,11 @@
 """xScanner Pulse: a live three-column board of Solana launchpad tokens (New pairs / Final stretch / Migrated).
 
 One background thread keeps a small "universe" of tokens fresh from free public APIs and the Solana RPC:
-  discovery   GeckoTerminal new pools + pump.fun / pumpswap pool lists, Jupiter lite "recent" + trending (all keyless, all GET)
+  discovery   GeckoTerminal new pools + a rotating list of every launchpad's curve pools (pump.fun, LetsBonk, LaunchLab, Meteora DBC, Boop, Moonshot ...),
+              Jupiter lite "recent" + trending (all keyless, all GET); launchpad identity in launchpads.py
   enrichment  DexScreener batch pairs (price, market cap, liquidity, volume, buy/sell counts, socials),
               Jupiter token stats (holders, top-10 %, dev %, mint / freeze authority, dev mint count),
-              the pump.fun bonding curve read straight from the chain (exact % complete),
+              the pump.fun bonding curve read straight from the chain (exact % complete); other launchpads' graduation % from GeckoTerminal token info,
               RugCheck bundle check (via bundle.py, queued sparingly), early-block sniper / same-block bundle scan (RPC).
 Every upstream has its own gap, per-minute budget and 429 cool-down; when one is down the field stays empty (shown as "—"),
 it is never invented. pump.fun's own site API is behind Cloudflare, so it is NOT used.
@@ -16,6 +17,7 @@ import json, os, threading, time, urllib.error, urllib.request
 from collections import deque
 
 import bundle as bd
+import launchpads as lpd
 import trader as tr
 
 LIVE_DIR = os.environ.get("LIVE_DIR", "/tmp/xscanner-live")
@@ -31,7 +33,8 @@ MAX_ROWS = 600
 COLS_N = {"new": 150, "final": 80, "migrated": 100}
 ACTIVE_S = 240                  # full speed while a viewer polled within this many seconds
 CURVE_DEX = {"pumpfun", "pump-fun"}
-OTHER_CURVE_DEX = {"letsbonk-fun", "raydium-launchlab", "moonshot", "boop-fun", "meteora-dbc", "heaven", "bags-fm", "moonit", "daos-fun", "zora", "wavebreak", "printr-v2"}
+OTHER_CURVE_DEX = set(lpd.GT_CURVE_DEX) - CURVE_DEX      # every other launchpad curve / launch pool GeckoTerminal names (see launchpads.py)
+AMM_NEW_S = 900                 # a launchpad token with no curve evidence that is on a fresh AMM pool this young counts as New
 GT_DEX = {"pump-fun": "pumpfun"}
 
 _lock = threading.RLock()
@@ -45,6 +48,7 @@ _wake = threading.Event()
 _started = False
 _loaded = False
 SRC = {k: {"ok": 0, "err": 0, "last_ok": None, "last_err": None, "cool": 0.0, "cool_n": 0, "calls": deque()} for k in ("gecko", "dexscreener", "jupiter", "rpc", "rugcheck")}
+GINFO_FRESH_S = 150             # re-read GeckoTerminal launchpad_details for a curve token at most this often (60 s once past 50%)
 stats = {"ticks": 0, "last_tick": None, "last_tick_s": None, "started": None}
 
 
@@ -164,8 +168,9 @@ def _merge_gecko_pool(p, tokens):
     mc = _num(a.get("market_cap_usd")) or _num(a.get("fdv_usd"))
     with _lock:
         is_curve = dex in CURVE_DEX or dex in OTHER_CURVE_DEX
-        is_amm = dex in tr.AMM_DEX
-        launch = bool(is_curve or mint.endswith("pump") or (U.get(mint) or {}).get("lp"))
+        is_amm = dex in tr.AMM_DEX or dex in lpd.GT_POOLED_DEX
+        ex0 = U.get(mint) or {}
+        launch = bool(is_curve or mint.endswith("pump") or ex0.get("lp") or ex0.get("cdex"))
         if not (is_curve or (is_amm and launch)): return
         r = _row(mint); r["_seen"] = time.time()
         kw = dict(n=tok.get("name"), s=tok.get("symbol") or (name.split(" / ")[0] if name else None), img=tok.get("image_url"),
@@ -178,9 +183,12 @@ def _merge_gecko_pool(p, tokens):
         if is_curve:
             kw["cr"] = created if not r.get("cr") or (created and created < r["cr"]) else r["cr"]
             kw["cp"] = kw["p"]
+            if dex in OTHER_CURVE_DEX: kw["cdex"] = dex
         elif is_amm:
             kw["mg"] = created
             if not r.get("cr"): kw["cr"] = None
+            if (r.get("cdex") or (r.get("lp") and r["lp"] != "pump.fun")) and dex != "pumpswap" and dex not in lpd.GT_POOLED_DEX:
+                kw["grad"] = True                                 # a non-pump launchpad token now has an AMM pool: it graduated
         _put(r, **{k: v for k, v in kw.items() if v is not None})
         if is_curve and (quote or "").upper() == "SOL":
             qp = _num(a.get("quote_token_price_usd"))
@@ -234,7 +242,7 @@ def _merge_jup(t):
                       b5=s5.get("numBuys"), s5=s5.get("numSells"), b1=s1.get("numBuys"), s1=s1.get("numSells"),
                       v5=(_num(s5.get("buyVolume"), 0) or 0) + (_num(s5.get("sellVolume"), 0) or 0) if s5 else None,
                       v1=(_num(s1.get("buyVolume"), 0) or 0) + (_num(s1.get("sellVolume"), 0) or 0) if s1 else None)
-        if not r.get("d") and lp: kw["d"] = "pumpfun" if lp == "pump.fun" else lp
+        if not r.get("d") and lp == "pump.fun": kw["d"] = "pumpfun"
         _put(r, **{k: v for k, v in kw.items() if v is not None})
 
 
@@ -281,6 +289,7 @@ def _merge_ds(mints, pairs):
             p = tr.best_pair(pairs, m)
             if not p: continue
             dex = p.get("dexId")
+            li = r.get("lpi") or lpd.resolve(r)[0]
             tx = p.get("txns") or {}; vol = p.get("volume") or {}; pc = p.get("priceChange") or {}
             info = p.get("info") or {}
             socials = {s.get("type"): s.get("url") for s in info.get("socials") or [] if isinstance(s, dict)}
@@ -298,11 +307,18 @@ def _merge_ds(mints, pairs):
             if dex in CURVE_DEX:
                 kw["cp"] = p.get("pairAddress")
                 if created and (not r.get("cr") or created < r["cr"]): kw["cr"] = created
-            elif dex in tr.AMM_DEX:
-                kw["mg"] = created
-                if not r.get("cr"):
-                    cr = created
-                    kw["cr"] = None
+            elif lpd.is_curve_dex(dex) and dex not in CURVE_DEX and dex != "pumpswap":
+                if not r.get("grad"): kw["cdex"] = dex           # DexScreener names a non-pump launchpad curve pair
+            elif dex in tr.AMM_DEX or (li not in (None, lpd.PUMP, lpd.OTHER) and not lpd.is_curve_dex(dex) and dex):
+                labels = {str(x).upper() for x in (p.get("labels") or [])}
+                if "DBC" in labels and not r.get("grad"):        # a Meteora DBC curve pair, not a graduation pool
+                    kw["cdex"] = "meteora-dbc"
+                else:
+                    kw["mg"] = created
+                    if li not in (None, lpd.PUMP, lpd.OTHER) or r.get("cdex"): kw["grad"] = True
+                    if not r.get("cr"):
+                        cr = created
+                        kw["cr"] = None
             if q and q.upper() == "SOL" and kw["px"] and kw["pn"] and kw["pn"] > 0:
                 su = kw["px"] / kw["pn"]
                 if 5 < su < 5000: _sol.update(usd=su, t=now)
@@ -312,6 +328,10 @@ def _merge_ds(mints, pairs):
 
 # ---------------------------------------------------------------- stage / curve / flags
 def _curve_pct(r):
+    if r.get("cdex") and not r.get("grad") and r.get("d") not in CURVE_DEX:
+        if r.get("gdone"): return 100.0, "gecko"
+        if r.get("gp") is not None: return r["gp"], "gecko"      # GeckoTerminal token info launchpad_details.graduation_percentage
+        return None, None
     if r.get("d") in CURVE_DEX and r.get("cv_chain") is not None: return r["cv_chain"], "chain"
     if r.get("d") in CURVE_DEX and (r.get("q") or "").upper() == "SOL":
         e = tr.curve_from_mcap(r.get("mc"), _sol["usd"] if time.time() - _sol["t"] < 900 else None)
@@ -327,11 +347,36 @@ def _stage(r, now):
         if cv is not None and cv >= FINAL_AT: return "final"
         if r.get("cr") and now - r["cr"] > NEW_MAX_AGE_S: return None
         return "new"
-    if d in OTHER_CURVE_DEX:
-        return "new" if r.get("cr") and now - r["cr"] <= NEW_MAX_AGE_S else None
+    lpi = r.get("lpi")
+    if lpi and lpi not in (lpd.PUMP, lpd.OTHER) or r.get("cdex"):
+        return _stage_other(r, now)
     if d in tr.AMM_DEX and (r.get("lp") or str(r.get("m", "")).endswith("pump") or r.get("cp")):
         mg = r.get("mg") or r.get("cr")
         if mg and now - mg <= MIG_MAX_AGE_S and (r.get("lq") or 0) >= 200: return "migrated"
+    return None
+
+
+def _stage_other(r, now):
+    """Non-pump.fun launchpads. Rule (documented in README-free form here):
+      graduated (GeckoTerminal launchpad_details.completed, or an AMM pool seen for a token whose curve we saw)  -> Migrated (pool < 24 h old, liq >= $200)
+      still on a curve pool (Gecko curve dex / DexScreener curve pair)  -> Final stretch at >= 70 % graduation_percentage, else New (< 6 h old)
+      launchpad known (Jupiter) but no curve evidence and only an AMM pool (e.g. MetaDAO, LaunchLab already pooled)
+                                                                         -> New if the pool is < 15 min old, Migrated if < 24 h old, else off the board
+    Curve progress is only shown when GeckoTerminal reports it; it is never estimated for these launchpads."""
+    if r.get("gdone") or r.get("grad"):
+        mg = r.get("mg") or r.get("gat") or r.get("cr")
+        if mg and now - mg <= MIG_MAX_AGE_S and (r.get("lq") or 0) >= 200: return "migrated"
+        return None
+    if r.get("cdex"):
+        cv = r.get("gp")
+        if cv is not None and cv >= FINAL_AT: return "final"
+        if r.get("cr") and now - r["cr"] > NEW_MAX_AGE_S: return None
+        return "new"
+    mg = r.get("mg")
+    if mg:
+        age = now - mg
+        if age <= AMM_NEW_S and (r.get("lq") or 0) >= 200: return "new"
+        if age <= MIG_MAX_AGE_S and (r.get("lq") or 0) >= 200: return "migrated"
     return None
 
 
@@ -363,6 +408,8 @@ def _recompute():
             if r.get("d") in CURVE_DEX and not r.get("cp") and str(r["m"]).endswith("pump"):
                 pda = tr.bonding_curve_pda(r["m"])          # the curve account of any pump.fun mint is derivable: no lookup needed
                 if pda: r["cp"] = pda; r.setdefault("p", pda)
+            li, ln = lpd.resolve(r)
+            _put(r, lpi=li, lpn=ln)
             cv, src = _curve_pct(r)
             _put(r, cv=cv, cvs=src)
             _flags(r)
@@ -392,7 +439,7 @@ def _recompute():
 
 
 # ---------------------------------------------------------------- worker
-_last = {k: 0.0 for k in ("gnew", "gnew2", "gdex", "jrec", "jtrend", "jenr", "ds", "curve", "bdq", "early", "save", "gpump", "gswap")}
+_last = {k: 0.0 for k in ("gnew", "gnew2", "gdex", "jrec", "jtrend", "jenr", "ds", "curve", "bdq", "early", "save", "gpump", "gswap", "ginfo")}
 _gdex_i = [0]
 
 
@@ -415,6 +462,56 @@ def _displayed(stages=("final", "migrated", "new")):
         return out
 
 
+# one Gecko dex-list call per 45 s as before (no extra budget): pump.fun / PumpSwap keep 4 of 12 slots, every other launchpad curve pool gets one slot
+_GDEX_PLAN = [("pump-fun", "h24_volume_usd_desc", 1), ("pumpswap", "h24_volume_usd_desc", 1), ("letsbonk-fun", "h24_volume_usd_desc", 1),
+              ("pump-fun", "h24_tx_count_desc", 1), ("raydium-launchlab", "h24_volume_usd_desc", 1), ("pumpswap", "h24_tx_count_desc", 1),
+              ("meteora-dbc", "h24_volume_usd_desc", 1), ("pump-fun", "h24_volume_usd_desc", 2), ("boop-fun", "h24_volume_usd_desc", 1),
+              ("pumpswap", "h24_volume_usd_desc", 2), ("bags-fm", "h24_volume_usd_desc", 1), ("moonshot", "h24_volume_usd_desc", 1),
+              ("pump-fun", "h24_tx_count_desc", 2), ("stonkfun", "h24_volume_usd_desc", 1), ("moonit", "h24_volume_usd_desc", 1),
+              ("pumpswap", "h24_tx_count_desc", 2), ("heaven", "h24_volume_usd_desc", 1), ("wavebreak", "h24_volume_usd_desc", 1)]
+
+
+def _gdex_plan(i):
+    return _GDEX_PLAN[i % len(_GDEX_PLAN)]
+
+
+def _info_candidates(now):
+    """Non-pump curve rows that still need a graduation % read, new / hot first. Never pump.fun rows (their curve comes from the chain)."""
+    with _lock:
+        rows = [r for r in U.values() if r.get("cdex") and not r.get("gdone") and not r.get("grad") and r.get("d") not in CURVE_DEX
+                and (r.get("st") in ("new", "final") or (r.get("st") is None and now - r.get("_seen", 0) < 900))]
+    def due(r):
+        t = r.get("_gi", 0)
+        return now - t > (60 if (r.get("gp") or 0) >= 50 else GINFO_FRESH_S)
+    rows = [r for r in rows if due(r)]
+    rows.sort(key=lambda r: (0 if r.get("_gi") is None else 1, 0 if r.get("st") == "final" else 1, r.get("_gi", 0)))
+    return rows
+
+
+def _poll_gecko_info():
+    now = time.time()
+    c = _info_candidates(now)
+    if not c: return False
+    r = c[0]; m = r["m"]
+    r["_gi"] = now                                   # stamp first: a 429 / 404 must not make this row hog the slot
+    try:
+        d = _gt("tokens/%s/info" % m, 5)             # leaves one of the shared 6 calls/min free; skipped while Gecko is cooling
+    except Exception:
+        return False
+    ld = (((d.get("data") or {}).get("attributes") or {}).get("launchpad_details")) or {}
+    gp = _num(ld.get("graduation_percentage"))
+    done = bool(ld.get("completed") or ld.get("completed_at"))
+    with _lock:
+        kw = {}
+        if gp is not None: kw["gp"] = max(0.0, min(100.0, gp))
+        if done:
+            kw["gdone"] = True; kw["grad"] = True
+            at = _iso_epoch(ld.get("completed_at"))
+            if at: kw["gat"] = at; kw["mg"] = r.get("mg") or at
+        _put(r, **kw)
+    return True
+
+
 def _tick():
     t0 = time.time()
     act = _active()
@@ -427,8 +524,10 @@ def _tick():
     if act and _due("gdex", 45):
         # alternate: busiest pump.fun curves (final stretch candidates) and busiest pumpswap pools (migrated)
         i = _gdex_i[0]; _gdex_i[0] += 1
-        dex, sort = [("pump-fun", "h24_volume_usd_desc"), ("pumpswap", "h24_volume_usd_desc"), ("pump-fun", "h24_tx_count_desc"), ("pumpswap", "h24_tx_count_desc")][i % 4]
-        _poll_gecko_dex(dex, sort, 1 + (i // 4) % 2)
+        dex, sort, pg = _gdex_plan(i)
+        _poll_gecko_dex(dex, sort, pg)
+    # ---- GeckoTerminal launchpad_details (graduation %) for non-pump curve rows, one token per call, lowest priority
+    if _due("ginfo", 30 if act else 120): _poll_gecko_info()
     # ---- chain: bonding curves of every curve row (one RPC call per 100)
     if _due("curve", 6 if act else 40):
         with _lock:
@@ -567,7 +666,7 @@ def load():
 
 # ---------------------------------------------------------------- API payloads
 PUB = ("m", "n", "s", "p", "d", "q", "img", "cr", "mg", "mc", "lq", "px", "v5", "v1", "v24", "b5", "s5", "b1", "s1", "b24", "s24", "pc5", "pc1", "pc24",
-       "h", "t10", "dv", "dm", "ma", "fa", "tw", "tg", "web", "lp", "cv", "cvs", "cv_done", "st",
+       "h", "t10", "dv", "dm", "ma", "fa", "tw", "tg", "web", "lp", "lpi", "lpn", "cv", "cvs", "cv_done", "st",
        "bd", "bdp", "bdw", "t10x", "lpl", "sn", "snn", "ebl", "ebm", "sbp", "es")
 
 
@@ -614,7 +713,22 @@ def payload(since=0, h=""):
                "active": True}
         if ids_changed: out["cols"] = _cols
         out["sources"] = source_status()
+        out["lps"] = launchpad_counts()
         return out
+
+
+def launchpad_counts():
+    """Every launchpad currently on the board (any column): {id: {"n": name, "c": rows, "col": {new, final, migrated}}}."""
+    out = {}
+    with _lock:
+        for col, ids in _cols.items():
+            for m in ids:
+                r = U.get(m)
+                if not r: continue
+                k = r.get("lpi") or lpd.OTHER
+                o = out.setdefault(k, {"n": r.get("lpn") or lpd.name(k) or k, "c": 0, "col": {"new": 0, "final": 0, "migrated": 0}})
+                o["c"] += 1; o["col"][col] += 1
+    return out
 
 
 def get_row(mint):
