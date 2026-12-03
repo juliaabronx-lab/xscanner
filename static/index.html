@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="/static/logo.svg">
 <link rel="stylesheet" href="/static/style.css?v=fix21">
 <link rel="stylesheet" href="/static/trader.css?v=fix21">
-<link rel="stylesheet" href="/static/terminal.css?v=fix22">
-<link rel="stylesheet" href="/static/paper.css?v=ui23">
+<link rel="stylesheet" href="/static/terminal.css?v=fix23">
+<link rel="stylesheet" href="/static/paper.css?v=ui24">
 <link rel="prefetch" href="/static/vendor/lightweight-charts.js?v=4.2.3-fix21" as="script">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" id="solSprite" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
@@ -50,7 +50,7 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
     <button id="searchBtn" type="submit" class="iconbtn go" title="Go" aria-label="Scan">→</button>
   </form>
   <div class="actions">
-    <span id="solPill" class="solpill" title="SOL price in USD"><svg class="solmark" viewBox="0 0 398 312" width="14" height="11" aria-hidden="true"><use href="#solLogo"/></svg><span id="solPillTxt">SOL —</span></span>
+    <span id="solPill" class="solpill" title="SOL price in USD"><svg class="solmark" viewBox="0 0 398 312" width="14" height="11" aria-hidden="true"><use href="#solLogo"/></svg><span id="solPillTxt"></span></span>
     <button type="button" id="goWatch" class="iconbtn star-nav" title="Watchlist" aria-label="Watchlist">☆</button>
     <span id="syncPill" class="syncpill" title="Watchlist and wallet sync"></span>
     <div id="authBox" class="authbox"></div>
@@ -69,7 +69,7 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
     <button type="button" id="dockInstant" class="linkbtn">⚡ Instant</button>
   </span>
   <span id="dockTickers" class="dock-tickers dt-wait" style="visibility:hidden" aria-label="Live index prices" aria-busy="true"></span>
-  <span id="dockSol" class="dock-sol"><svg class="solmark" viewBox="0 0 398 312" width="12" height="10" aria-hidden="true"><use href="#solLogo"/></svg><span id="dockSolTxt">SOL —</span></span>
+  <span id="dockSol" class="dock-sol dt-wait" style="visibility:hidden" aria-busy="true"><svg class="solmark" viewBox="0 0 398 312" width="12" height="10" aria-hidden="true"><use href="#solLogo"/></svg><span id="dockSolTxt"></span></span>
   <span class="dock-live"><i id="dockLiveDot"></i><span id="dockLiveTxt">Live</span></span>
   <small id="pbBarHint">PAPER · Simulation · NFA</small>
   <button type="button" id="dockPaper" class="linkbtn">Paper book</button>
@@ -267,10 +267,10 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
 <footer><b>Not financial advice.</b> Read-only analysis. No wallet keys, signing or real trades. Paper buys and sells are a simulation. Score ≥65 worth a look · 50–64 watch · &lt;50 skip. Juliaa gives the final yes.<span class="legal-links"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/disclaimer">Risk disclaimer</a></span></footer>
 <script>window.__h0=location.hash</script>
 <script src="/static/motion.js?v=fix21"></script>
-<script src="/static/chart.js?v=fix22"></script>
+<script src="/static/chart.js?v=fix23"></script>
 <script src="/static/app.js?v=fix21"></script>
 <script src="/static/xfeed.js?v=fix21"></script>
-<script src="/static/trader.js?v=fix22"></script>
+<script src="/static/trader.js?v=fix23"></script>
 <script src="/static/sync.js?v=fix21"></script>
-<script src="/static/paper.js?v=ui23"></script>
+<script src="/static/paper.js?v=ui24"></script>
 </body></html>

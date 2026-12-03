@@ -12,7 +12,7 @@ const shortMint=m=>{if(!m)return'';return /pump$/i.test(m)&&m.length>10?m.slice(
 const mcTier=mc=>{if(mc==null||!isFinite(+mc))return'';mc=+mc;return mc<3e4?'mc-cyn':mc<1.5e5?'mc-gld':'mc-grn'};
 const ringCls=(r,col)=>{if(r.bd==='flagged'||r.ebl)return'ring-risk';if(col==='migrated'||r.d==='pumpswap')return'ring-mig';if(col==='final'||(r.cv!=null&&r.cv>=70))return'ring-final';return'ring-new'};
 const chartH=()=>window.innerWidth<700?Math.max(240,Math.round(window.innerHeight*0.38)):Math.max(380,Math.round(window.innerHeight*0.56));
-function paintSol(v){if(v>0)try{window.XS_SOL=+v}catch(e){}const px=(v>0?+v:window.XS_SOL);const t=px?('SOL $'+Number(px).toLocaleString('en-US',{maximumFractionDigits:2})):'SOL —';const a=$('#solPillTxt')||$('#solPill'),b=$('#dockSolTxt')||$('#dockSol');if(a)a.textContent=t;if(b)b.textContent=t;}window.paintSol=paintSol;
+function paintSol(v){if(v>0)try{window.XS_SOL=+v}catch(e){}const px=(v>0?+v:window.XS_SOL);const t=px?('SOL $'+Number(px).toLocaleString('en-US',{maximumFractionDigits:2})):'';const a=$('#solPillTxt')||$('#solPill'),b=$('#dockSolTxt')||$('#dockSol');if(a)a.textContent=t||'SOL';const wrap=$('#dockSol');if(b)b.textContent=t;if(wrap){wrap.style.visibility=px?'visible':'hidden';wrap.classList.toggle('dt-wait',!px)}const pill=$('#solPill');if(pill){pill.style.visibility=px?'visible':'';pill.classList.toggle('dt-wait',!px)}}window.paintSol=paintSol;
 
 const num=v=>v==null||v===''||!isFinite(+v)?null:+v;
 const pc1=v=>v==null?'—':`<span class="${v>=0?'up':'dn'}">${v>=0?'+':''}${Math.abs(v)>=1000?Math.round(v).toLocaleString():(+v).toFixed(1)}%</span>`;
@@ -406,17 +406,50 @@ async function devPane(){
      ${j.launched_seen===0&&d.security.dev.launched?`<p class="muted">Jupiter counts ${d.security.dev.launched} tokens minted by this wallet, but none show up in its latest ${j.txs_checked} transactions (it is busy trading), so we cannot list them.</p>`:''}${ts.length?`<div class="tablewrap"><table class="tkt"><thead><tr><th>Token</th><th>Launched</th><th>MCap</th><th>How it ended</th></tr></thead><tbody>${ts.map(x=>`<tr><td><a href="/token/${esc(x.mint)}" data-tok="${esc(x.mint)}">$${esc(x.sym||shortCa(x.mint))}</a> <small class="muted">${esc(x.name||'')}</small></td><td>${x.created?ageS(now()-x.created)+' ago':'—'}</td><td>${usd(x.mcap)}</td><td><span class="pill ${x.end==='migrated'?'grn':x.end==='live'?'':'red'}">${esc(x.state)}</span></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No other pump.fun launches found in this wallet’s recent transactions.</p>'}
      <p class="muted" style="font-size:11px">${esc(j.note||'')} (${j.txs_checked} txs checked${j.error?'; RPC error: '+esc(j.error):''})</p>`;return}
   pane.innerHTML='<p class="muted">The dev history check is taking long (free RPC is busy). Try again in a minute.</p>'}
+function tapeHas(t){return !!(t&&t.trades&&t.trades.length)}
+function tapeAccept(j,seq){
+  /* fix23: a successful row payload always replaces loading/unavailable.
+     A late empty or rate-limited response must not wipe newer rows. After ~15s
+     with no rows, show an honest empty note and keep retrying. Never invent trades. */
+  if(seq!==TK.seq||!j)return false;
+  if(tapeHas(j)){j.available=true;TK.tape=j;return true}
+  if(tapeHas(TK.tape))return false;
+  const started=TK.tapeStarted||Date.now();
+  if(Date.now()-started>15000){
+    j=Object.assign({},j);
+    j.pending=false;j.available=false;
+    if(!j.reason||/loading/i.test(String(j.reason)))j.reason='No recent swaps yet. Still checking in the background.';
+  }
+  TK.tape=j;return true}
 function tapePaint(){
   const pane=$('#tkPane');if(!pane||TK.tab!=='trades')return;const tr=TK.tape;
   if(!tr){pane.innerHTML='<div class="skel" style="height:160px"></div>';return}
-  if(!tr.available&&tr.pending){pane.innerHTML='<p class="muted"><b>Loading trades…</b> reading recent swaps from the chain; this fills in within a few seconds.</p>';return}
-  if(!tr.available){pane.innerHTML=`<p class="muted"><b>Trades tape unavailable</b> — ${esc(tr.reason||'the free trades feed is busy')}. Retrying every 10 s.</p>`;return}
-  const foot=tr.note?esc(tr.note):`Last ${tr.n_seen} trades GeckoTerminal reports for this pool (refreshes every 10 s)`;
-  pane.innerHTML=`<div class="tablewrap tape"><table class="tkt"><thead><tr><th>Age</th><th>Side</th><th>USD</th><th>Price</th><th>Wallet</th><th></th></tr></thead><tbody>${tr.trades.slice(0,50).map(x=>`<tr class="${TK.seen.has(x.sig)?'':'fresh'} ${x.k==='buy'?'b':'s'}"><td>${ageS(now()-x.t)}</td><td class="${x.k==='buy'?'up':'dn'}">${x.k}</td><td>${usd(x.usd)}</td><td${x.hist?' class="muted" title="Historical price: the coin has moved since this trade"':(Math.abs(x.dev||0)>0.1?' title="This trade was '+Math.round((x.dev||0)*100)+'% vs the live price (price at trade time)"':'')}>${x.px?fmtPx(x.px):'—'}${x.hist?' <small>(historical)</small>':''}</td><td><code>${esc(shortCa(x.w||''))}</code></td><td><a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener noreferrer" title="Open the transaction">↗</a></td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${foot}${tr.stale?' · <b>'+(tr.historical?'historical: ':'delayed: ')+esc(tr.stale_reason||'')+'</b>':''}. Not every on-chain trade is included.</p>`;
-  tr.trades.forEach(x=>TK.seen.add(x.sig))}
+  if(tapeHas(tr)){
+    const foot=tr.note?esc(tr.note):`Last ${tr.n_seen} trades GeckoTerminal reports for this pool (refreshes every 10 s)`;
+    pane.innerHTML=`<div class="tablewrap tape"><table class="tkt"><thead><tr><th>Age</th><th>Side</th><th>USD</th><th>Price</th><th>Wallet</th><th></th></tr></thead><tbody>${tr.trades.slice(0,50).map(x=>`<tr class="${TK.seen.has(x.sig)?'':'fresh'} ${x.k==='buy'?'b':'s'}"><td>${ageS(now()-x.t)}</td><td class="${x.k==='buy'?'up':'dn'}">${x.k}</td><td>${usd(x.usd)}</td><td${x.hist?' class="muted" title="Historical price: the coin has moved since this trade"':(Math.abs(x.dev||0)>0.1?' title="This trade was '+Math.round((x.dev||0)*100)+'% vs the live price (price at trade time)"':'')}>${x.px?fmtPx(x.px):'—'}${x.hist?' <small>(historical)</small>':''}</td><td><code>${esc(shortCa(x.w||''))}</code></td><td><a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener noreferrer" title="Open the transaction">↗</a></td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${foot}${tr.stale?' · <b>'+(tr.historical?'historical: ':'delayed: ')+esc(tr.stale_reason||'')+'</b>':''}. Not every on-chain trade is included.</p>`;
+    tr.trades.forEach(x=>TK.seen.add(x.sig));return}
+  if(tr.pending||(!tr.available&&(Date.now()-(TK.tapeStarted||Date.now())<15000))){pane.innerHTML='<p class="muted"><b>Loading trades…</b> reading recent swaps from the chain; this fills in within a few seconds.</p>';return}
+  pane.innerHTML=`<p class="muted"><b>Trades tape unavailable</b> — ${esc(tr.reason||'the free trades feed is busy')}. Still checking in the background.</p>`}
 async function tapePoll(){
   const d=TK.cur;if(!d||!d.pool||document.hidden||view!=='token')return;const seq=TK.seq;
-  try{const j=await api(`/api/trades/${d.pool}?token=${d.mint}`);if(seq!==TK.seq)return;TK.tape=j;if(TK.tab==='trades'||TK.tab==='traders')tkPane();if(j&&j.pending){clearTimeout(TK.tapeRetry);TK.tapeRetry=setTimeout(()=>{if(seq===TK.seq&&TK.mint)tapePoll()},3000)}}catch(e){if(seq===TK.seq&&!TK.tape){TK.tape={available:false,reason:'network error'};tkPane()}}}
+  const ac=typeof AbortController==='function'?new AbortController():null;
+  const to=setTimeout(()=>{try{ac&&ac.abort()}catch(e){}},5500);
+  try{
+    const j=await api(`/api/trades/${d.pool}?token=${d.mint}`,ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'});
+    if(seq!==TK.seq)return;
+    tapeAccept(j,seq);
+    if(TK.tab==='trades'||TK.tab==='traders')tkPane();
+  }catch(e){
+    if(seq!==TK.seq)return;
+    if(!tapeHas(TK.tape)){
+      const hung=e&&(e.name==='AbortError'||/abort/i.test(String(e.message||e)));
+      tapeAccept({available:false,pending:true,reason:hung?'Still loading…':'network error'},seq);
+      if(TK.tab==='trades'||TK.tab==='traders')tkPane();
+    }
+  }finally{clearTimeout(to)}
+  if(seq===TK.seq&&TK.mint&&(!tapeHas(TK.tape)||(TK.tape&&TK.tape.pending))){
+    clearTimeout(TK.tapeRetry);TK.tapeRetry=setTimeout(()=>{if(seq===TK.seq&&TK.mint)tapePoll()},tapeHas(TK.tape)?10000:3000)}
+}
 document.addEventListener('click',e=>{const b=e.target.closest('#tkTabs button');if(b){TK.tab=b.dataset.t;tkPane();return}
   const a=e.target.closest('a[data-tok]');if(a&&!e.metaKey&&!e.ctrlKey){e.preventDefault();openToken(a.dataset.tok)}});
 async function tokLoad(m){
@@ -430,7 +463,7 @@ async function tokLoad(m){
       TK.cur=d;tokPaint(d);
       const poolMoved=stub&&d.pool&&d.pool!==stub.pool;
       if(d.pool&&(first||!CH.coin||poolMoved)){CH.h=chartH();mountChart({pool:d.pool,mint:d.mint,symbol:d.symbol})}
-      if(d.pool&&(first||poolMoved||!TK.tapeTimer)){TK.tape=null;tapePoll();clearInterval(TK.tapeTimer);TK.tapeTimer=setInterval(tapePoll,10000)}
+      if(d.pool&&(first||poolMoved||!TK.tapeTimer)){TK.tape=null;TK.tapeStarted=Date.now();tapePoll();clearInterval(TK.tapeTimer);TK.tapeTimer=setInterval(tapePoll,10000)}
       clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},(d.pending||[]).length?4000:12000);return}
     catch(e){if(i===2){$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" onclick="openToken(this.dataset.m)">Retry</button></p></div>`;return}await sleep(1500)}}}
 async function lookupLoad(m){
@@ -442,14 +475,14 @@ async function lookupLoad(m){
       TK.lookup='err';tkStoryPaint();return}
     catch(e){await sleep(2000)}}
   if(seq===TK.seq){TK.lookup='err';tkStoryPaint()}}
-function leaveToken(){TK.seq++;clearInterval(TK.tapeTimer);clearTimeout(TK.detailTimer);TK.tapeTimer=null;TK.cur=null;TK.tape=null;TK.lookup=null;TK.seen.clear();try{window.paperLeaveToken&&window.paperLeaveToken()}catch(e){}try{unmountChart()}catch(e){}CH.h=0}
+function leaveToken(){TK.seq++;clearInterval(TK.tapeTimer);clearTimeout(TK.tapeRetry);clearTimeout(TK.detailTimer);TK.tapeTimer=null;TK.cur=null;TK.tape=null;TK.tapeStarted=null;TK.lookup=null;TK.seen.clear();try{window.paperLeaveToken&&window.paperLeaveToken()}catch(e){}try{unmountChart()}catch(e){}CH.h=0}
 window.openToken=function(m,opts){
   opts=opts||{};if(!B58.test(m||''))return;
   if(view==='token')leaveToken();
   const r=P.rows.get(m);
   if(opts.push!==false)history.pushState({tok:m},'','/token/'+m);else history.replaceState({tok:m},'','/token/'+m);
   document.title=(r?'$'+symOf(r)+' · ':'')+'xScanner token page';
-  setView('token');TK.mint=m;TK.seq++;TK.cur=null;TK.tape=null;TK.lookup=null;TK.tab='trades';
+  setView('token');TK.mint=m;TK.seq++;TK.cur=null;TK.tape=null;TK.tapeStarted=Date.now();TK.lookup=null;TK.tab='trades';
   $('#tokBody').innerHTML=tokSkeleton(m,r);paintStars();
   /* fix20: when the Pulse row already knows the pool, the chart and the trades tape start NOW instead of waiting for
      /api/token (which used to leave the chart empty for ~8 s on a cold load). */

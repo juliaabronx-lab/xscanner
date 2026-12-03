@@ -83,7 +83,7 @@ body{font-size:13px;line-height:1.35;font-family:Geist,var(--font-sans);padding-
 /* bottom dock — Axiom-style 32px status bar */
 #paperBar.paperbar,.paperbar.dock{
   position:fixed;left:0;right:0;bottom:0;top:auto;z-index:40;height:var(--dock-h);
-  display:flex;align-items:center;flex-wrap:nowrap;gap:10px;width:100%;margin:0;padding:0 12px;
+  display:flex;align-items:center;flex-wrap:nowrap;gap:10px;width:100%;margin:0;padding:0 12px;box-sizing:border-box;
   background:#111318;border:0;border-top:1px solid #1e222b;color:#c8c9d1;
   font:12px var(--font-sans);cursor:default;text-align:left;box-shadow:none;
   overflow-x:auto;overflow-y:hidden;white-space:nowrap;min-width:0}
@@ -493,3 +493,11 @@ html,body{max-width:100%;overflow-x:hidden}
 .prow .pmets,.prow small{color:#9ea2b3}
 .tk-side #tkInfo .kvr span:first-child{color:#8a8ea0}
 @media(max-width:480px){.pbar-top.pbar-axiom{height:auto;min-height:0}}
+
+/* fix23: fit the dock at 1280 without clipping Paper book / Instant; overflow-x already set above is the 300% zoom fallback. Tickers still hide below 480px. */
+@media(max-width:1320px){
+  #paperBar.paperbar,.paperbar.dock{gap:8px;padding-left:8px;padding-right:8px}
+  .dock-tickers{gap:5px;font-size:10px}
+  .dock-tickers .bnb{display:none}
+  .paperbar small,.paperbar #pbBarHint{font-size:10px}
+}

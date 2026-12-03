@@ -34,7 +34,7 @@ function paperPxTxt(v){
   if(sig>=1e7){sig=Math.round(sig/10);zz--}
   const body=zz<=3?a.toFixed(zz+6).replace(/0+$/,'').replace(/\.$/,''):('0.0'+String(zz).split('').map(d=>SUBS[d]).join('')+String(sig).replace(/0+$/,''));
   return'$'+sign+body}
-function pxTxt(v){try{return paperPxTxt(v)}catch(e){try{return fmtPx(v)}catch(e2){return v==null||!isFinite(+v)?'—':String(v)}}}
+function pxTxt(v){/* Panel spot, book marks, and the header/HUD use the same digits (fmtNum / tinyNum). Fill toasts keep paperPxTxt so slip stays visible. */try{if(typeof fmtNum==='function'){const s=fmtNum(v);return(!s||s==='—')?'—':(s.charAt(0)==='$'?s:'$'+s)}if(typeof fmtPx==='function'&&!(typeof CH!=='undefined'&&CH&&CH.unit==='mcap'))return fmtPx(v)}catch(e){}try{return paperPxTxt(v)}catch(e2){return v==null||!isFinite(+v)?'—':String(v)}}
 function mcTxt(v){const n=+v;if(!isFinite(n)||n<=0)return'—';if(n>=1e9)return'$'+(n/1e9).toFixed(2)+'B';if(n>=1e6)return'$'+(n/1e6).toFixed(2)+'M';if(n>=1e3)return'$'+(n/1e3).toFixed(1)+'K';return '$'+n.toFixed(0)}
 function posOf(mint){return PB.acct&&PB.acct.positions&&PB.acct.positions[mint]}
 function rowOf(mint){return((PB.summary&&PB.summary.positions)||[]).find(r=>r.mint===mint)}
@@ -920,8 +920,19 @@ function rebuildInstant(){
   IT.bound=false;bindInstant(el);paintInstant();
 }
 function onTokenPage(){if(PB.nav&&PB.nav!=='token')return false;return /^\/token\//.test(location.pathname)||document.documentElement.dataset.view==='token'}
+function fitInstantSheet(el){
+  el=el||document.getElementById('itCard');if(!el)return;
+  if(!window.matchMedia('(max-width:700px)').matches){el.style.removeProperty('max-height');return}
+  const dock=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h'))||32;
+  const vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0;
+  const hud=document.querySelector('.chhead')||document.querySelector('.tfs')||document.querySelector('.tk-head');
+  const hudBottom=hud?Math.ceil(hud.getBoundingClientRect().bottom):0;
+  const keepTop=Math.min(Math.max(hudBottom,0),Math.max(72,vh*0.28));
+  const cap=Math.max(148,vh-dock-6-keepTop);
+  el.style.setProperty('max-height',Math.min(cap,260)+'px','important');
+}
 function clampInstantPos(el){
-  if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';return}
+  if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';fitInstantSheet(el);return}
   const w=el.offsetWidth||290,h=el.offsetHeight||320;
   const safe=chartControlsBottom();
   let left=Math.max(8,Math.min(window.innerWidth-w-8,parseFloat(el.style.left)||16));
@@ -930,7 +941,7 @@ function clampInstantPos(el){
   el.style.left=left+'px';el.style.top=top+'px';el.style.right='auto';el.style.bottom='auto';
 }
 function defaultInstantPos(el){
-  if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';return}
+  if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';fitInstantSheet(el);return}
   try{
     const pos=JSON.parse(localStorage.getItem('xs_instant_pos_v1')||'null');
     if(pos&&pos.left&&pos.top){el.style.left=pos.left;el.style.top=pos.top;if(pos.width)el.style.width=pos.width;el.style.right='auto';el.style.bottom='auto'}
@@ -1056,6 +1067,12 @@ window.paperToggleInstant=function(force){
   itLoad();
   setInstantOpen(force==null?!IT.open:!!force);
 };
+(function hookSheetFit(){
+  if(window.__xsSheetFit)return;window.__xsSheetFit=1;
+  const go=()=>{try{fitInstantSheet()}catch(e){}};
+  window.addEventListener('resize',go);
+  if(window.visualViewport){visualViewport.addEventListener('resize',go);visualViewport.addEventListener('scroll',go)}
+})();
 window.paperSyncInstant=function(){itLoad();ensureInstant();setInstantOpen(IT.open)};
 window.paperQuickBuy=async function(info){
   if(!info||!info.mint)return;

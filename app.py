@@ -562,7 +562,7 @@ _BOOT = time.time()
 def health(request: Request):
     _, _, _, meta = build_state()
     _, lmeta = load(LEDGER, {})
-    return {"ok": True, "version": "fix22", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
+    return {"ok": True, "version": "fix23", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
 
 
 @app.get("/api/summary")
@@ -1479,9 +1479,21 @@ def api_trades(pool: str, token: str = ""):
     """Live trades tape of a pool plus top traders summed from it.
 
     GeckoTerminal when it answers; a Solana RPC swap read when it is rate-limited.
-    Concurrent viewers of one pool share a single fetch."""
+    Concurrent viewers of one pool share a single fetch.
+
+    fix23: the handler always returns JSON in under HANDLER_S (5s), well under the 6s
+    foreground budget. A slow or 429 upstream never 502s the tape: last-good, partial,
+    or an honest pending/empty note is returned instead.
+    """
     pool = _valid_mint_or_400(pool)
-    return JSONResponse(trades_tape.trades(pool, token or None), headers=_NOSTORE)
+    try:
+        data = trades_tape.serve(pool, token or None)
+    except Exception:
+        data = trades_tape.peek(pool, token or None)
+        if not data or (not data.get("trades") and not data.get("pending")):
+            data = trades_tape._unavailable("Loading swaps from the chain; the tape fills in a few seconds.")
+            data["pending"] = True
+    return JSONResponse(data, headers=_NOSTORE)
 
 
 @app.get("/api/dev/{wallet}")
@@ -1734,6 +1746,14 @@ def _prefill_dock(html):
                 spans.append('<span class="dtk %s"><b>%s</b> $%s</span>' % (k.lower(), k, txt))
         if not spans:
             return html
-        return html.replace(_DOCK_EMPTY, '<span id="dockTickers" class="dock-tickers" aria-label="Live index prices">' + "".join(spans) + '</span>', 1)
+        html = html.replace(_DOCK_EMPTY, '<span id="dockTickers" class="dock-tickers" aria-label="Live index prices">' + "".join(spans) + '</span>', 1)
+        sol = float((c["data"]["prices"] or {}).get("SOL") or 0)
+        if sol > 0:
+            txt = ("{:,.0f}" if sol >= 100 else "{:,.2f}").format(sol)
+            html = html.replace(
+                '<span id="dockSol" class="dock-sol dt-wait" style="visibility:hidden" aria-busy="true">',
+                '<span id="dockSol" class="dock-sol">', 1)
+            html = html.replace('<span id="dockSolTxt"></span>', '<span id="dockSolTxt">SOL $%s</span>' % txt, 1)
+        return html
     except Exception:
         return html

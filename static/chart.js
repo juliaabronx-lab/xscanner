@@ -6,7 +6,7 @@ if(typeof window!=='undefined'&&!window.xsMe){window.xsMe=function(force){if(for
   try{if(!/^\/login/.test(location.pathname))window.xsMe()}catch(e){}}
 const CH={tf:localStorage.getItem('chartTf')||'15m',mode:'native',coin:null,chart:null,cs:null,vs:null,ls:null,area:null,ema9:null,ema21:null,timer:null,ro:null,seq:0,lastT:null,fit:true,
   style:(localStorage.getItem('xs_chart_style_v1')||'candles'),unit:'px',tool:'cross',magnet:true,log:false,ema:localStorage.getItem('xs_chart_ema_v1')!=='0',
-  drawings:[],lines:[],pending:null,supply:null,clock:null,lastBars:[],lastBarUp:true};
+  drawings:[],lines:[],pending:null,supply:null,clock:null,lastBars:[],lastBarUp:true,seeded:false};
 if(!['candles','glow','line'].includes(CH.style))CH.style='candles';
 const TFS=['1s','15s','30s','1m','5m','15m','1h','4h','1d'];
 const UP='#00f5a0', UPW='#5effc8', DN='#ff3b7a', DNW='#ff7aa8', GRID='rgba(255,255,255,0.045)', BG='rgba(9,11,16,0)';
@@ -349,7 +349,7 @@ function mountChart(c){
   try{const u=localStorage.getItem('xs_chart_unit_v1');if(u==='mcap'||u==='px')CH.unit=u}catch(e){}
   if(CH.unit==='mcap'&&!validSupply(CH.supply))CH.unit='px';
   resolveSupply(c);
-  document.querySelectorAll('.chartcard [data-tf]').forEach(b=>b.onclick=()=>{CH.tf=b.dataset.tf;localStorage.setItem('chartTf',CH.tf);
+  document.querySelectorAll('.chartcard [data-tf]').forEach(b=>b.onclick=()=>{CH.tf=b.dataset.tf;CH.seeded=false;localStorage.setItem('chartTf',CH.tf);
     document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x===b));
     const title=document.getElementById('chLegTitle');const sym=(CH.coin&&CH.coin.symbol)||'TOKEN';
     if(title)title.textContent=`$${sym} · ${CH.tf}`;
@@ -400,7 +400,7 @@ function mountChart(c){
   load(true);
   CH.timer=setInterval(()=>{if(!document.hidden&&CH.mode==='native')load(false)},15000);
 }
-function unmountChart(){stopLiveTick();clearInterval(CH.timer);CH.timer=null;clearInterval(CH.clock);CH.clock=null;CH.ro?.disconnect();CH.ro=null;clearDrawings();try{CH.chart?.remove()}catch(e){}CH.chart=CH.cs=CH.vs=CH.ls=CH.area=CH.ema9=CH.ema21=null;CH.coin=null;CH.lastPx=null;CH.seq++;const live=document.getElementById('chLive');if(live)live.classList.add('hidden')}
+function unmountChart(){stopLiveTick();clearInterval(CH.timer);CH.timer=null;clearInterval(CH.clock);CH.clock=null;CH.ro?.disconnect();CH.ro=null;clearDrawings();try{CH.chart?.remove()}catch(e){}CH.chart=CH.cs=CH.vs=CH.ls=CH.area=CH.ema9=CH.ema21=null;CH.coin=null;CH.lastPx=null;CH.lastBars=[];CH.lastBarsTf=null;CH.seeded=false;CH.seq++;const live=document.getElementById('chLive');if(live)live.classList.add('hidden')}
 const GT_TF={'1m':['minute',1],'5m':['minute',5],'15m':['minute',15],'1h':['hour',1],'4h':['hour',4],'1d':['day',1]};
 async function directGT(c,tf){
   const [p,a]=GT_TF[tf]||GT_TF['5m'];
@@ -490,8 +490,12 @@ function paintLoaded(cd,j){
   if(chgEl)chgEl.innerHTML=chg==null?'':`${pct(chg)} <small class="muted">over ${winTxt}</small>`;
   const srcEl=document.getElementById('chSrc');
   if(srcEl){
-    const nm={jupiter:'Jupiter (real candles)',geckoterminal:'GeckoTerminal','geckoterminal-direct':'GeckoTerminal (your browser)','geckoterminal+snapshots':'GeckoTerminal + our price snapshots',snapshots:'our own price snapshots (no volume)',derived:'approximate, from DexScreener 5m/1h/24h changes',ticks:'live price ticks since you opened this chart'}[j.source]||j.source||(isSubTf(CH.tf)?'live ticks':'GeckoTerminal');
-    srcEl.textContent='Candles: '+nm+(j.approximate?' · approximate':'')+(isSubTf(CH.tf)?' · '+CH.tf+' (no earlier '+CH.tf+' history)':'');
+    if(isSubTf(CH.tf)&&CH.seeded){
+      srcEl.textContent='Candles: flat steps from the last 1m closes, then live price ticks since you opened this chart · '+CH.tf;
+    }else{
+      const nm={jupiter:'Jupiter (real candles)',geckoterminal:'GeckoTerminal','geckoterminal-direct':'GeckoTerminal (your browser)','geckoterminal+snapshots':'GeckoTerminal + our price snapshots',snapshots:'our own price snapshots (no volume)',derived:'approximate, from DexScreener 5m/1h/24h changes',ticks:'live price ticks since you opened this chart'}[j.source]||j.source||(isSubTf(CH.tf)?'live ticks':'GeckoTerminal');
+      srcEl.textContent='Candles: '+nm+(j.approximate?' · approximate':'')+(isSubTf(CH.tf)?' · '+CH.tf+' (no earlier '+CH.tf+' history)':'');
+    }
   }
   const lim=document.getElementById('chLim');
   const thin=cd.length<=7;
@@ -529,10 +533,8 @@ async function seed1m(c,tf,seq){
   const tail=mergedLive.length?[mergedLive[0]]:[{t:bucketT(now,tf),o:seeds[seeds.length-1].c,h:seeds[seeds.length-1].c,l:seeds[seeds.length-1].c,c:seeds[seeds.length-1].c,v:0}];
   const filled=fillSubGaps(seeds.concat(tail),tf);
   const out=mergedLive.length?filled.filter(k=>k.t<firstLive).concat(mergedLive):filled;
-  CH.lastBars=out;CH.lastBarsTf=tf;
+  CH.lastBars=out;CH.lastBarsTf=tf;CH.seeded=true;
   paintLoaded(out.slice(),{source:'ticks',limited:true});
-  const src=document.getElementById('chSrc');
-  if(src)src.textContent='Candles: flat steps from the last 1m closes, then live price ticks since you opened this chart · '+tf;
 }
 async function loadSubminute(c,tf,seq){
   const title=document.getElementById('chLegTitle');const sym=(c&&c.symbol)||'TOKEN';

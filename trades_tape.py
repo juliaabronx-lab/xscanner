@@ -22,6 +22,7 @@ TX_FIRST = 16         # fix22: first fill (vault-filtered signatures are almost 
 TX_WORKERS = 4
 TX_BUDGET_S = 6.0      # fix20b: max wait for the parallel first fill (fix22: foreground only; the background fill keeps going)
 WAIT_S = 4.0          # fix22: a viewer's request never waits longer than this; the fetch continues in the background
+HANDLER_S = 5.0      # fix23: HTTP handler hard cap, well under TX_BUDGET_S 6s; always return JSON, never 502
 BG_BUDGET_S = 22.0    # fix22: how long a background fill may keep reading transactions
 OLD_S = 900           # fix22: a trade older than this AND >30% off the live price is dropped as pre-move history
 PERSIST_AGE_S = 12 * 3600   # fix22: last-good rows older than this are not shown at all
@@ -63,41 +64,81 @@ def reset():
     _sol["usd"] = None
 
 
+_disk_io = threading.Lock()
+
+
+def _merge_persisted(d):
+    if not isinstance(d, dict):
+        return
+    for k, v in d.items():
+        if isinstance(v, dict) and v.get("rows") and k not in _persisted:
+            _persisted[k] = v
+
+
+def _load_store_only():
+    """The on-disk last-good file is small. Never load the huge seed bundle on a request thread."""
+    try:
+        if os.path.exists(STORE):
+            with open(STORE) as f:
+                _merge_persisted(json.load(f))
+    except Exception:
+        pass
+
+
+def _load_seed_bg():
+    try:
+        if not os.path.exists(SEED):
+            return
+        with open(SEED) as f:
+            d = json.load(f)
+        d = d.get("tape") if isinstance(d, dict) else None
+        if d:
+            with _lock:
+                _merge_persisted(d)
+    except Exception:
+        pass
+
+
 def _load_disk():
     if _disk["loaded"]:
         return
-    _disk["loaded"] = True
-    for path in (STORE, SEED):
-        try:
-            with open(path) as f:
-                d = json.load(f)
-            d = d.get("tape") if path == SEED else d
-            for k, v in (d or {}).items():
-                if isinstance(v, dict) and v.get("rows") and k not in _persisted:
-                    _persisted[k] = v
-        except Exception:
-            pass
+    with _disk_io:
+        if _disk["loaded"]:
+            return
+        _load_store_only()
+        _disk["loaded"] = True
+    threading.Thread(target=_load_seed_bg, name="tape-seed", daemon=True).start()
+
+
+def _write_disk(snap):
+    """Disk I/O happens off `_lock` so a viewer request is never stuck behind a write."""
+    try:
+        os.makedirs(os.path.dirname(STORE), exist_ok=True)
+        tmp = STORE + ".tmp"
+        with _disk_io:
+            with open(tmp, "w") as f:
+                json.dump(snap, f)
+            os.replace(tmp, STORE)
+    except Exception:
+        pass
 
 
 def _remember(pool, payload, now):
-    """Keep the last good rows (in memory now, on disk at most every 20 s)."""
+    """Keep the last good rows in memory. Returns a snapshot to write, or None.
+
+    Caller must hold `_lock`. The file write is done after the lock is released.
+    """
     rows = [r for r in (payload.get("trades") or []) if not r.get("hist")][:40]
     if not rows or payload.get("stale"):
-        return
+        return None
     _persisted[pool] = {"ts": now, "rows": rows, "vault": _vault.get(pool)}
     if len(_persisted) > 150:
         for k in sorted(_persisted, key=lambda k: _persisted[k].get("ts", 0))[:30]:
             _persisted.pop(k, None)
     if now - _disk["saved"] < 20:
-        return
+        return None
     _disk["saved"] = now
-    try:
-        os.makedirs(os.path.dirname(STORE), exist_ok=True)
-        with open(STORE + ".tmp", "w") as f:
-            json.dump(_persisted, f)
-        os.replace(STORE + ".tmp", STORE)
-    except Exception:
-        pass
+    return {k: dict(v) for k, v in _persisted.items()}
 
 
 def export(max_pools=60):
@@ -615,12 +656,15 @@ def _load(pool, token, gt, rpc, sol_usd):
 def _store(pool, payload, now):
     fresh = bool(payload.get("available") and payload.get("trades") and not payload.get("stale"))
     retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
+    snap = None
     with _lock:
         _cache[pool] = {"ts": now, "payload": payload, "retry_at": retry}
-        _remember(pool, payload, now)
+        snap = _remember(pool, payload, now)
         if len(_cache) > 300:
             for k in sorted(_cache, key=lambda k: _cache[k]["ts"])[:100]:
                 _cache.pop(k, None)
+    if snap:
+        _write_disk(snap)
 
 
 def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True):
@@ -632,24 +676,28 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
     instead of scheduling another copy of itself.
     """
     now = time.time()
+    hit = None
     with _lock:
         c = _cache.get(pool)
         old = c["payload"] if c and c["payload"].get("trades") else None
         if c and now - c["ts"] < FRESH_S:
-            return c["payload"]
-        if allow_kick and c and old and now - c["ts"] < SWR_S:
+            hit = c["payload"]
+        elif allow_kick and c and old and now - c["ts"] < SWR_S:
             if now >= c.get("retry_at", 0) and pool not in _kicked:
                 c["retry_at"] = now + FRESH_S
                 _kick_locked(pool, token, gt, rpc, sol_usd)
-            return {**c["payload"], "stale": True, "cached": True}
-        slot = _flights.get(pool)
-        if slot is None:
-            ev, box = threading.Event(), {}
-            _flights[pool] = (ev, box)
-            leader = True
+            hit = {**c["payload"], "stale": True, "cached": True}
         else:
-            ev, box = slot
-            leader = False
+            slot = _flights.get(pool)
+            if slot is None:
+                ev, box = threading.Event(), {}
+                _flights[pool] = (ev, box)
+                leader = True
+            else:
+                ev, box = slot
+                leader = False
+    if hit is not None:
+        return _fresh_out(hit, token)
     if leader:
         def work(ev=ev, box=box):
             mark = _mark_user()
@@ -672,22 +720,73 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
     # fix22: nobody waits longer than WAIT_S. The fill keeps running in the background and the next poll picks it up.
     ev.wait(WAIT_S)
     if "data" in box:
-        return box["data"]
-    with _lock:
-        c = _cache.get(pool)
+        return _fresh_out(box["data"], token)
+    return peek(pool, token)
+
+
+def _fresh_out(payload, token):
+    """Re-apply the live-price band on the way out so a stale cache cannot show a 0.374× print as current."""
+    if payload and payload.get("trades"):
+        return _finalize(payload, token)
+    return payload
+
+
+def peek(pool, token=None):
+    """Best answer without waiting and without starting a fill: cache, partial, last-good, or pending.
+
+    Never blocks long on `_lock` — the HTTP handler uses this after the hard cap.
+    """
+    c, seen = None, None
+    got = _lock.acquire(timeout=0.2)
+    try:
+        if got:
+            c = _cache.get(pool)
+            seen = dict(_seen.get(pool) or {})
+    finally:
+        if got:
+            _lock.release()
     if c and c["payload"].get("trades"):
-        return {**c["payload"], "stale": True, "cached": True}
-    part = _assemble_seen(pool, token)
-    if part and part.get("trades"):
-        part["stale"] = True
-        part["stale_reason"] = "partial: older swaps still loading"
-        return part
+        return _fresh_out({**c["payload"], "stale": True, "cached": True}, token)
+    rows = sorted((r for r in (seen or {}).values() if r), key=lambda r: -int(r["t"]))[:KEEP_ROWS] if seen else []
+    if rows:
+        part = _finalize(_assemble(rows, NOTE_RPC, "solana_rpc"), token)
+        if part and part.get("trades"):
+            part["stale"] = True
+            part["stale_reason"] = "partial: older swaps still loading"
+            return part
     lg = _last_good(pool, token)
     if lg:
         return lg
     out = _unavailable("Loading swaps from the chain; the tape fills in a few seconds.")
     out["pending"] = True
     return out
+
+
+def serve(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True, budget=None):
+    """HTTP entry: always return JSON in well under TX_BUDGET_S (default HANDLER_S=5s). Never raise."""
+    cap = HANDLER_S if budget is None else float(budget)
+    box, ev = {}, threading.Event()
+
+    def run():
+        try:
+            box["d"] = trades(pool, token, gt=gt, rpc=rpc, sol_usd=sol_usd, allow_kick=allow_kick)
+        except Exception as e:
+            box["e"] = e
+        ev.set()
+
+    threading.Thread(target=run, name="trades-serve", daemon=True).start()
+    ev.wait(max(0.05, cap))
+    if "d" in box:
+        return box["d"]
+    d = peek(pool, token)
+    if not d:
+        d = _unavailable("Loading swaps from the chain; the tape fills in a few seconds.")
+        d["pending"] = True
+    elif not d.get("trades") and "e" in box:
+        d = dict(d)
+        d.setdefault("pending", True)
+        d["reason"] = d.get("reason") or "Trades tape still loading."
+    return d
 
 
 def _kick_locked(pool, token, gt, rpc, sol_usd):
