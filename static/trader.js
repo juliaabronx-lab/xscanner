@@ -551,7 +551,12 @@ function paintTickers(prices){
 async function pollTickers(){
   try{
     const j=await (await fetch('/api/tickers',{cache:'no-store'})).json();
-    if(j&&j.prices)paintTickers(j.prices);
+    const el=document.getElementById('dockTickers');
+    const age=j&&j.t?(Date.now()/1000-j.t):1e9;
+    const stale=!!(j&&j.stale)||age>300;   // fix21: hide once the quote is stale or older than 5 min
+    const has=j&&j.prices&&['BTC','ETH','SOL','BNB'].some(k=>j.prices[k]>0);
+    if(has&&!stale)paintTickers(j.prices);
+    else if(el){el.classList.add('dt-wait');el.setAttribute('aria-busy','true')}
   }catch(e){}
 }
 if(!window._tickerTimer){pollTickers();window._tickerTimer=setInterval(pollTickers,15000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pollTickers()})}

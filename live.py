@@ -185,9 +185,16 @@ def _seeds_gecko():
             d = _get("https://api.geckoterminal.com/api/v2/networks/solana/" + path)
         except urllib.error.HTTPError as e:
             if e.code == 429:
-                _gecko_backoff_until = time.time() + 180
+                # fix21: 4 min, then 8 min on a repeat 429; Pulse reads this same clock
+                extra = 480 if _gecko_backoff_until and time.time() < _gecko_backoff_until + 30 else 240
+                _gecko_backoff_until = time.time() + extra
+                try:
+                    import pulse
+                    pulse._set_gecko_cool(_gecko_backoff_until)
+                except Exception:
+                    pass
                 if out: break
-                raise RuntimeError("429 rate limited (skipping GeckoTerminal for 3 min)")
+                raise RuntimeError("429 rate limited (skipping GeckoTerminal for %ss)" % extra)
             raise
         for p in d.get("data") or []:
             tid = (((p.get("relationships") or {}).get("base_token") or {}).get("data") or {}).get("id") or ""
@@ -388,21 +395,32 @@ def scan_once():
         p = subprocess.run([sys.executable, runner, WORK, "--allow-non-pump", "--top", "15"],
                            cwd=WORK, capture_output=True, text=True, timeout=SCAN_TIMEOUT)
         rep = os.path.join(WORK, "report.json")
+        try: prev_top = len(json.load(open(os.path.join(SERVE, "report.json"))).get("top") or [])
+        except Exception: prev_top = 0
+        def _keep(reason):
+            # fix21: keeping the last good report is a success, not a failed scan
+            status["scans_kept"] = status.get("scans_kept", 0) + 1
+            status["last_error"] = reason[:400]
         if p.returncode != 0 or not os.path.exists(rep):
+            if prev_top:
+                _keep(f"scan.py exit {p.returncode}: {(p.stderr or p.stdout)[-200:]}; kept previous {prev_top}-coin list")
+                return
             raise RuntimeError(f"scan.py exit {p.returncode}: {(p.stderr or p.stdout)[-300:]}")
         try: status["http"] = json.load(open(os.path.join(WORK, "http_stats.json")))
         except Exception: pass
         r = json.load(open(rep))  # validate before publishing; never replace good data with an empty scan
         if not r.get("top") or not r.get("coins_checked"):
+            if prev_top:
+                _keep(f"scan came back empty (upstream APIs rate-limited: {status.get('http')}); kept previous data")
+                return
             raise RuntimeError(f"scan came back empty (upstream APIs rate-limited: {status.get('http')}); kept previous data")
         status["last_counts"] = {"coins_checked": r.get("coins_checked"), "deep_checked": r.get("deep_checked"), "top": len(r["top"])}
         # thin scan guard: when DexScreener rate-limits us, a 2-coin result must not replace a full list
-        try: prev_top = len(json.load(open(os.path.join(SERVE, "report.json"))).get("top") or [])
-        except Exception: prev_top = 0
         pub_age = time.time() - (status.get("published_epoch") or 0)
         if len(r["top"]) < 5 and prev_top >= 5 and pub_age < THIN_KEEP_S:
             status["thin_skipped"] = status.get("thin_skipped", 0) + 1
-            raise RuntimeError(f"thin scan ({len(r['top'])} coins, upstream rate-limited); kept the previous {prev_top}-coin list")
+            _keep(f"thin scan ({len(r['top'])} coins, upstream rate-limited); kept the previous {prev_top}-coin list")
+            return
         for f in ("dashboard_data.json", "report.json"):
             src = os.path.join(WORK, f)
             if os.path.exists(src):

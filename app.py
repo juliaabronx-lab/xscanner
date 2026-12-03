@@ -562,7 +562,7 @@ _BOOT = time.time()
 def health(request: Request):
     _, _, _, meta = build_state()
     _, lmeta = load(LEDGER, {})
-    return {"ok": True, "version": "fix20", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
+    return {"ok": True, "version": "fix21", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
 
 
 @app.get("/api/summary")
@@ -1418,9 +1418,132 @@ def api_quotes(mints: str = ""):
     return JSONResponse({"quotes": trd.quotes(ms, ready=pulse.ready_rows()), "t": int(time.time())}, headers=_NOSTORE)
 
 
-_ticker_cache = {"t": 0, "data": None}
-_TICKER_TTL = 15
+_ticker_cache = {"t": 0, "data": None, "source": None}
+_TICKER_TTL = 45          # fix21: 45s is plenty for a dock ticker; don't hammer public APIs
+_TICKER_STALE_S = 300     # hide the dock row once a cached quote is older than 5 minutes
 _BINANCE_SYMS = [("BTC", "BTCUSDT"), ("ETH", "ETHUSDT"), ("SOL", "SOLUSDT"), ("BNB", "BNBUSDT")]
+_CG_IDS = {"bitcoin": "BTC", "ethereum": "ETH", "solana": "SOL", "binancecoin": "BNB"}
+
+
+def _ticker_nums(d):
+    out = {}
+    for k, v in (d or {}).items():
+        try:
+            px = float(v)
+        except (TypeError, ValueError):
+            continue
+        if px > 0:
+            out[k] = px
+    return out
+
+
+def _ticker_from_binance_like(d):
+    rows = d if isinstance(d, list) else []
+    by = {r.get("symbol"): r for r in rows if isinstance(r, dict)}
+    out = {}
+    for name, sym in _BINANCE_SYMS:
+        try:
+            px = float((by.get(sym) or {}).get("price"))
+        except (TypeError, ValueError):
+            px = None
+        if px and px > 0:
+            out[name] = px
+    return out
+
+
+def _pull_tickers():
+    """Fresh BTC/ETH/SOL/BNB USD prices. Prefer hosts that answer 200 from a cloud IP (api.binance.com is often 451)."""
+    import net
+    last = _ticker_cache.get("source")
+    # data-api.binance.vision is Binance's public data host and usually isn't geo-blocked the way api.binance.com is.
+    sources = [
+        ("binance-vision", lambda: _ticker_from_binance_like(net.get_json(
+            "https://data-api.binance.vision/api/v3/ticker/price?symbols=" + urllib.parse.quote(json.dumps([s for _, s in _BINANCE_SYMS]), safe=""),
+            timeout=4, fresh_s=_TICKER_TTL, errors="raise", scope="tickers"))),
+        ("coinbase", lambda: _ticker_from_coinbase(net.get_json(
+            "https://api.coinbase.com/v2/exchange-rates?currency=USD", timeout=4, fresh_s=_TICKER_TTL, errors="raise", scope="tickers"))),
+        ("kraken", lambda: _ticker_from_kraken(net.get_json(
+            "https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD,SOLUSD,BNBUSD",
+            timeout=4, fresh_s=_TICKER_TTL, errors="raise", scope="tickers"))),
+        ("coingecko", lambda: _ticker_from_cg(net.get_json(
+            "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,binancecoin&vs_currencies=usd",
+            timeout=5, fresh_s=_TICKER_TTL, errors="raise", scope="tickers"))),
+    ]
+    if last:
+        sources.sort(key=lambda kv: 0 if kv[0] == last else 1)
+    errors = []
+    for name, fn in sources:
+        try:
+            prices = _ticker_nums(fn())
+        except Exception as e:
+            errors.append("%s:%s" % (name, type(e).__name__))
+            continue
+        if len(prices) >= 3:
+            # fill a missing leg from pulse's SOL/USD if we have it
+            if "SOL" not in prices:
+                try:
+                    sol = pulse.status().get("sol_usd")
+                    if sol and float(sol) > 0:
+                        prices["SOL"] = float(sol)
+                except Exception:
+                    pass
+            return {"ok": True, "prices": prices, "t": int(time.time()), "source": name, "stale": False}
+        if prices:
+            errors.append("%s:partial:%s" % (name, ",".join(sorted(prices))))
+    return None
+
+
+def _ticker_from_kraken(d):
+    # Kraken names vary (XBTUSD / XXBTZUSD). Use the pair name we asked for when we can.
+    res = (d or {}).get("result") or {}
+    alias = {"XBTUSD": "BTC", "XXBTZUSD": "BTC", "XBTUSDT": "BTC", "ETHUSD": "ETH", "XETHZUSD": "ETH",
+             "SOLUSD": "SOL", "BNBUSD": "BNB"}
+    out = {}
+    for k, row in res.items():
+        name = alias.get(k)
+        if not name:
+            ku = k.upper()
+            if "XBT" in ku or ku.startswith("BTC"): name = "BTC"
+            elif "ETH" in ku: name = "ETH"
+            elif "SOL" in ku: name = "SOL"
+            elif "BNB" in ku: name = "BNB"
+        if not name:
+            continue
+        try:
+            px = float((row.get("c") or [None])[0])
+        except (TypeError, ValueError, IndexError):
+            px = None
+        if px and px > 0:
+            out[name] = px
+    return out
+
+
+def _ticker_from_coinbase(d):
+    rates = ((d or {}).get("data") or {}).get("rates") or {}
+    out = {}
+    for k in ("BTC", "ETH", "SOL", "BNB"):
+        try:
+            inv = float(rates.get(k) or 0)
+        except (TypeError, ValueError):
+            continue
+        if inv > 0:
+            out[k] = 1.0 / inv
+    return out
+
+
+def _ticker_from_cg(d):
+    out = {}
+    if not isinstance(d, dict):
+        return out
+    for cid, name in _CG_IDS.items():
+        try:
+            px = float((d.get(cid) or {}).get("usd"))
+        except (TypeError, ValueError):
+            px = None
+        if px and px > 0:
+            out[name] = px
+    return out
+
 
 
 @app.get("/api/tick/{mint}")
@@ -1451,56 +1574,24 @@ def api_tick(mint: str):
 
 @app.get("/api/tickers")
 def api_tickers():
-    """Lightweight BTC/ETH/SOL/BNB USD tickers for the dock. Cached ~15s; returns stale on failure."""
+    """Lightweight BTC/ETH/SOL/BNB USD tickers for the dock.
+
+    Cached ~45s. On a failed refresh we keep the last good quote and mark stale=True;
+    once that quote is older than 5 minutes the row should stay hidden (the page does that).
+    """
     now = time.time()
     c = _ticker_cache
-    if c["data"] and now - c["t"] < _TICKER_TTL:
-        return JSONResponse({**c["data"], "cached": True}, headers=_NOSTORE)
-    data = None
-    try:
-        import net
-        url = "https://api.binance.com/api/v3/ticker/price?symbols=" + urllib.parse.quote(json.dumps([s for _, s in _BINANCE_SYMS]), safe="")
-        d = net.get_json(url, timeout=4, fresh_s=_TICKER_TTL, errors="raise", scope="tickers")
-        rows = d if isinstance(d, list) else []
-        by = {r.get("symbol"): r for r in rows if isinstance(r, dict)}
-        out = {}
-        for name, sym in _BINANCE_SYMS:
-            px = None
-            try:
-                px = float((by.get(sym) or {}).get("price"))
-            except (TypeError, ValueError):
-                px = None
-            if px and px > 0:
-                out[name] = px
-        if out:
-            data = {"ok": True, "prices": out, "t": int(now), "source": "binance"}
-    except Exception:
-        data = None
-    if data is None:
-        try:
-            import net
-            d = net.get_json("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,binancecoin&vs_currencies=usd",
-                             timeout=5, fresh_s=_TICKER_TTL, errors="raise", scope="tickers")
-            m = {"bitcoin": "BTC", "ethereum": "ETH", "solana": "SOL", "binancecoin": "BNB"}
-            prices = {}
-            if isinstance(d, dict):
-                for k, name in m.items():
-                    try:
-                        px = float((d.get(k) or {}).get("usd"))
-                    except (TypeError, ValueError):
-                        px = None
-                    if px and px > 0:
-                        prices[name] = px
-            if prices:
-                data = {"ok": True, "prices": prices, "t": int(now), "source": "coingecko"}
-        except Exception:
-            data = None
-    if data is None and c["data"]:
-        return JSONResponse({**c["data"], "stale": True}, headers=_NOSTORE)
-    if data is None:
-        return JSONResponse({"ok": False, "prices": {}, "t": int(now)}, headers=_NOSTORE)
-    _ticker_cache["t"], _ticker_cache["data"] = now, data
-    return JSONResponse(data, headers=_NOSTORE)
+    if c["data"] and now - c["t"] < _TICKER_TTL and not c["data"].get("stale"):
+        return JSONResponse({**c["data"], "cached": True, "age_s": int(now - c["t"])}, headers=_NOSTORE)
+    data = _pull_tickers()
+    if data:
+        _ticker_cache["t"], _ticker_cache["data"], _ticker_cache["source"] = now, data, data.get("source")
+        return JSONResponse({**data, "age_s": 0}, headers=_NOSTORE)
+    if c["data"] and c["data"].get("prices"):
+        age = int(now - c["t"])
+        stale = {**c["data"], "stale": True, "age_s": age, "ok": age < _TICKER_STALE_S}
+        return JSONResponse(stale, headers=_NOSTORE)
+    return JSONResponse({"ok": False, "prices": {}, "t": int(now), "stale": True, "age_s": None}, headers=_NOSTORE)
 
 
 legal.install(app)

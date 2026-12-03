@@ -108,7 +108,7 @@ function loadScript(src){return new Promise(res=>{const s=document.createElement
 function ensureCharts(){
   if(window.LightweightCharts) return Promise.resolve(true);
   if(_lcLoad) return _lcLoad;
-  _lcLoad=loadScript('/static/vendor/lightweight-charts.js?v=4.2.3-fix20').then(ok=>ok?true:loadScript('https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js'));
+  _lcLoad=loadScript('/static/vendor/lightweight-charts.js?v=4.2.3-fix21').then(ok=>ok?true:loadScript('https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js'));
   return _lcLoad;
 }
 function scalePx(v){if(v==null||!isFinite(+v))return v;if(CH.unit!=='mcap')return +v;if(!validSupply(CH.supply))return null;return +v*CH.supply}

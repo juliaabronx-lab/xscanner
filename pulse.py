@@ -53,8 +53,34 @@ def _num(v, d=None):
 
 
 # ---------------------------------------------------------------- upstream plumbing
+def _shared_gecko_cool():
+    """fix21: Pulse and the live scan share one GeckoTerminal backoff so they don't take turns 429-ing the same IP."""
+    now = time.time()
+    until = SRC["gecko"]["cool"]
+    try:
+        import live
+        until = max(until, float(getattr(live, "_gecko_backoff_until", 0) or 0))
+    except Exception:
+        pass
+    return until if until > now else 0.0
+
+
+def _set_gecko_cool(until):
+    SRC["gecko"]["cool"] = max(SRC["gecko"]["cool"], until)
+    try:
+        import live
+        live._gecko_backoff_until = max(float(getattr(live, "_gecko_backoff_until", 0) or 0), until)
+    except Exception:
+        pass
+
+
 def _budget(src, n_per_min):
     s = SRC[src]; now = time.time()
+    if src == "gecko":
+        shared = _shared_gecko_cool()
+        if shared:
+            s["cool"] = max(s["cool"], shared)
+            return False
     if now < s["cool"]: return False
     while s["calls"] and now - s["calls"][0] > 60: s["calls"].popleft()
     return len(s["calls"]) < n_per_min
@@ -74,13 +100,15 @@ def _get(src, url, headers, timeout=10, n_per_min=20):
         s["err"] += 1; s["last_err"] = "HTTP %s" % e.code
         if e.code in (429, 403, 503):
             s["cool_n"] = min(s["cool_n"] + 1, 5); s["cool"] = time.time() + min(25 * 2 ** (s["cool_n"] - 1), 400)
+            if src == "gecko":
+                _set_gecko_cool(s["cool"])
         raise
     except Exception as e:
         s["err"] += 1; s["last_err"] = type(e).__name__
         raise
 
 
-def _gt(path, n=14):
+def _gt(path, n=6):  # fix21: 6/min, shared with the live scan and the trades tape
     return _get("gecko", "https://api.geckoterminal.com/api/v2/networks/solana/" + path, GT_HDR, 10, n)
 
 
@@ -391,8 +419,9 @@ def _tick():
     t0 = time.time()
     act = _active()
     # ---- discovery
-    if _due("gnew", 14 if act else 90):
-        _poll_gecko_new([1, 2, 3] if act else [1])
+    if _due("gnew", 20 if act else 90):
+        # fix21: one new-pools page (not 3) so Pulse still discovers pairs without burning the shared Gecko budget
+        _poll_gecko_new([1])
     if _due("jrec", 22 if act else 150): _poll_jup_recent()
     if act and _due("jtrend", 75): _poll_jup_trending("5m" if int(t0 / 75) % 2 else "1h")
     if act and _due("gdex", 45):
@@ -483,7 +512,7 @@ def _loop():
     # first fill: pages of new pools + busiest pump.fun / pumpswap pools + Jupiter, so a cold start has all three columns quickly
     time.sleep(2)
     try:
-        _poll_gecko_new([1, 2, 3, 4]); _poll_jup_recent(); _poll_gecko_dex("pump-fun", "h24_volume_usd_desc", 1); _poll_gecko_dex("pumpswap", "h24_volume_usd_desc", 1)
+        _poll_gecko_new([1, 2]); _poll_jup_recent(); _poll_gecko_dex("pump-fun", "h24_volume_usd_desc", 1); _poll_gecko_dex("pumpswap", "h24_volume_usd_desc", 1)
         _recompute()
     except Exception:
         pass

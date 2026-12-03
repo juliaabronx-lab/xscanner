@@ -30,7 +30,7 @@ BG_COOL_MAX_S = 40.0
 # dozen GETs) still finishes inside the live scan timeout. GeckoTerminal stays
 # scarce: it is the host the trades tape and the charts already lose to 429s.
 HOSTS = {
-    "api.geckoterminal.com": {"rate": 10 / 60, "capacity": 3, "reserve": 1, "startup_scale": 0.5},
+    "api.geckoterminal.com": {"rate": 10 / 60, "capacity": 3, "reserve": 1, "startup_scale": 0.5, "bg_cool_max": 180},
     "api.dexscreener.com": {"rate": 60 / 60, "capacity": 5, "reserve": 2, "startup_scale": 0.7},
     "lite-api.jup.ag": {"rate": 30 / 60, "capacity": 4, "reserve": 2, "startup_scale": 0.55},
     "datapi.jup.ag": {"rate": 20 / 60, "capacity": 3, "reserve": 1, "startup_scale": 0.5},
@@ -299,7 +299,8 @@ def note_status(url, code, priority=None):
                 counters["user_429"] += 1
             else:
                 b["bg_strikes"] = min(int(b.get("bg_strikes") or 0) + 1, 4)
-                delay = min(8 * (2 ** (b["bg_strikes"] - 1)), BG_COOL_MAX_S)
+                cap = float((_policy(host) or {}).get("bg_cool_max") or BG_COOL_MAX_S)
+                delay = min(8 * (2 ** (b["bg_strikes"] - 1)), cap)
                 b["bg_cool"] = now + delay
                 counters["bg_429"] += 1
         elif code == 200:

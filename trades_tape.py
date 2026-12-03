@@ -20,6 +20,7 @@ SIG_LIMIT = 40        # fix19: look further back; parsed swaps are remembered pe
 TX_LIMIT = 8          # new getTransaction calls per refresh (public RPC budget)
 TX_FIRST = 24         # fix20: first fill of a pool's tape
 TX_WORKERS = 4
+TX_BUDGET_S = 6.0      # fix20b: max wait for the parallel first fill
 KEEP_ROWS = 80
 DUST_USD = 0.01
 BAND = 2.0            # fix20: a swap priced outside 0.5x-2x of the live tick price is a mis-parse (fees, rent, routing), dropped
@@ -357,17 +358,25 @@ def _rpc_tape(pool, token, rpc, sol_usd, ref_px=None):
     def one(sig):
         try:
             tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
-            return sig, parse_swap(tx, pool, token, sig, sol_usd)
         except Exception:
-            return sig, None
+            return sig, False            # a failed / rate-limited read is NOT remembered: retried on the next refresh
+        return sig, parse_swap(tx, pool, token, sig, sol_usd)
     if len(todo) > 2:
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=TX_WORKERS) as ex:
-            for sig, row in ex.map(one, todo):
+        # fix20b: a viewer never waits more than TX_BUDGET_S on a slow public RPC; unfinished reads are retried later.
+        from concurrent.futures import ThreadPoolExecutor, wait as _wait
+        ex = ThreadPoolExecutor(max_workers=TX_WORKERS)
+        futs = [ex.submit(one, sig) for sig in todo]
+        done, _ = _wait(futs, timeout=TX_BUDGET_S)
+        ex.shutdown(wait=False, cancel_futures=True)
+        for f in done:
+            sig, row = f.result()
+            if row is not False:
                 seen[sig] = row
     else:
         for sig in todo:
-            seen[sig] = one(sig)[1]
+            sig, row = one(sig)
+            if row is not False:
+                seen[sig] = row
     rows = [r for r in seen.values() if r]
     rows = sorted(rows, key=lambda r: -int(r["t"]))[:KEEP_ROWS]
     keep = {r["sig"] for r in rows} | {s.get("signature") for s in sigs if isinstance(s, dict)}
