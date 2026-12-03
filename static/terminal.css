@@ -522,3 +522,14 @@ html,body{max-width:100%;overflow-x:hidden}
 .lptag{display:inline-flex;align-items:center;gap:4px;max-width:96px;font-size:10px;line-height:1.2;color:#a3a6b5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lptag .lpdot{width:6px;height:6px}
 .pempty .linkbtn{display:inline;margin-left:2px}
+
+/* lp2: short launchpad labels, phone-safe tag, Display controls stay reachable (the panel scrolls), shorter footnote clear of the dock */
+.lptag{max-width:84px;flex:0 1 auto;min-width:0}
+#v-pulse .pfilters{max-height:min(72vh,560px);overflow-y:auto;overscroll-behavior:contain}
+#v-pulse .pfilters .pf-disp{display:flex}
+#v-pulse .pnote{margin-bottom:calc(var(--dock-h,40px) + 16px)}
+@media(max-width:700px){
+  .psub{flex-wrap:wrap;row-gap:1px;min-width:0}
+  .psub .lptag{max-width:100%}
+  #v-pulse .pfilters{max-height:calc(100svh - 190px)}
+}

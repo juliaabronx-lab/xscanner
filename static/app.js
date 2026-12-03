@@ -384,7 +384,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('DOMContentLoaded',()=>{
   const disp=document.getElementById('pDispBtn'),box=document.getElementById('pDispBox');
   if(disp&&box){disp.addEventListener('click',e=>{e.preventDefault();box.classList.toggle('hidden');disp.setAttribute('aria-expanded',box.classList.contains('hidden')?'false':'true')});
-    document.addEventListener('click',e=>{if(!box.classList.contains('hidden')&&!e.target.closest('#pDispBox,#pDispBtn'))box.classList.add('hidden')})}
+    document.addEventListener('click',e=>{if(disp.hidden||disp.classList.contains('hidden'))return;if(!box.classList.contains('hidden')&&!e.target.closest('#pDispBox,#pDispBtn'))box.classList.add('hidden')})}
   const dens=document.getElementById('pDens');if(dens){dens.addEventListener('change',()=>{document.getElementById('pBoard')&&document.getElementById('pBoard').classList.toggle('dense',dens.value==='compact')})}
   const mets=document.getElementById('pShowMets');if(mets){mets.addEventListener('change',()=>{document.body.classList.toggle('hide-mets',!mets.checked)})}
   const w=document.getElementById('dockWallets');if(w)w.addEventListener('click',e=>{e.preventDefault();if(window.show)show('wallets')});

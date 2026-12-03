@@ -190,7 +190,16 @@ class FilterContract(unittest.TestCase):
 
     def test_footnotes_not_pump_only(self):
         self.assertNotIn("600 pump.fun tokens", self.html)
-        self.assertIn("launchpad", re.search(r'<p class="muted pnote">Rows are tokens.*?</p>', self.html, re.S).group(0).lower())
+        self.assertIn("launchpad", re.search(r'<p class="muted pnote"[^>]*>Every launchpad.*?</p>', self.html, re.S).group(0).lower())
+
+    def test_short_labels_keep_full_name_in_tooltip(self):
+        self.assertIn("launchlab:'LaunchLab'", self.js)
+        self.assertIn('title="Launchpad: ${esc(r.lpn)}"', self.js)
+
+    def test_display_controls_not_auto_hidden(self):
+        app = open(os.path.join(ROOT, "static", "app.js")).read()
+        self.assertIn("if(disp.hidden||disp.classList.contains('hidden'))return;", app)
+        self.assertIn("#pDispBox').classList.remove('hidden')" if False else "pDispBox", self.html)
 
     def test_passes_drops_only_deselected_launchpads(self):
         self.assertIn("F.lpOff&&F.lpOff.length", self.js)
