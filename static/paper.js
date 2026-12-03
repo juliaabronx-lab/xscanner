@@ -526,7 +526,7 @@ function chartControlsBottom(){
   for(const n of document.querySelectorAll('.chhead, .chartcard .tfs, .ch-legend, .ch-hud, #chLegend, .tk-head, .tk-stats')){
     const r=n.getBoundingClientRect();if(r.width>2)bottom=Math.max(bottom,r.bottom)}
   return bottom}
-function pnlShouldShow(){return !!(typeof IT!=='undefined'&&IT.open&&onTokenPage())}
+function pnlShouldShow(){if(!(typeof IT!=='undefined'&&IT.open&&onTokenPage()))return false;try{if(window.matchMedia('(max-width:700px),(max-height:480px)').matches)return false}catch(e){}return true}
 function defaultCalPos(el){
   const blockers=tradeBlockers();
   try{const pos=JSON.parse(localStorage.getItem('xs_cal_pos_v1')||'null');
@@ -925,11 +925,15 @@ function fitInstantSheet(el){
   if(!window.matchMedia('(max-width:700px)').matches){el.style.removeProperty('max-height');return}
   const dock=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h'))||32;
   const vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0;
-  const hud=document.querySelector('.chhead')||document.querySelector('.tfs')||document.querySelector('.tk-head');
+  const hud=document.querySelector('.chhead')||document.querySelector('.tfs')||document.querySelector('.tk-head')||document.querySelector('.ch-hud')||document.querySelector('.tk-stats');
   const hudBottom=hud?Math.ceil(hud.getBoundingClientRect().bottom):0;
-  const keepTop=Math.min(Math.max(hudBottom,0),Math.max(72,vh*0.28));
-  const cap=Math.max(148,vh-dock-6-keepTop);
-  el.style.setProperty('max-height',Math.min(cap,260)+'px','important');
+  /* Never let keepTop collapse to 0 when the HUD isn't in the DOM yet — that used to allow a 260px sheet on a 317px viewport. */
+  const keepTop=Math.max(hudBottom, Math.min(96, Math.round(vh*0.3)), 72);
+  const leftover=vh-dock-6-keepTop;
+  const chartMin=Math.min(100, Math.max(36, Math.round(vh*0.16)));
+  const cap=Math.max(vh<=480?156:140, leftover-chartMin);
+  const hard=vh<=480?156:vh<=720?200:240;
+  el.style.setProperty('max-height',Math.min(cap,hard)+'px','important');
 }
 function clampInstantPos(el){
   if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';fitInstantSheet(el);return}

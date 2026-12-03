@@ -562,7 +562,7 @@ _BOOT = time.time()
 def health(request: Request):
     _, _, _, meta = build_state()
     _, lmeta = load(LEDGER, {})
-    return {"ok": True, "version": "fix23", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
+    return {"ok": True, "version": "fix24", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
 
 
 @app.get("/api/summary")
@@ -701,7 +701,7 @@ def card_mcap(c):
     """fix22: the card MCap is live price x supply for every card, not only after a token visit.
 
     Order: fresh tick (chain supply) -> live price x chain supply -> live price x RugCheck supply -> the reported mcap,
-    but a reported mcap more than 5x away from any of those is NEVER shown as fact (the Pulse row's own mcap replaces it,
+    but a reported mcap more than 25% away from price×supply is NEVER shown as fact (the Pulse row's own mcap replaces it,
     or the card says it is unverified). Returns (mcap, source); source None means the reported number passed the checks.
     """
     mint = c.get("mint") or ""
@@ -716,7 +716,10 @@ def card_mcap(c):
     mc = num(c.get("mcap"))
     if sup and px and px > 0:
         calc = px * sup
-        if not mc or mc <= 0 or mc / calc > 5 or calc / mc > 5:
+        # fix24: 5× was too loose — QBTC/LMEOW/SQL sat 1.28–1.35× above a fresh price×supply
+        # (stale DexScreener/Gecko). Replace when off by more than 25%. Close numbers stay so the
+        # card does not flicker. Never prefer an older reported mcap over a fresh tick (handled above).
+        if not mc or mc <= 0 or mc / calc > 1.25 or calc / mc > 1.25:
             return calc, sup_src
         return mc, None
     try:

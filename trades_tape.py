@@ -181,12 +181,17 @@ def _reason(gt, gt_err, rpc_err):
         bits.append(str(gt_err))
     if rpc_err:
         bits.append(str(rpc_err))
-    if _rate_limited(*bits):
-        return "Trades tape unavailable (rate-limited)."
+    # Only say rate-limited when a source actually 429'd *and* this is not a successful empty tape
+    # (quiet pool + a busy RPC used to be reported as rate-limited).
+    gt_empty_ok = isinstance(gt, dict) and gt.get("available") and not (gt.get("trades") or []) and not _rate_limited(gt.get("reason") or "")
+    if _rate_limited(*bits) and not gt_empty_ok:
+        return "The trades feed is rate-limited right now."
+    if gt_empty_ok:
+        return "No recent swaps yet."
     for b in bits:
         if b:
             return str(b)[:300]
-    return "Trades tape unavailable right now."
+    return "No recent swaps yet."
 
 
 def _assemble(rows, note, source, stale=False, stale_reason=None):
@@ -297,24 +302,47 @@ def _lamport_delta(tx, meta, owner):
 
 
 def _ref_price(token):
-    """Live tick price of the token (Jupiter tick cache, else the Pulse row), for the sanity band."""
+    """Freshest live tick we already hold (Jupiter/Dex tick cache or the Pulse row), for the sanity band.
+
+    fix24: a stale tick (up to 300s) used to beat a fresher Pulse price and let a 0.378× print
+    look in-band. Pick the newest candidate; ignore quotes older than 90s when a newer one exists.
+    """
     if not token:
         return None
+    cands = []  # (age_s, px)
     try:
         import trader
         c = trader._tick_cache.get(token)
-        if c and c[1].get("px") and time.time() - c[0] < 300:
-            return float(c[1]["px"])
+        if c and c[1].get("px"):
+            px = float(c[1]["px"])
+            if px > 0:
+                cands.append((max(0.0, time.time() - c[0]), px))
     except Exception:
         pass
     try:
         import pulse
         r = pulse.get_row(token)
         if r and r.get("px"):
-            return float(r["px"])
+            px = float(r["px"])
+            if px > 0:
+                ts = r.get("t") or r.get("px_t") or r.get("updated") or 0
+                try:
+                    ts = float(ts)
+                except (TypeError, ValueError):
+                    ts = 0
+                # Pulse board is the live scan; if it has no timestamp, treat it as a few seconds old
+                # so it wins over a minutes-old tick cache.
+                age = (time.time() - ts) if ts and ts > 1e9 else 5.0
+                cands.append((max(0.0, age), px))
     except Exception:
         pass
-    return None
+    if not cands:
+        return None
+    cands.sort(key=lambda x: x[0])
+    age, px = cands[0]
+    # If the freshest quote is itself ancient, still return it (better than a row-median) but
+    # _finalize will label hist when everything is far from it.
+    return px
 
 
 def parse_swap(tx, pool, token, signature, sol_usd):
@@ -626,7 +654,10 @@ def _load(pool, token, gt, rpc, sol_usd):
     if isinstance(gt_payload, dict) and gt_payload.get("available") and not gt_payload.get("stale"):
         out = _finalize(dict(gt_payload), token)
         out["source"] = out.get("source") or "geckoterminal"
-        return out
+        if out.get("trades"):
+            return out
+        # Empty "success" from GeckoTerminal is not proof the pool has no swaps — fall through
+        # to RPC / last-good rather than publishing 0 rows over a tape we already had.
     rpc_err = None
     rpc_payload = None
     try:
@@ -654,10 +685,16 @@ def _load(pool, token, gt, rpc, sol_usd):
 
 
 def _store(pool, payload, now):
-    fresh = bool(payload.get("available") and payload.get("trades") and not payload.get("stale"))
-    retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
+    """Never let a transient empty/unavailable refresh erase a good in-memory tape."""
     snap = None
     with _lock:
+        prev = ((_cache.get(pool) or {}).get("payload") or {})
+        if not (payload or {}).get("trades") and prev.get("trades"):
+            payload = {**prev, "stale": True, "cached": True, "available": True,
+                       "stale_reason": ((payload or {}).get("reason") or (payload or {}).get("stale_reason")
+                                        or "refresh failed; showing the last swaps we already had")}
+        fresh = bool(payload.get("available") and payload.get("trades") and not payload.get("stale"))
+        retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
         _cache[pool] = {"ts": now, "payload": payload, "retry_at": retry}
         snap = _remember(pool, payload, now)
         if len(_cache) > 300:

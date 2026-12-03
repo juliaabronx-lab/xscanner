@@ -407,8 +407,20 @@ async function devPane(){
      <p class="muted" style="font-size:11px">${esc(j.note||'')} (${j.txs_checked} txs checked${j.error?'; RPC error: '+esc(j.error):''})</p>`;return}
   pane.innerHTML='<p class="muted">The dev history check is taking long (free RPC is busy). Try again in a minute.</p>'}
 function tapeHas(t){return !!(t&&t.trades&&t.trades.length)}
+function tapeLivePx(){
+  const m=TK.mint||(TK.cur&&TK.cur.mint);
+  try{const q=typeof xsQuote==='function'&&m?xsQuote(m):null;if(q&&+q.px>0)return +q.px}catch(e){}
+  const p=TK.cur&&TK.cur.market&&+TK.cur.market.px;if(p>0)return p;
+  try{if(typeof rawPx==='function'){const x=rawPx();if(x>0)return x}}catch(e){}
+  return 0}
+function tapeEmptyNote(tr){
+  const r=String((tr&&(tr.reason||tr.stale_reason))||'').replace(/\s+/g,' ').replace(/\.+\s*$/,'.').trim();
+  const limited=/429|rate-?limit/i.test(r);
+  if(limited)return 'The trades feed is rate-limited right now. Still checking in the background.';
+  return 'No recent swaps yet. Still checking in the background.';
+}
 function tapeAccept(j,seq){
-  /* fix23: a successful row payload always replaces loading/unavailable.
+  /* fix23/24: a successful row payload always replaces loading/unavailable.
      A late empty or rate-limited response must not wipe newer rows. After ~15s
      with no rows, show an honest empty note and keep retrying. Never invent trades. */
   if(seq!==TK.seq||!j)return false;
@@ -418,18 +430,30 @@ function tapeAccept(j,seq){
   if(Date.now()-started>15000){
     j=Object.assign({},j);
     j.pending=false;j.available=false;
-    if(!j.reason||/loading/i.test(String(j.reason)))j.reason='No recent swaps yet. Still checking in the background.';
+    j.reason=tapeEmptyNote(j);
   }
   TK.tape=j;return true}
 function tapePaint(){
   const pane=$('#tkPane');if(!pane||TK.tab!=='trades')return;const tr=TK.tape;
   if(!tr){pane.innerHTML='<div class="skel" style="height:160px"></div>';return}
   if(tapeHas(tr)){
+    const live=tapeLivePx();
+    let rows=tr.trades.slice();
+    if(live>0){
+      const kept=rows.filter(x=>x.hist||(x.px>0&&live/2<=x.px&&x.px<=live*2));
+      if(kept.length)rows=kept;
+      else rows=rows.map(x=>Object.assign({},x,{hist:true}));
+    }
     const foot=tr.note?esc(tr.note):`Last ${tr.n_seen} trades GeckoTerminal reports for this pool (refreshes every 10 s)`;
-    pane.innerHTML=`<div class="tablewrap tape"><table class="tkt"><thead><tr><th>Age</th><th>Side</th><th>USD</th><th>Price</th><th>Wallet</th><th></th></tr></thead><tbody>${tr.trades.slice(0,50).map(x=>`<tr class="${TK.seen.has(x.sig)?'':'fresh'} ${x.k==='buy'?'b':'s'}"><td>${ageS(now()-x.t)}</td><td class="${x.k==='buy'?'up':'dn'}">${x.k}</td><td>${usd(x.usd)}</td><td${x.hist?' class="muted" title="Historical price: the coin has moved since this trade"':(Math.abs(x.dev||0)>0.1?' title="This trade was '+Math.round((x.dev||0)*100)+'% vs the live price (price at trade time)"':'')}>${x.px?fmtPx(x.px):'—'}${x.hist?' <small>(historical)</small>':''}</td><td><code>${esc(shortCa(x.w||''))}</code></td><td><a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener noreferrer" title="Open the transaction">↗</a></td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${foot}${tr.stale?' · <b>'+(tr.historical?'historical: ':'delayed: ')+esc(tr.stale_reason||'')+'</b>':''}. Not every on-chain trade is included.</p>`;
-    tr.trades.forEach(x=>TK.seen.add(x.sig));return}
+    pane.innerHTML=`<div class="tablewrap tape"><table class="tkt"><thead><tr><th>Age</th><th>Side</th><th>USD</th><th>Price</th><th>Wallet</th><th></th></tr></thead><tbody>${rows.slice(0,50).map(x=>{
+      const dev=(live>0&&x.px>0)?(x.px/live-1):(x.dev);
+      const ratio=(live>0&&x.px>0)?(x.px/live):null;
+      const tip=x.hist?'Historical price: the coin has moved since this trade':(Math.abs(dev||0)>0.1?(ratio!=null?('This print is '+ratio.toFixed(3)+'× the live tick ('+((dev>=0)?'+':'')+Math.round(dev*100)+'%)'):('This trade was '+Math.round((dev||0)*100)+'% vs the live price')):'');
+      return `<tr class="${TK.seen.has(x.sig)?'':'fresh'} ${x.k==='buy'?'b':'s'}"${tip?' title="'+esc(tip)+'"':''}><td>${ageS(now()-x.t)}</td><td class="${x.k==='buy'?'up':'dn'}">${x.k}</td><td>${usd(x.usd)}</td><td${x.hist?' class="muted"':''}${tip?' title="'+esc(tip)+'"':''}>${x.px?fmtPx(x.px):'—'}${x.hist?' <small>(historical)</small>':''}</td><td><code>${esc(shortCa(x.w||''))}</code></td><td><a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener noreferrer" title="Open the transaction">↗</a></td></tr>`;
+    }).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${foot}${tr.stale?' · <b>'+(tr.historical?'historical: ':'delayed: ')+esc(tr.stale_reason||'')+'</b>':''}. Not every on-chain trade is included.</p>`;
+    rows.forEach(x=>TK.seen.add(x.sig));return}
   if(tr.pending||(!tr.available&&(Date.now()-(TK.tapeStarted||Date.now())<15000))){pane.innerHTML='<p class="muted"><b>Loading trades…</b> reading recent swaps from the chain; this fills in within a few seconds.</p>';return}
-  pane.innerHTML=`<p class="muted"><b>Trades tape unavailable</b> — ${esc(tr.reason||'the free trades feed is busy')}. Still checking in the background.</p>`}
+  pane.innerHTML=`<p class="muted">${esc(tapeEmptyNote(tr))}</p>`}
 async function tapePoll(){
   const d=TK.cur;if(!d||!d.pool||document.hidden||view!=='token')return;const seq=TK.seq;
   const ac=typeof AbortController==='function'?new AbortController():null;
