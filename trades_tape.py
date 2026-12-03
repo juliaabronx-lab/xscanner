@@ -336,6 +336,15 @@ def _ref_price(token):
                 cands.append((max(0.0, age), px))
     except Exception:
         pass
+    try:
+        import trader
+        q = trader._quote_cache.get(token)
+        if q and q[1].get("px"):
+            px = float(q[1]["px"])
+            if px > 0:
+                cands.append((max(0.0, time.time() - q[0]), px))
+    except Exception:
+        pass
     if not cands:
         return None
     cands.sort(key=lambda x: x[0])
@@ -645,14 +654,14 @@ def _banded(payload, token, ref_px=None):      # kept for callers / tests of the
     return _finalize(payload, token, ref_px)
 
 
-def _load(pool, token, gt, rpc, sol_usd):
+def _load(pool, token, gt, rpc, sol_usd, ref_px=None):
     gt_payload, gt_err = None, None
     try:
         gt_payload = (gt or _default_gt)(pool, token)
     except Exception as e:
         gt_err = e
     if isinstance(gt_payload, dict) and gt_payload.get("available") and not gt_payload.get("stale"):
-        out = _finalize(dict(gt_payload), token)
+        out = _finalize(dict(gt_payload), token, ref_px)
         out["source"] = out.get("source") or "geckoterminal"
         if out.get("trades"):
             return out
@@ -661,38 +670,90 @@ def _load(pool, token, gt, rpc, sol_usd):
     rpc_err = None
     rpc_payload = None
     try:
-        rpc_payload = _rpc_tape(pool, token, rpc or _default_rpc, sol_usd, budget=BG_BUDGET_S)
+        rpc_payload = _rpc_tape(pool, token, rpc or _default_rpc, sol_usd, ref_px=ref_px, budget=BG_BUDGET_S)
     except Exception as e:
         rpc_err = e
     if isinstance(rpc_payload, dict) and rpc_payload.get("available") and rpc_payload.get("trades"):
-        return rpc_payload
+        return _finalize(rpc_payload, token, ref_px)
     if isinstance(gt_payload, dict) and gt_payload.get("trades"):
         out = dict(gt_payload)
         out["stale"] = True
         out["available"] = True
         out["source"] = out.get("source") or "geckoterminal"
         out.setdefault("stale_reason", (gt_payload.get("stale_reason") or (str(gt_err) if gt_err else "refresh failed")))
-        return _finalize(out, token)
-    part = _assemble_seen(pool, token)           # partial reads from an earlier / still-running fill
+        return _finalize(out, token, ref_px)
+    part = _assemble_seen(pool, token, ref_px=ref_px)           # partial reads from an earlier / still-running fill
     if part and part.get("trades"):
         part["stale"] = True
         part["stale_reason"] = "partial: older swaps still loading"
         return part
     lg = _last_good(pool, token)
     if lg:
-        return lg
+        return _finalize(lg, token, ref_px)
     return _unavailable(_reason(gt_payload, gt_err, rpc_err))
 
 
+STALE_DEFAULT = "showing the last swaps we already had; refreshing in the background"
+STALE_SHORT = "kept earlier swaps; the latest refresh only returned a shorter slice"
+
+
+def _ensure_stale_reason(payload, default=STALE_DEFAULT):
+    """stale=true must always carry a real sentence, never an empty string."""
+    if not isinstance(payload, dict):
+        return payload
+    if payload.get("stale") and not str(payload.get("stale_reason") or "").strip():
+        payload = dict(payload)
+        payload["stale_reason"] = default
+    return payload
+
+
+def _looks_complete(payload, prev_n):
+    """True when the new set is clearly a full refresh (e.g. a GT page), not a short RPC slice."""
+    if not payload or payload.get("stale"):
+        return False
+    n = len(payload.get("trades") or [])
+    src = payload.get("source") or ""
+    if n >= prev_n:
+        return True
+    # A GeckoTerminal first page is complete enough to replace only when it is close to
+    # the last-good size or already a full-sized page. A 20-row slice must not wipe 80.
+    if src == "geckoterminal" and n >= max(40, int(prev_n * 0.8)):
+        return True
+    return False
+
+
+def _merge_trade_rows(prev, new):
+    """Union by signature; newer copy wins. Never invents a row."""
+    by = {}
+    for r in list(prev or []) + list(new or []):
+        sig = r.get("sig")
+        if not sig or r.get("anom"):
+            continue
+        by[sig] = r
+    return sorted(by.values(), key=lambda r: -int(r.get("t") or 0))[:KEEP_ROWS]
+
+
 def _store(pool, payload, now):
-    """Never let a transient empty/unavailable refresh erase a good in-memory tape."""
+    """Never let a transient empty or short refresh erase a larger recent last-good tape."""
     snap = None
     with _lock:
         prev = ((_cache.get(pool) or {}).get("payload") or {})
-        if not (payload or {}).get("trades") and prev.get("trades"):
+        prev_rows = prev.get("trades") or []
+        new_rows = (payload or {}).get("trades") or []
+        if not new_rows and prev_rows:
             payload = {**prev, "stale": True, "cached": True, "available": True,
                        "stale_reason": ((payload or {}).get("reason") or (payload or {}).get("stale_reason")
                                         or "refresh failed; showing the last swaps we already had")}
+        elif prev_rows and new_rows and len(new_rows) < len(prev_rows) and not _looks_complete(payload, len(prev_rows)):
+            merged = _merge_trade_rows(prev_rows, new_rows)
+            if len(merged) > len(new_rows):
+                payload = _assemble(merged, payload.get("note") or prev.get("note") or "",
+                                    payload.get("source") or prev.get("source") or "cache",
+                                    stale=True, stale_reason=STALE_SHORT)
+                payload["cached"] = True
+                payload["available"] = True
+                payload["n_seen"] = max(payload.get("n_seen") or 0, len(merged), prev.get("n_seen") or 0)
+        payload = _ensure_stale_reason(payload)
         fresh = bool(payload.get("available") and payload.get("trades") and not payload.get("stale"))
         retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
         _cache[pool] = {"ts": now, "payload": payload, "retry_at": retry}
@@ -702,9 +763,10 @@ def _store(pool, payload, now):
                 _cache.pop(k, None)
     if snap:
         _write_disk(snap)
+    return payload
 
 
-def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True):
+def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True, ref_px=None):
     """One tape for `pool`. See the module docstring for the JSON shape.
 
     gt(pool, token) and rpc(method, params) are injection points for tests.
@@ -734,20 +796,20 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
                 ev, box = slot
                 leader = False
     if hit is not None:
-        return _fresh_out(hit, token)
+        return _fresh_out(hit, token, ref_px)
     if leader:
         def work(ev=ev, box=box):
             mark = _mark_user()
             try:
                 try:
-                    data = _load(pool, token, gt, rpc, sol_usd)
+                    data = _load(pool, token, gt, rpc, sol_usd, ref_px=ref_px)
                 except Exception as e:
                     data = _unavailable("Trades tape unavailable right now (%s)." % type(e).__name__)
                 if not data.get("trades") and old:
                     data = {**old, "stale": True, "cached": True, "available": True,
                             "stale_reason": data.get("reason") or "refresh failed"}
+                data = _store(pool, data, time.time()) or data
                 box["data"] = data
-                _store(pool, data, time.time())
             finally:
                 _unmark(mark)
                 with _lock:
@@ -757,18 +819,22 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
     # fix22: nobody waits longer than WAIT_S. The fill keeps running in the background and the next poll picks it up.
     ev.wait(WAIT_S)
     if "data" in box:
-        return _fresh_out(box["data"], token)
+        return _fresh_out(box["data"], token, ref_px)
     return peek(pool, token)
 
 
-def _fresh_out(payload, token):
-    """Re-apply the live-price band on the way out so a stale cache cannot show a 0.374× print as current."""
+def _fresh_out(payload, token, ref_px=None):
+    """Re-apply the live-price band on the way out so a stale cache cannot show a 0.374× print as current.
+
+    `ref_px` is the live tick the page is already showing (optional query hint). Prefer it over a
+    row-median so a 8.37e-7 print is dropped when the header tick is 2.216e-6.
+    """
     if payload and payload.get("trades"):
-        return _finalize(payload, token)
-    return payload
+        payload = _finalize(payload, token, ref_px)
+    return _ensure_stale_reason(payload)
 
 
-def peek(pool, token=None):
+def peek(pool, token=None, ref_px=None):
     """Best answer without waiting and without starting a fill: cache, partial, last-good, or pending.
 
     Never blocks long on `_lock` — the HTTP handler uses this after the hard cap.
@@ -783,10 +849,10 @@ def peek(pool, token=None):
         if got:
             _lock.release()
     if c and c["payload"].get("trades"):
-        return _fresh_out({**c["payload"], "stale": True, "cached": True}, token)
+        return _fresh_out({**c["payload"], "stale": True, "cached": True}, token, ref_px)
     rows = sorted((r for r in (seen or {}).values() if r), key=lambda r: -int(r["t"]))[:KEEP_ROWS] if seen else []
     if rows:
-        part = _finalize(_assemble(rows, NOTE_RPC, "solana_rpc"), token)
+        part = _finalize(_assemble(rows, NOTE_RPC, "solana_rpc"), token, ref_px)
         if part and part.get("trades"):
             part["stale"] = True
             part["stale_reason"] = "partial: older swaps still loading"
@@ -799,14 +865,14 @@ def peek(pool, token=None):
     return out
 
 
-def serve(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True, budget=None):
+def serve(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True, budget=None, ref_px=None):
     """HTTP entry: always return JSON in well under TX_BUDGET_S (default HANDLER_S=5s). Never raise."""
     cap = HANDLER_S if budget is None else float(budget)
     box, ev = {}, threading.Event()
 
     def run():
         try:
-            box["d"] = trades(pool, token, gt=gt, rpc=rpc, sol_usd=sol_usd, allow_kick=allow_kick)
+            box["d"] = trades(pool, token, gt=gt, rpc=rpc, sol_usd=sol_usd, allow_kick=allow_kick, ref_px=ref_px)
         except Exception as e:
             box["e"] = e
         ev.set()
@@ -815,7 +881,7 @@ def serve(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True,
     ev.wait(max(0.05, cap))
     if "d" in box:
         return box["d"]
-    d = peek(pool, token)
+    d = peek(pool, token, ref_px=ref_px)
     if not d:
         d = _unavailable("Loading swaps from the chain; the tape fills in a few seconds.")
         d["pending"] = True

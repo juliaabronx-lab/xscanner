@@ -562,7 +562,7 @@ _BOOT = time.time()
 def health(request: Request):
     _, _, _, meta = build_state()
     _, lmeta = load(LEDGER, {})
-    return {"ok": True, "version": "fix24", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
+    return {"ok": True, "version": "fix25", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
 
 
 @app.get("/api/summary")
@@ -698,11 +698,13 @@ def _rc_supply(mint):
 
 
 def card_mcap(c):
-    """fix22: the card MCap is live price x supply for every card, not only after a token visit.
+    """fix22/25: the card MCap is live price x supply for every card, not only after a token visit.
 
-    Order: fresh tick (chain supply) -> live price x chain supply -> live price x RugCheck supply -> the reported mcap,
-    but a reported mcap more than 25% away from price×supply is NEVER shown as fact (the Pulse row's own mcap replaces it,
-    or the card says it is unverified). Returns (mcap, source); source None means the reported number passed the checks.
+    Order: a fresh tick (or Pulse / token-page) mcap wins when a rugcheck or chain calc is more than
+    25% off it — KMNO 1.657× rugcheck and BIG 0.706× chain slipped because tick mcap was ignored unless
+    supply_source was "chain". Then live price × chain supply, then price × RugCheck supply, then the
+    reported mcap. A supply-derived figure with no independent tick is tagged unverified rather than
+    shown as fact. Returns (mcap, source); source None means the reported number passed the checks.
     """
     mint = c.get("mint") or ""
     sup = (trd._supply_cache.get(mint) or (None, None))[1]
@@ -710,25 +712,45 @@ def card_mcap(c):
     if not sup:
         sup, sup_src = _rc_supply(mint), "rugcheck"
     tk = trd._tick_cache.get(mint)
-    if tk and tk[1].get("mc") and tk[1].get("supply_source") == "chain" and time.time() - tk[0] < 600:
-        return num(tk[1]["mc"]), "tick"
-    px = num((tk[1] if tk else {}).get("px")) or _card_px(mint) or num((c.get("rugcheck") or {}).get("price"))
-    mc = num(c.get("mcap"))
-    if sup and px and px > 0:
-        calc = px * sup
-        # fix24: 5× was too loose — QBTC/LMEOW/SQL sat 1.28–1.35× above a fresh price×supply
-        # (stale DexScreener/Gecko). Replace when off by more than 25%. Close numbers stay so the
-        # card does not flicker. Never prefer an older reported mcap over a fresh tick (handled above).
-        if not mc or mc <= 0 or mc / calc > 1.25 or calc / mc > 1.25:
-            return calc, sup_src
-        return mc, None
+    tk_fresh = bool(tk and time.time() - tk[0] < 600)
+    tk_mc = num((tk[1] if tk_fresh else {}).get("mc")) if tk_fresh else None
+    tk_px = num((tk[1] if tk_fresh else {}).get("px")) if tk_fresh else None
+    px = tk_px or _card_px(mint) or num((c.get("rugcheck") or {}).get("price"))
+    pulse_mc = None
     try:
         r = pulse.get_row(mint)
-        rm = num((r or {}).get("mc"))
-        if rm and rm > 0 and mc and mc > 0 and (mc / rm > 5 or rm / mc > 5):
-            return rm, "pulse"
+        pulse_mc = num((r or {}).get("mc"))
     except Exception:
-        pass
+        pulse_mc = None
+    truth = tk_mc if (tk_mc and tk_mc > 0) else (pulse_mc if pulse_mc and pulse_mc > 0 else None)
+    truth_src = "tick" if (tk_mc and tk_mc > 0) else "pulse"
+    calc = (px * sup) if (sup and px and px > 0) else None
+
+    def off(a, b):
+        return bool(a and b and a > 0 and b > 0 and (a / b > 1.25 or b / a > 1.25))
+
+    # Rugcheck / chain calc (or a reported mcap) must not beat a fresh tick or token-page/Pulse mcap
+    # that is more than 25% away (KMNO 1.657×, BIG 0.706×).
+    if truth:
+        if calc and off(calc, truth):
+            return truth, truth_src
+        if tk_mc and tk_mc > 0:
+            return tk_mc, "tick"
+        if calc and not off(calc, truth):
+            return truth, truth_src
+        return truth, truth_src
+
+    mc = num(c.get("mcap"))
+    if calc:
+        if not mc or mc <= 0 or off(mc, calc):
+            # No independent live mcap to check the supply against: do not publish a rugcheck
+            # (or stale chain) figure as fact on a first /api/coins visit.
+            if sup_src == "rugcheck":
+                return calc, "unverified"
+            return calc, sup_src
+        return mc, None
+    if pulse_mc and pulse_mc > 0 and mc and off(mc, pulse_mc):
+        return pulse_mc, "pulse"
     return mc, None
 
 
@@ -1478,7 +1500,7 @@ def _clean_token(d):
 
 
 @app.get("/api/trades/{pool}")
-def api_trades(pool: str, token: str = ""):
+def api_trades(pool: str, token: str = "", px: float = 0):
     """Live trades tape of a pool plus top traders summed from it.
 
     GeckoTerminal when it answers; a Solana RPC swap read when it is rate-limited.
@@ -1487,12 +1509,17 @@ def api_trades(pool: str, token: str = ""):
     fix23: the handler always returns JSON in under HANDLER_S (5s), well under the 6s
     foreground budget. A slow or 429 upstream never 502s the tape: last-good, partial,
     or an honest pending/empty note is returned instead.
+
+    fix25: optional `px` is the live tick already on the token page. The tape is re-banded
+    against it so a 0.378× print (e.g. 8.37e-7 vs 2.216e-6) is dropped even when the
+    server tick cache has not caught up.
     """
     pool = _valid_mint_or_400(pool)
+    ref_px = px if px and px > 0 else None
     try:
-        data = trades_tape.serve(pool, token or None)
+        data = trades_tape.serve(pool, token or None, ref_px=ref_px)
     except Exception:
-        data = trades_tape.peek(pool, token or None)
+        data = trades_tape.peek(pool, token or None, ref_px=ref_px)
         if not data or (not data.get("trades") and not data.get("pending")):
             data = trades_tape._unavailable("Loading swaps from the chain; the tape fills in a few seconds.")
             data["pending"] = True

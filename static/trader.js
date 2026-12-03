@@ -413,6 +413,28 @@ function tapeLivePx(){
   const p=TK.cur&&TK.cur.market&&+TK.cur.market.px;if(p>0)return p;
   try{if(typeof rawPx==='function'){const x=rawPx();if(x>0)return x}}catch(e){}
   return 0}
+function tapeJoinSentences(){
+  /* Join footnote sentences so there is exactly one period between them
+     (notes already end with '.' and used to produce "PnL.. Not every…"). */
+  const parts=[];
+  for(let i=0;i<arguments.length;i++){
+    let x=String(arguments[i]||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+    x=x.replace(/^[.\s]+/,'').replace(/[.]+$/,'');
+    if(x)parts.push(x);
+  }
+  return parts.length?parts.join('. ')+'.':'';
+}
+function tapeFootHtml(foot,staleBit,tail){
+  const head=tapeJoinSentences(foot||'', tail||'Not every on-chain trade is included.');
+  if(!staleBit)return head;
+  /* Keep the delayed/historical clause as a mid-sentence bit after the first sentence. */
+  const first=(foot||'').replace(/[.]+$/,'').trim();
+  const rest=String(tail||'Not every on-chain trade is included.').replace(/^[.\s]+/,'').trim();
+  return (first?first:'')+' · <b>'+staleBit+'</b>. '+rest;
+}
+function tapeNoPoolNote(){
+  return {available:false,pending:true,nopool:true,trades:[],reason:'No pool or pair known yet. Still checking.'};
+}
 function tapeEmptyNote(tr){
   const r=String((tr&&(tr.reason||tr.stale_reason))||'').replace(/\s+/g,' ').replace(/\.+\s*$/,'.').trim();
   const limited=/429|rate-?limit/i.test(r);
@@ -450,16 +472,22 @@ function tapePaint(){
       const ratio=(live>0&&x.px>0)?(x.px/live):null;
       const tip=x.hist?'Historical price: the coin has moved since this trade':(Math.abs(dev||0)>0.1?(ratio!=null?('This print is '+ratio.toFixed(3)+'× the live tick ('+((dev>=0)?'+':'')+Math.round(dev*100)+'%)'):('This trade was '+Math.round((dev||0)*100)+'% vs the live price')):'');
       return `<tr class="${TK.seen.has(x.sig)?'':'fresh'} ${x.k==='buy'?'b':'s'}"${tip?' title="'+esc(tip)+'"':''}><td>${ageS(now()-x.t)}</td><td class="${x.k==='buy'?'up':'dn'}">${x.k}</td><td>${usd(x.usd)}</td><td${x.hist?' class="muted"':''}${tip?' title="'+esc(tip)+'"':''}>${x.px?fmtPx(x.px):'—'}${x.hist?' <small>(historical)</small>':''}</td><td><code>${esc(shortCa(x.w||''))}</code></td><td><a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener noreferrer" title="Open the transaction">↗</a></td></tr>`;
-    }).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${foot}${tr.stale?' · <b>'+(tr.historical?'historical: ':'delayed: ')+esc(tr.stale_reason||'')+'</b>':''}. Not every on-chain trade is included.</p>`;
+    }).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${tapeFootHtml(foot,tr.stale?((tr.historical?'historical: ':'delayed: ')+esc(tr.stale_reason||'').trim()):'', 'Not every on-chain trade is included.')}</p>`;
     rows.forEach(x=>TK.seen.add(x.sig));return}
+  if(tr.nopool){pane.innerHTML=`<p class="muted">${esc(tr.reason||'No pool or pair known yet. Still checking.')}</p>`;return}
   if(tr.pending||(!tr.available&&(Date.now()-(TK.tapeStarted||Date.now())<15000))){pane.innerHTML='<p class="muted"><b>Loading trades…</b> reading recent swaps from the chain; this fills in within a few seconds.</p>';return}
   pane.innerHTML=`<p class="muted">${esc(tapeEmptyNote(tr))}</p>`}
 async function tapePoll(){
-  const d=TK.cur;if(!d||!d.pool||document.hidden||view!=='token')return;const seq=TK.seq;
+  const d=TK.cur;if(!d||document.hidden||view!=='token')return;
+  if(!d.pool){
+    if(!tapeHas(TK.tape)){TK.tape=tapeNoPoolNote();if(TK.tab==='trades'||TK.tab==='traders')tkPane()}
+    return}
+  const seq=TK.seq;
   const ac=typeof AbortController==='function'?new AbortController():null;
   const to=setTimeout(()=>{try{ac&&ac.abort()}catch(e){}},5500);
   try{
-    const j=await api(`/api/trades/${d.pool}?token=${d.mint}`,ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'});
+    const live=tapeLivePx();
+    const j=await api(`/api/trades/${d.pool}?token=${encodeURIComponent(d.mint||'')}${live>0?('&px='+live):''}`,ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'});
     if(seq!==TK.seq)return;
     tapeAccept(j,seq);
     if(TK.tab==='trades'||TK.tab==='traders')tkPane();
@@ -488,6 +516,10 @@ async function tokLoad(m){
       const poolMoved=stub&&d.pool&&d.pool!==stub.pool;
       if(d.pool&&(first||!CH.coin||poolMoved)){CH.h=chartH();mountChart({pool:d.pool,mint:d.mint,symbol:d.symbol})}
       if(d.pool&&(first||poolMoved||!TK.tapeTimer)){TK.tape=null;TK.tapeStarted=Date.now();tapePoll();clearInterval(TK.tapeTimer);TK.tapeTimer=setInterval(tapePoll,10000)}
+      else if(!d.pool){
+        if(!tapeHas(TK.tape)){TK.tape=tapeNoPoolNote();if(TK.tab==='trades'||TK.tab==='traders')tkPane()}
+        /* Keep retrying; mount the tape once a pool arrives. Do not invent a pool. */
+      }
       clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},(d.pending||[]).length?4000:12000);return}
     catch(e){if(i===2){$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" onclick="openToken(this.dataset.m)">Retry</button></p></div>`;return}await sleep(1500)}}}
 async function lookupLoad(m){

@@ -14,6 +14,15 @@ function toast(msg,cls){let b=document.getElementById('toasts');if(!b){b=documen
   const t=document.createElement('div');t.className='toast '+(cls||'');t.textContent=msg;b.appendChild(t);setTimeout(()=>t.classList.add('out'),4200);setTimeout(()=>t.remove(),4800)}
 function solTxt(v,signed){if(v==null||!isFinite(+v))return'—';let n=+v;if(Math.abs(n)<5e-7)n=0;const a=Math.abs(n);const d=a===0||a>=100?2:a>=1?3:a>=0.01?4:6;const body=a.toFixed(d);
   if(signed)return(n>0?'+':n<0?'-':'')+body+' SOL';return(n<0?'-':'')+body+' SOL'}
+function solHeadNum(v){if(v==null||!isFinite(+v))return'—';let n=+v;if(Math.abs(n)<5e-7)n=0;const a=Math.abs(n);const d=a===0||a>=100?2:a>=1?3:a>=0.01?4:6;return(n<0?'-':'')+a.toFixed(d)}
+function solHeadLabel(v){
+  const n=solHeadNum(v);
+  if(n==='—')return n;
+  /* Keep the " SOL" letters for typical balances (e.g. 7.201 SOL). Drop only the
+     abbreviation (the sol mark stays) when the number itself is long, so #itClose
+     remains inside the 290px card for values up to 99999.99. */
+  return Math.abs(+v||0)>=10000?n:n+' SOL';
+}
 function solCompact(v,signed){if(v==null||!isFinite(+v))return'—';let n=+v;if(Math.abs(n)<5e-7)n=0;const body=Math.abs(n).toFixed(2);
   if(signed)return(n>0?'+':n<0?'-':'')+body+' SOL';return(n<0?'-':'')+body+' SOL'}
 function usdCompact(v){if(v==null||!isFinite(+v))return'—';const n=+v;return(n<0?'-':'')+'$'+Math.abs(n).toFixed(2)}
@@ -526,7 +535,23 @@ function chartControlsBottom(){
   for(const n of document.querySelectorAll('.chhead, .chartcard .tfs, .ch-legend, .ch-hud, #chLegend, .tk-head, .tk-stats')){
     const r=n.getBoundingClientRect();if(r.width>2)bottom=Math.max(bottom,r.bottom)}
   return bottom}
-function pnlShouldShow(){if(!(typeof IT!=='undefined'&&IT.open&&onTokenPage()))return false;try{if(window.matchMedia('(max-width:700px),(max-height:480px)').matches)return false}catch(e){}return true}
+function vpH(){return(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0}
+function isSheetLayout(){
+  try{if(window.matchMedia('(max-width:700px),(max-height:480px)').matches)return true}catch(e){}
+  return vpH()<=480;
+}
+function pnlShouldShow(){
+  if(!(typeof IT!=='undefined'&&IT.open&&onTokenPage()))return false;
+  try{if(window.matchMedia('(max-width:700px),(max-height:480px)').matches)return false}catch(e){}
+  /* 250% zoom of a wide window can stay >700px wide while the visual height is short
+     and the floating pnl card covers the toolbar. Also hide when it would overlap .chhead/.tfs. */
+  if(vpH()<=520)return false;
+  try{
+    const hud=document.querySelector('.chhead')||document.querySelector('.tfs');
+    if(hud&&hud.getBoundingClientRect().bottom>vpH()*0.45)return false;
+  }catch(e){}
+  return true;
+}
 function defaultCalPos(el){
   const blockers=tradeBlockers();
   try{const pos=JSON.parse(localStorage.getItem('xs_cal_pos_v1')||'null');
@@ -797,13 +822,14 @@ function itMintStats(mint){
 function itCardHTML(){
   const am=itAmounts();
   const st=settings();
-  const cash=PB.acct?solTxt(PB.acct.cash_sol):'0';
+  const cashNum=PB.acct?solHeadNum(PB.acct.cash_sol):'0';
+  const cashFull=PB.acct?solTxt(PB.acct.cash_sol):'0 SOL';
   const mark=typeof solMark==='function'?solMark():'';
   const more=[2,3,5,10].filter(v=>am.indexOf(v)<0);
   return `<div class="it-head" data-itdrag="1">
       <span class="it-brand">xScanner</span>
       <span class="pb-tag it-paper-tag">PAPER</span>
-      <span class="it-bal" id="itBal">${mark}<b>${cash}</b></span>
+      <span class="it-bal" id="itBal" title="${cashFull}">${mark}<b>${solHeadLabel(PB.acct?PB.acct.cash_sol:0)}</b></span>
       <button type="button" class="it-ico" id="itLim" title="Limit orders" aria-label="Limit orders">⇄</button>
       <span class="it-gear"><button type="button" class="it-ico" id="itGear" title="Settings" aria-label="Settings">⚙</button>
         <div class="it-gearbox hidden" id="itGearBox">
@@ -920,23 +946,48 @@ function rebuildInstant(){
   IT.bound=false;bindInstant(el);paintInstant();
 }
 function onTokenPage(){if(PB.nav&&PB.nav!=='token')return false;return /^\/token\//.test(location.pathname)||document.documentElement.dataset.view==='token'}
+function applyDesktopPos(el){
+  try{
+    const pos=JSON.parse(localStorage.getItem('xs_instant_pos_v1')||'null');
+    if(pos&&pos.left&&pos.top){el.style.left=pos.left;el.style.top=pos.top;if(pos.width)el.style.width=pos.width;el.style.right='auto';el.style.bottom='auto';return}
+  }catch(e){}
+  const chart=document.querySelector('.chartcard')||document.querySelector('#chWrap');
+  const w=290;
+  let left=16,top=72;
+  const safe=chartControlsBottom();
+  if(chart){const r=chart.getBoundingClientRect();left=Math.max(16,r.left+12);top=Math.max(64,safe?safe+8:r.top+48)}
+  else if(safe)top=Math.max(64,safe+8);
+  el.style.left=left+'px';el.style.top=top+'px';el.style.width=w+'px';el.style.right='auto';el.style.bottom='auto';
+}
 function fitInstantSheet(el){
   el=el||document.getElementById('itCard');if(!el)return;
-  if(!window.matchMedia('(max-width:700px)').matches){el.style.removeProperty('max-height');return}
+  if(!isSheetLayout()){
+    el.style.removeProperty('max-height');
+    if(el.dataset.sheet==='1'){
+      delete el.dataset.sheet;
+      el.style.left='';el.style.right='';el.style.top='';el.style.bottom='';el.style.width='';
+      el.style.removeProperty('min-width');
+      applyDesktopPos(el);
+      clampInstantPos(el);
+    }
+    return;
+  }
+  el.dataset.sheet='1';
+  el.style.left='0px';el.style.right='0px';el.style.top='auto';
+  el.style.bottom='var(--dock-h, 32px)';el.style.width='100%';el.style.minWidth='0';
   const dock=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h'))||32;
-  const vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0;
+  const vh=vpH();
   const hud=document.querySelector('.chhead')||document.querySelector('.tfs')||document.querySelector('.tk-head')||document.querySelector('.ch-hud')||document.querySelector('.tk-stats');
   const hudBottom=hud?Math.ceil(hud.getBoundingClientRect().bottom):0;
-  /* Never let keepTop collapse to 0 when the HUD isn't in the DOM yet — that used to allow a 260px sheet on a 317px viewport. */
-  const keepTop=Math.max(hudBottom, Math.min(96, Math.round(vh*0.3)), 72);
-  const leftover=vh-dock-6-keepTop;
-  const chartMin=Math.min(100, Math.max(36, Math.round(vh*0.16)));
-  const cap=Math.max(vh<=480?156:140, leftover-chartMin);
-  const hard=vh<=480?156:vh<=720?200:240;
-  el.style.setProperty('max-height',Math.min(cap,hard)+'px','important');
+  /* Leave tf / Price / MCap / HUD visible at scroll 0. Never force a 156px minimum that
+     would cover the chart on a 317px-tall (300% zoom) viewport. */
+  const keepTop=Math.max(hudBottom, Math.min(96, Math.round(vh*0.3)), vh<=360?56:72);
+  const room=Math.max(0, vh-dock-4-keepTop);
+  const hard=vh<=360?110:vh<=480?140:vh<=720?200:240;
+  el.style.setProperty('max-height',Math.max(0,Math.min(hard,room))+'px','important');
 }
 function clampInstantPos(el){
-  if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';fitInstantSheet(el);return}
+  if(isSheetLayout()){fitInstantSheet(el);return}
   const w=el.offsetWidth||290,h=el.offsetHeight||320;
   const safe=chartControlsBottom();
   let left=Math.max(8,Math.min(window.innerWidth-w-8,parseFloat(el.style.left)||16));
@@ -945,20 +996,8 @@ function clampInstantPos(el){
   el.style.left=left+'px';el.style.top=top+'px';el.style.right='auto';el.style.bottom='auto';
 }
 function defaultInstantPos(el){
-  if(window.matchMedia('(max-width:700px)').matches){el.style.left='';el.style.top='';el.style.right='';el.style.bottom='';el.style.width='';fitInstantSheet(el);return}
-  try{
-    const pos=JSON.parse(localStorage.getItem('xs_instant_pos_v1')||'null');
-    if(pos&&pos.left&&pos.top){el.style.left=pos.left;el.style.top=pos.top;if(pos.width)el.style.width=pos.width;el.style.right='auto';el.style.bottom='auto'}
-  }catch(e){}
-  if(!el.style.left){
-    const chart=document.querySelector('.chartcard')||document.querySelector('#chWrap');
-    const w=290;
-    let left=16,top=72;
-    const safe=chartControlsBottom();
-    if(chart){const r=chart.getBoundingClientRect();left=Math.max(16,r.left+12);top=Math.max(64,safe?safe+8:r.top+48)}
-    else if(safe)top=Math.max(64,safe+8);
-    el.style.left=left+'px';el.style.top=top+'px';el.style.width=w+'px';el.style.right='auto';el.style.bottom='auto';
-  }
+  if(isSheetLayout()){fitInstantSheet(el);return}
+  if(!el.style.left)applyDesktopPos(el);
   clampInstantPos(el);
 }
 async function placeLimitFromCard(){
@@ -1006,7 +1045,7 @@ function paintInstant(){
   set('itHolding',st.holdSol!=null?solCompact(st.holdSol):(st.holdUsd!=null?usdCompact(st.holdUsd):'—'),'hold');
   set('itPnl',st.pnl==null?'—':solCompact(st.pnl,true),clsPn(st.pnl));
   const bal=document.getElementById('itBal');
-  if(bal)bal.innerHTML=(typeof solMark==='function'?solMark():'')+'<b>'+solTxt(PB.acct?PB.acct.cash_sol:0)+'</b>';
+  if(bal){const n=PB.acct?PB.acct.cash_sol:0;bal.title=solTxt(n);bal.innerHTML=(typeof solMark==='function'?solMark():'')+'<b>'+solHeadLabel(n)+'</b>'}
   const mc=PB.token&&PB.token.market&&PB.token.market.mc;
   const spot=document.getElementById('itSpot');if(spot){const px=mint&&livePx(mint);spot.textContent=px?pxTxt(px):'—'}
   const entry=document.getElementById('itEntry');if(entry)entry.textContent='Entry MC '+(mc?mcTxt(mc):'—');
