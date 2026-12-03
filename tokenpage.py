@@ -102,7 +102,7 @@ def _full(mint, deadline_s, ev, fast_s=None):
             while time.time() - t0 < deadline_s:
                 market = ("ds" in box) + ("jup" in box)
                 if market == 2 and ("curve" in box or "curve" not in ths): break
-                if time.time() - t0 >= fast_s and (market >= 1 or row): break
+                if time.time() - t0 >= fast_s and (market >= 1 or row or _fallback(mint)): break
                 time.sleep(0.05)
             if all(k in box for k in ths):
                 out = _build(mint, row, dict(box), curve_acct, t0, store=True)
@@ -128,6 +128,37 @@ def _full(mint, deadline_s, ev, fast_s=None):
             _done(mint, ev)
 
 
+def _fallback(mint, ds_err=None):
+    """fix22: DexScreener / Jupiter did not answer (429, timeout). Never leave the page on a skeleton: serve the newest
+    thing we hold (an older full answer, the chain tick, or the cached DexScreener pull) with an honest note, and let the
+    background fetch + the page's re-poll upgrade it."""
+    why = "DexScreener is rate-limited (%s)" % (str(ds_err[1])[:60] if ds_err else "slow") if ds_err else "Market sources are slow"
+    old = _tok_cache.get(mint)
+    if old and old[1].get("market") and not old[1].get("fallback"):
+        out = {**old[1], "cached": True, "stale": True}
+        out["notes"] = [n for n in old[1].get("notes", []) if "retrying" not in n] + \
+            ["%s: showing the last full answer from %d s ago; retrying in the background." % (why, int(time.time() - old[0]))]
+        out["pending"] = sorted(set(out.get("pending", [])) | {"market details"})
+        return out
+    px = mc = liq = None
+    t = tr._tick_cache.get(mint)
+    if t and t[1].get("px"):
+        px, mc = tr.num(t[1].get("px")), tr.num(t[1].get("mc"))
+    try:
+        import confidence as cf
+        ds = (cf._cache.get(mint) or {}).get("ds") or {}
+        px = px or tr.num(ds.get("price")); mc = mc or tr.num(ds.get("mcap")); liq = tr.num(ds.get("liq"))
+    except Exception:
+        pass
+    if not px:
+        return None
+    out = {"mint": mint, "found": True, "pending": ["market details", "security"], "fetched_at": int(time.time()),
+           "notes": ["%s: showing the price from our last on-chain/cached read. Full market details are retrying in the background." % why],
+           "pool": None, "stale": True, "fallback": True,
+           "market": {"px": px, "mc": mc, "lq": liq}, "pairs": [], "socials": {}, "links": deep_links(mint, None)}
+    return out
+
+
 def _done(mint, ev):
     with _flock:
         if _flights.get(mint) is ev:
@@ -148,7 +179,11 @@ def _build(mint, row, box, curve_acct, t0, store=True, missing=()):
     if "mint" in missing: out["pending"].append("security")
 
     # ---- header + market
+    ds_err = box.get("ds") if isinstance(box.get("ds"), tuple) else None
     if best is None and row is None and jt is None:
+        fb = _fallback(mint, ds_err)
+        if fb:
+            return fb
         if missing and ("ds" in missing or "jup" in missing):
             out["found"] = True; out["pending"].append("market")
             out["notes"].append("Market data is still loading.")

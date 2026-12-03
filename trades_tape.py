@@ -11,16 +11,23 @@ too old to be honest. The JSON keys match the token page: available, reason,
 trades (t, k, usd, px, amt, w, sig, anom, tok), traders, n_seen, span_s,
 fetched_at, note, stale, stale_reason. `source` is extra and safe to ignore.
 """
-import threading, time, urllib.request
+import json, os, threading, time, urllib.request
 
 FRESH_S = 8.0
 SWR_S = 90.0
 NEGATIVE_S = 8.0
 SIG_LIMIT = 40        # fix19: look further back; parsed swaps are remembered per pool so the tape deepens over refreshes
 TX_LIMIT = 8          # new getTransaction calls per refresh (public RPC budget)
-TX_FIRST = 24         # fix20: first fill of a pool's tape
+TX_FIRST = 16         # fix22: first fill (vault-filtered signatures are almost all swaps, so fewer reads are needed)
 TX_WORKERS = 4
-TX_BUDGET_S = 6.0      # fix20b: max wait for the parallel first fill
+TX_BUDGET_S = 6.0      # fix20b: max wait for the parallel first fill (fix22: foreground only; the background fill keeps going)
+WAIT_S = 4.0          # fix22: a viewer's request never waits longer than this; the fetch continues in the background
+BG_BUDGET_S = 22.0    # fix22: how long a background fill may keep reading transactions
+OLD_S = 900           # fix22: a trade older than this AND >30% off the live price is dropped as pre-move history
+PERSIST_AGE_S = 12 * 3600   # fix22: last-good rows older than this are not shown at all
+LIVE_DIR = os.environ.get("LIVE_DIR", "/tmp/xscanner-live")
+STORE = os.environ.get("TAPE_CACHE", os.path.join(LIVE_DIR, "tape_cache.json"))
+SEED = os.environ.get("CACHE_SEED", os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy", "data", "seed_caches.json"))
 KEEP_ROWS = 80
 DUST_USD = 0.01
 BAND = 2.0            # fix20: a swap priced outside 0.5x-2x of the live tick price is a mis-parse (fees, rent, routing), dropped
@@ -38,6 +45,9 @@ _flights = {}        # pool -> (Event, box)
 _kicked = set()      # pools with a stale-while-revalidate refresh already started
 _sol = {"t": 0.0, "usd": None}
 _seen = {}           # pool -> {signature: row or None}; None = looked at, not a priced swap
+_vault = {}          # fix22: pool -> the pool's token vault account (swaps always touch it; bot probes of the pool do not)
+_persisted = {}      # fix22: pool -> {"ts", "rows"}: last-good rows, kept on disk so a restart does not blank the tape
+_disk = {"loaded": False, "saved": 0.0}
 
 
 def reset():
@@ -46,8 +56,70 @@ def reset():
         _flights.clear()
         _kicked.clear()
         _seen.clear()
+        _vault.clear()
+        _persisted.clear()
+        _disk["loaded"] = True      # tests start from nothing; production loads the disk copy on first use
     _sol["t"] = 0.0
     _sol["usd"] = None
+
+
+def _load_disk():
+    if _disk["loaded"]:
+        return
+    _disk["loaded"] = True
+    for path in (STORE, SEED):
+        try:
+            with open(path) as f:
+                d = json.load(f)
+            d = d.get("tape") if path == SEED else d
+            for k, v in (d or {}).items():
+                if isinstance(v, dict) and v.get("rows") and k not in _persisted:
+                    _persisted[k] = v
+        except Exception:
+            pass
+
+
+def _remember(pool, payload, now):
+    """Keep the last good rows (in memory now, on disk at most every 20 s)."""
+    rows = [r for r in (payload.get("trades") or []) if not r.get("hist")][:40]
+    if not rows or payload.get("stale"):
+        return
+    _persisted[pool] = {"ts": now, "rows": rows, "vault": _vault.get(pool)}
+    if len(_persisted) > 150:
+        for k in sorted(_persisted, key=lambda k: _persisted[k].get("ts", 0))[:30]:
+            _persisted.pop(k, None)
+    if now - _disk["saved"] < 20:
+        return
+    _disk["saved"] = now
+    try:
+        os.makedirs(os.path.dirname(STORE), exist_ok=True)
+        with open(STORE + ".tmp", "w") as f:
+            json.dump(_persisted, f)
+        os.replace(STORE + ".tmp", STORE)
+    except Exception:
+        pass
+
+
+def export(max_pools=60):
+    """Seed export (public on-chain swap rows only)."""
+    with _lock:
+        top = sorted(_persisted.items(), key=lambda kv: -kv[1].get("ts", 0))[:max_pools]
+        return {k: {"ts": v["ts"], "rows": v["rows"][:25], "vault": v.get("vault")} for k, v in top}
+
+
+def _last_good(pool, token):
+    """Persisted rows for the pool, re-checked against the live price, labelled stale. None when too old / absent."""
+    _load_disk()
+    v = _persisted.get(pool)
+    if not v or time.time() - v.get("ts", 0) > PERSIST_AGE_S:
+        return None
+    out = _assemble(list(v["rows"]), "Last trades we read for this pool (live sources were busy).", "cache")
+    age = int((time.time() - v["ts"]) / 60)
+    out["stale"] = True
+    out["stale_reason"] = "showing the last swaps we read %s ago; refreshing in the background" % (
+        ("%d min" % age) if age < 90 else ("%.1f h" % (age / 60.0)))
+    out = _finalize(out, token)
+    return out
 
 
 def _unavailable(reason):
@@ -341,55 +413,91 @@ def _default_rpc(method, params):
     return sol_rpc.call(method, params, timeout=8, gap=0)
 
 
-def _rpc_tape(pool, token, rpc, sol_usd, ref_px=None):
+def _learn_vault(tx, pool, token):
+    """The pool's token vault, read off a swap we already parsed. Swaps always write to it; bots that merely touch the
+    pool account do not, so listing signatures of the vault skips almost all non-swap noise (fix22)."""
+    try:
+        keys = [k.get("pubkey") if isinstance(k, dict) else k for k in _keys(tx)]
+        for b in (tx.get("meta") or {}).get("postTokenBalances") or []:
+            if b.get("mint") == token and b.get("owner") == pool and 0 <= b.get("accountIndex", -1) < len(keys):
+                return keys[b["accountIndex"]]
+    except Exception:
+        pass
+    return None
+
+
+def _rpc_tape(pool, token, rpc, sol_usd, ref_px=None, budget=None):
+    """Read recent swaps. `budget` (seconds) caps how long this call keeps reading; reads that finish are saved in _seen
+    as they land, so a caller that gave up waiting still benefits on the next poll."""
     if sol_usd is None:
         sol_usd = _default_sol_usd()
-    sigs = rpc("getSignaturesForAddress", [pool, {"limit": SIG_LIMIT}]) or []
+    budget = TX_BUDGET_S if budget is None else budget
+    with _lock:
+        vault = _vault.get(pool)
+    addr = vault or pool
+    sigs = rpc("getSignaturesForAddress", [addr, {"limit": SIG_LIMIT}]) or []
     if not isinstance(sigs, list):
         return None
     with _lock:
-        seen = dict(_seen.get(pool) or {})
-    # fix20: the first look at a pool reads more transactions (TX_FIRST, 4 at a time) so the tape opens with a real
-    # page of swaps instead of ~8 rows; later refreshes only read the few new signatures.
-    limit = TX_FIRST if not seen else TX_LIMIT
+        seen = _seen.setdefault(pool, {})
+        have = set(seen)
+    limit = TX_FIRST if not have else TX_LIMIT
     todo = [s["signature"] for s in sigs
-            if isinstance(s, dict) and not s.get("err") and s.get("signature") and s["signature"] not in seen][:limit]
+            if isinstance(s, dict) and not s.get("err") and s.get("signature") and s["signature"] not in have][:limit]
 
     def one(sig):
         try:
             tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
         except Exception:
             return sig, False            # a failed / rate-limited read is NOT remembered: retried on the next refresh
-        return sig, parse_swap(tx, pool, token, sig, sol_usd)
+        row = parse_swap(tx, pool, token, sig, sol_usd)
+        if row and not vault:
+            v = _learn_vault(tx, pool, token)
+            if v:
+                with _lock:
+                    _vault[pool] = v
+        return sig, row
+
+    def record(f):
+        try:
+            sig, row = f.result()
+        except Exception:
+            return
+        if row is not False:
+            with _lock:
+                _seen.setdefault(pool, {})[sig] = row
+
     if len(todo) > 2:
-        # fix20b: a viewer never waits more than TX_BUDGET_S on a slow public RPC; unfinished reads are retried later.
         from concurrent.futures import ThreadPoolExecutor, wait as _wait
         ex = ThreadPoolExecutor(max_workers=TX_WORKERS)
         futs = [ex.submit(one, sig) for sig in todo]
-        done, _ = _wait(futs, timeout=TX_BUDGET_S)
-        ex.shutdown(wait=False, cancel_futures=True)
-        for f in done:
-            sig, row = f.result()
-            if row is not False:
-                seen[sig] = row
+        for f in futs:
+            f.add_done_callback(record)       # also records reads that finish after we stop waiting
+        _wait(futs, timeout=budget)
+        ex.shutdown(wait=False, cancel_futures=False)
     else:
         for sig in todo:
-            sig, row = one(sig)
-            if row is not False:
-                seen[sig] = row
-    rows = [r for r in seen.values() if r]
-    rows = sorted(rows, key=lambda r: -int(r["t"]))[:KEEP_ROWS]
-    keep = {r["sig"] for r in rows} | {s.get("signature") for s in sigs if isinstance(s, dict)}
+            record_f = one(sig)
+            if record_f[1] is not False:
+                with _lock:
+                    _seen.setdefault(pool, {})[sig] = record_f[1]
+    return _assemble_seen(pool, token, sigs, ref_px)
+
+
+def _assemble_seen(pool, token, sigs=None, ref_px=None):
     with _lock:
-        _seen[pool] = {k: v for k, v in seen.items() if k in keep}
-        if len(_seen) > 300:
-            for k in list(_seen)[:100]: _seen.pop(k, None)
-    ref = ref_px if ref_px is not None else _ref_price(token)
-    if ref and ref > 0:
-        rows = [r for r in rows if in_band(r.get("px"), ref)]
+        seen = dict(_seen.get(pool) or {})
+    rows = sorted((r for r in seen.values() if r), key=lambda r: -int(r["t"]))[:KEEP_ROWS]
+    if sigs is not None:
+        keep = {r["sig"] for r in rows} | {s.get("signature") for s in sigs if isinstance(s, dict)}
+        with _lock:
+            if pool in _seen:
+                _seen[pool] = {k: v for k, v in _seen[pool].items() if k in keep}
+            if len(_seen) > 300:
+                for k in list(_seen)[:100]: _seen.pop(k, None)
     if not rows:
         return None
-    return _assemble(rows, NOTE_RPC, "solana_rpc")
+    return _finalize(_assemble(rows, NOTE_RPC, "solana_rpc"), token, ref_px)
 
 
 def _mark_user():
@@ -417,22 +525,55 @@ def in_band(px, ref):
     return bool(px) and ref / BAND <= px <= ref * BAND
 
 
-def _banded(payload, token, ref_px=None):
-    """Drop GeckoTerminal rows priced outside the band too (routed / anomalous fills), and their trader sums."""
-    ref = ref_px if ref_px is not None else _ref_price(token)
+def _median_px(rows):
+    px = sorted(r["px"] for r in sorted(rows, key=lambda r: -int(r["t"]))[:5] if r.get("px"))
+    return px[len(px) // 2] if len(px) >= 3 else None
+
+
+def _finalize(payload, token, ref_px=None):
+    """fix22: one honest pass for every source (GeckoTerminal, RPC, cached).
+
+    Rows get `dev` (price vs the live price). Rows outside 0.5x-2x of the live price, or older than OLD_S and more than 30% off,
+    are dropped. If that would leave nothing (the coin moved a lot and every trade we can see is old), the rows are kept but
+    each is marked `hist` and the tape says so, instead of silently showing an old price as if it were current.
+    """
     rows = payload.get("trades") or []
-    if not ref or not rows:
+    if not rows:
         return payload
-    keep = [r for r in rows if in_band(r.get("px"), ref) and not r.get("anom")]
-    if len(keep) == len(rows):
+    ref = ref_px if ref_px is not None else _ref_price(token)
+    if not ref:
+        ref = _median_px(rows)
+    if not ref or ref <= 0:
         return payload
-    if not keep:
-        return payload       # never blank a tape because the tick itself may be off; rows stay as GT reports them
-    out = _assemble(keep, payload.get("note") or "", payload.get("source") or "geckoterminal",
-                    stale=payload.get("stale", False), stale_reason=payload.get("stale_reason"))
-    out["n_seen"] = payload.get("n_seen", len(keep))
-    out["dropped_out_of_band"] = len(rows) - len(keep)
+    now = time.time()
+    rows = [dict(r) for r in rows]
+    for r in rows:
+        r["dev"] = round(r["px"] / ref - 1.0, 3) if r.get("px") else None
+    def ok(r):
+        if r.get("anom") or not in_band(r.get("px"), ref):
+            return False
+        return not (now - int(r["t"]) > OLD_S and abs(r.get("dev") or 0) > 0.30)
+    keep = [r for r in rows if ok(r)]
+    if keep:
+        if len(keep) == len(rows):
+            out = dict(payload); out["trades"] = rows
+            return out
+        out = _assemble(keep, payload.get("note") or "", payload.get("source") or "geckoterminal",
+                        stale=payload.get("stale", False), stale_reason=payload.get("stale_reason"))
+        out["n_seen"] = payload.get("n_seen", len(keep))
+        out["dropped_out_of_band"] = len(rows) - len(keep)
+        return out
+    for r in rows:
+        r["hist"] = True
+    out = _assemble(rows, payload.get("note") or "", payload.get("source") or "geckoterminal", stale=True,
+                    stale_reason="no recent trades near the live price; these are older swaps at their historical prices")
+    out["historical"] = True
+    out["live_px"] = ref
     return out
+
+
+def _banded(payload, token, ref_px=None):      # kept for callers / tests of the fix20 name
+    return _finalize(payload, token, ref_px)
 
 
 def _load(pool, token, gt, rpc, sol_usd):
@@ -442,13 +583,13 @@ def _load(pool, token, gt, rpc, sol_usd):
     except Exception as e:
         gt_err = e
     if isinstance(gt_payload, dict) and gt_payload.get("available") and not gt_payload.get("stale"):
-        out = _banded(dict(gt_payload), token)
+        out = _finalize(dict(gt_payload), token)
         out["source"] = out.get("source") or "geckoterminal"
         return out
     rpc_err = None
     rpc_payload = None
     try:
-        rpc_payload = _rpc_tape(pool, token, rpc or _default_rpc, sol_usd)
+        rpc_payload = _rpc_tape(pool, token, rpc or _default_rpc, sol_usd, budget=BG_BUDGET_S)
     except Exception as e:
         rpc_err = e
     if isinstance(rpc_payload, dict) and rpc_payload.get("available") and rpc_payload.get("trades"):
@@ -459,7 +600,15 @@ def _load(pool, token, gt, rpc, sol_usd):
         out["available"] = True
         out["source"] = out.get("source") or "geckoterminal"
         out.setdefault("stale_reason", (gt_payload.get("stale_reason") or (str(gt_err) if gt_err else "refresh failed")))
-        return out
+        return _finalize(out, token)
+    part = _assemble_seen(pool, token)           # partial reads from an earlier / still-running fill
+    if part and part.get("trades"):
+        part["stale"] = True
+        part["stale_reason"] = "partial: older swaps still loading"
+        return part
+    lg = _last_good(pool, token)
+    if lg:
+        return lg
     return _unavailable(_reason(gt_payload, gt_err, rpc_err))
 
 
@@ -468,6 +617,7 @@ def _store(pool, payload, now):
     retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
     with _lock:
         _cache[pool] = {"ts": now, "payload": payload, "retry_at": retry}
+        _remember(pool, payload, now)
         if len(_cache) > 300:
             for k in sorted(_cache, key=lambda k: _cache[k]["ts"])[:100]:
                 _cache.pop(k, None)
@@ -500,30 +650,44 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
         else:
             ev, box = slot
             leader = False
-    if not leader:
-        ev.wait(12.0)
-        if "data" in box:
-            return box["data"]
-        with _lock:
-            c = _cache.get(pool)
-        if c and c["payload"].get("trades"):
-            return {**c["payload"], "stale": True, "cached": True}
-        return box.get("data") or _unavailable("Trades tape unavailable right now.")
-    try:
-        try:
-            data = _load(pool, token, gt, rpc, sol_usd)
-        except Exception as e:
-            data = _unavailable("Trades tape unavailable right now (%s)." % type(e).__name__)
-        if not data.get("trades") and old:
-            data = {**old, "stale": True, "cached": True, "available": True,
-                    "stale_reason": data.get("reason") or "refresh failed"}
-        box["data"] = data
-        _store(pool, data, time.time())
-        return data
-    finally:
-        with _lock:
-            _flights.pop(pool, None)
-        ev.set()
+    if leader:
+        def work(ev=ev, box=box):
+            mark = _mark_user()
+            try:
+                try:
+                    data = _load(pool, token, gt, rpc, sol_usd)
+                except Exception as e:
+                    data = _unavailable("Trades tape unavailable right now (%s)." % type(e).__name__)
+                if not data.get("trades") and old:
+                    data = {**old, "stale": True, "cached": True, "available": True,
+                            "stale_reason": data.get("reason") or "refresh failed"}
+                box["data"] = data
+                _store(pool, data, time.time())
+            finally:
+                _unmark(mark)
+                with _lock:
+                    _flights.pop(pool, None)
+                ev.set()
+        threading.Thread(target=work, name="trades-fill", daemon=True).start()
+    # fix22: nobody waits longer than WAIT_S. The fill keeps running in the background and the next poll picks it up.
+    ev.wait(WAIT_S)
+    if "data" in box:
+        return box["data"]
+    with _lock:
+        c = _cache.get(pool)
+    if c and c["payload"].get("trades"):
+        return {**c["payload"], "stale": True, "cached": True}
+    part = _assemble_seen(pool, token)
+    if part and part.get("trades"):
+        part["stale"] = True
+        part["stale_reason"] = "partial: older swaps still loading"
+        return part
+    lg = _last_good(pool, token)
+    if lg:
+        return lg
+    out = _unavailable("Loading swaps from the chain; the tape fills in a few seconds.")
+    out["pending"] = True
+    return out
 
 
 def _kick_locked(pool, token, gt, rpc, sol_usd):

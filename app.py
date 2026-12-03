@@ -562,7 +562,7 @@ _BOOT = time.time()
 def health(request: Request):
     _, _, _, meta = build_state()
     _, lmeta = load(LEDGER, {})
-    return {"ok": True, "version": "fix21", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
+    return {"ok": True, "version": "fix22", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
 
 
 @app.get("/api/summary")
@@ -593,33 +593,84 @@ def _slim_coin(c):
 
 
 _supply_warming = set()
+_SUPPLY_STORE = os.environ.get("SUPPLY_CACHE", os.path.join(os.environ.get("LIVE_DIR", "/tmp/xscanner-live"), "supply_cache.json"))
+_SUPPLY_SEED = os.environ.get("CACHE_SEED", os.path.join(HERE, "deploy", "data", "seed_caches.json"))
+
+
+def _supply_load():
+    """fix22: on-chain supplies survive a restart / redeploy (disk copy, then the shipped seed)."""
+    for path, key in ((_SUPPLY_STORE, None), (_SUPPLY_SEED, "supply")):
+        try:
+            d = json.load(open(path, encoding="utf-8"))
+            for m, v in ((d.get(key) if key else d) or {}).items():
+                if m not in trd._supply_cache and isinstance(v, list) and len(v) == 2 and num(v[1]) and 0 < num(v[1]) < 1e18:
+                    trd._supply_cache[m] = (float(v[0]), float(v[1]))
+        except Exception:
+            pass
+
+
+def _supply_save():
+    try:
+        os.makedirs(os.path.dirname(_SUPPLY_STORE), exist_ok=True)
+        with open(_SUPPLY_STORE + ".tmp", "w") as f:
+            json.dump({m: [t, v] for m, (t, v) in list(trd._supply_cache.items())[-400:]}, f)
+        os.replace(_SUPPLY_STORE + ".tmp", _SUPPLY_STORE)
+    except Exception:
+        pass
+
+
+def _warm_step(mints, max_n=4):
+    """Fetch chain supply + a live tick for the few card mints that need it most. Cheap: Jupiter price + getTokenSupply."""
+    now = time.time()
+    need = []
+    for m in mints:
+        if not m or m in _supply_warming: continue
+        sc, tc = trd._supply_cache.get(m), trd._tick_cache.get(m)
+        if not sc: need.append((0, m))
+        elif not tc: need.append((1, m))
+        elif now - tc[0] > 300: need.append((2 + (now - tc[0]) / 1e6, m))
+    todo = [m for _, m in sorted(need)][:max_n]
+    if not todo: return 0
+    _supply_warming.update(todo)
+    try:
+        for m in todo:
+            try:
+                trd.token_supply(m)
+                trd.tick(m)          # live price x chain supply, the same number the token page shows
+            except Exception: pass
+            time.sleep(0.3)
+        _supply_save()
+    finally:
+        _supply_warming.difference_update(todo)
+    return len(todo)
 
 
 def _warm_supplies(mints):
-    """Fetch on-chain supply for a few card mints in the background (never blocks /api/coins)."""
-    now = time.time()
-    todo = [m for m in mints if m and m not in _supply_warming and
-            (m not in trd._supply_cache or not trd._tick_cache.get(m) or now - trd._tick_cache[m][0] > 300)][:6]
-    if not todo:
-        return
-    _supply_warming.update(todo)
+    """Called by /api/coins: nudge the background warmer, never block."""
+    todo = [m for m in mints if m and m not in _supply_warming][:6]
+    if todo:
+        threading.Thread(target=_warm_step, args=(todo, 6), name="supply-warm", daemon=True).start()
 
-    def run():
+
+def _card_warm_loop():
+    """fix22: keeps every card's price x supply fresh by itself (a few coins per pass), so the FIRST visitor after a restart
+    sees the same market cap the token page will show."""
+    time.sleep(8)
+    while True:
         try:
-            for m in todo:
-                try:
-                    trd.token_supply(m)
-                    trd.tick(m)          # live price x chain supply, the same number the token page shows
-                except Exception: pass
-                time.sleep(0.3)
-        finally:
-            _supply_warming.difference_update(todo)
-    threading.Thread(target=run, name="supply-warm", daemon=True).start()
+            cs, _, _, _ = build_state()
+            _warm_step([c.get("mint") for c in cs], 4)
+        except Exception:
+            pass
+        time.sleep(20)
 
 
 def _card_px(mint):
     """A live-ish price from caches we already hold (DexScreener pull, RugCheck, Pulse row). Never mcap/supply (circular)."""
     try:
+        r = pulse.get_row(mint)
+        p = num((r or {}).get("px"))
+        if p and p > 0: return p
         p = num(((cf._cache.get(mint) or {}).get("ds") or {}).get("price"))
         if p and p > 0: return p
         a, _ = bd.get_cached(mint)
@@ -633,25 +684,57 @@ def _card_px(mint):
     return None
 
 
-def card_mcap(c):
-    """fix20: card market cap consistent with the token page tick: live price x cached ON-CHAIN supply.
+def _rc_supply(mint):
+    """RugCheck's supply (ui units) from the cached bundle analysis: a second, independent supply source."""
+    try:
+        a, _ = bd.get_cached(mint)
+        rcx = (a or {}).get("rc") or {}
+        raw, dec = num(rcx.get("supply_raw")), rcx.get("decimals")
+        if raw and dec is not None and 0 < raw / (10 ** int(dec)) < 1e18:
+            return raw / (10 ** int(dec))
+    except Exception:
+        pass
+    return None
 
-    DexScreener/report mcap can be wrong by 100x (DEGEN card $24.4M vs $218K on-chain). When the cached chain
-    supply disagrees with the report's implied supply by more than 5x, the card shows price x chain supply.
+
+def card_mcap(c):
+    """fix22: the card MCap is live price x supply for every card, not only after a token visit.
+
+    Order: fresh tick (chain supply) -> live price x chain supply -> live price x RugCheck supply -> the reported mcap,
+    but a reported mcap more than 5x away from any of those is NEVER shown as fact (the Pulse row's own mcap replaces it,
+    or the card says it is unverified). Returns (mcap, source); source None means the reported number passed the checks.
     """
     mint = c.get("mint") or ""
     sup = (trd._supply_cache.get(mint) or (None, None))[1]
+    sup_src = "chain"
+    if not sup:
+        sup, sup_src = _rc_supply(mint), "rugcheck"
     tk = trd._tick_cache.get(mint)
     if tk and tk[1].get("mc") and tk[1].get("supply_source") == "chain" and time.time() - tk[0] < 600:
         return num(tk[1]["mc"]), "tick"
     px = num((tk[1] if tk else {}).get("px")) or _card_px(mint) or num((c.get("rugcheck") or {}).get("price"))
     mc = num(c.get("mcap"))
-    if not sup or not px or px <= 0:
+    if sup and px and px > 0:
+        calc = px * sup
+        if not mc or mc <= 0 or mc / calc > 5 or calc / mc > 5:
+            return calc, sup_src
         return mc, None
-    chain_mc = px * sup
-    if not mc or mc <= 0 or mc / chain_mc > 5 or chain_mc / mc > 5:
-        return chain_mc, "chain"
+    try:
+        r = pulse.get_row(mint)
+        rm = num((r or {}).get("mc"))
+        if rm and rm > 0 and mc and mc > 0 and (mc / rm > 5 or rm / mc > 5):
+            return rm, "pulse"
+    except Exception:
+        pass
     return mc, None
+
+
+def _flag_unverified(c):
+    """Reported mcap with no supply source to check it against: say so for the numbers that are most often wrong."""
+    mint = c.get("mint") or ""
+    if (trd._supply_cache.get(mint) or _rc_supply(mint)):
+        return c
+    return {**c, "mcap_src": "unverified"}
 
 
 @app.get("/api/coins")
@@ -671,6 +754,8 @@ def coins(min_score: float = 0, min_liq: float = 0, pump_only: bool = False, hid
         mc, src = card_mcap(c)
         if src and mc:
             c = {**c, "mcap_report": c.get("mcap"), "mcap": round(mc, 2), "mcap_src": src}
+        elif not src:
+            c = _flag_unverified(c)
         fixed.append(c)
     out = [({**c} if full else _slim_coin(c)) for c in fixed]
     for c in out: c["img_real"] = im.has_file(c.get("mint") or "")
@@ -1054,6 +1139,8 @@ def _start_live():
     except Exception:
         pass
     try:
+        _supply_load()
+        threading.Thread(target=_card_warm_loop, name="card-warm", daemon=True).start()
         bd._load(); cf._load(); ch._load_store(); ph.load()      # disk store + bundled seed: a restart never resets to 'unavailable'
         ph.price_hint = _price_hint
         if os.environ.get("PRICEHIST", "1") != "0":
@@ -1096,7 +1183,9 @@ def cache_export(request: Request):
     if not hmac.compare_digest(request.headers.get("x-ingest-token", "").encode(), want.encode()):
         raise HTTPException(401, "bad ingest token")
     return {"exported_at": time.time(), "bundle": bd.export(), "confidence": cf.export(), "ohlcv": ch.export(),
-            "pricehist": ph.export()}
+            "pricehist": ph.export(),
+            "supply": {m: [t, v] for m, (t, v) in list(trd._supply_cache.items())[-400:]},
+            "tape": trades_tape.export()}
 
 
 @app.get("/api/live")
@@ -1623,4 +1712,28 @@ def _index_html(token):
         pass
     raw = _INDEX["raw"]
     tag = '<meta name="xs-csrf" content="%s">' % re.sub(r"[^A-Za-z0-9_\-]", "", token or "")
-    return raw.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + tag, 1)
+    out = raw.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + tag, 1)
+    return _prefill_dock(out)
+
+
+_DOCK_EMPTY = '<span id="dockTickers" class="dock-tickers dt-wait" style="visibility:hidden" aria-label="Live index prices" aria-busy="true"></span>'
+
+
+def _prefill_dock(html):
+    """fix22: when a fresh quote is already cached, ship the dock prices IN the HTML (no empty row, no flash). Otherwise
+    the row stays empty and invisible until /api/tickers lands."""
+    c = _ticker_cache
+    try:
+        if not (c["data"] and c["data"].get("prices") and time.time() - c["t"] < 120 and not c["data"].get("stale")):
+            return html
+        spans = []
+        for k in ("BTC", "ETH", "SOL", "BNB"):
+            px = float(c["data"]["prices"].get(k) or 0)
+            if px > 0:
+                txt = ("{:,.0f}" if px >= 100 else "{:,.2f}").format(px)
+                spans.append('<span class="dtk %s"><b>%s</b> $%s</span>' % (k.lower(), k, txt))
+        if not spans:
+            return html
+        return html.replace(_DOCK_EMPTY, '<span id="dockTickers" class="dock-tickers" aria-label="Live index prices">' + "".join(spans) + '</span>', 1)
+    except Exception:
+        return html

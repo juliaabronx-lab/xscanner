@@ -430,7 +430,7 @@ _tick_flight = {}     # mint -> (Event, box)
 
 
 _supply_cache = {}   # mint -> (t, ui_amount)
-SUPPLY_TTL_S = 300
+SUPPLY_TTL_S = 1800     # fix22: was 300; supply of these tokens is effectively static, and cards persist it
 
 
 def token_supply(mint, timeout=2.5):

@@ -409,13 +409,14 @@ async function devPane(){
 function tapePaint(){
   const pane=$('#tkPane');if(!pane||TK.tab!=='trades')return;const tr=TK.tape;
   if(!tr){pane.innerHTML='<div class="skel" style="height:160px"></div>';return}
+  if(!tr.available&&tr.pending){pane.innerHTML='<p class="muted"><b>Loading trades…</b> reading recent swaps from the chain; this fills in within a few seconds.</p>';return}
   if(!tr.available){pane.innerHTML=`<p class="muted"><b>Trades tape unavailable</b> — ${esc(tr.reason||'the free trades feed is busy')}. Retrying every 10 s.</p>`;return}
   const foot=tr.note?esc(tr.note):`Last ${tr.n_seen} trades GeckoTerminal reports for this pool (refreshes every 10 s)`;
-  pane.innerHTML=`<div class="tablewrap tape"><table class="tkt"><thead><tr><th>Age</th><th>Side</th><th>USD</th><th>Price</th><th>Wallet</th><th></th></tr></thead><tbody>${tr.trades.slice(0,50).map(x=>`<tr class="${TK.seen.has(x.sig)?'':'fresh'} ${x.k==='buy'?'b':'s'}"><td>${ageS(now()-x.t)}</td><td class="${x.k==='buy'?'up':'dn'}">${x.k}</td><td>${usd(x.usd)}</td><td>${x.px?fmtPx(x.px):'—'}</td><td><code>${esc(shortCa(x.w||''))}</code></td><td><a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener noreferrer" title="Open the transaction">↗</a></td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${foot}${tr.stale?' · <b>delayed: '+esc(tr.stale_reason||'')+'</b>':''}. Not every on-chain trade is included.</p>`;
+  pane.innerHTML=`<div class="tablewrap tape"><table class="tkt"><thead><tr><th>Age</th><th>Side</th><th>USD</th><th>Price</th><th>Wallet</th><th></th></tr></thead><tbody>${tr.trades.slice(0,50).map(x=>`<tr class="${TK.seen.has(x.sig)?'':'fresh'} ${x.k==='buy'?'b':'s'}"><td>${ageS(now()-x.t)}</td><td class="${x.k==='buy'?'up':'dn'}">${x.k}</td><td>${usd(x.usd)}</td><td${x.hist?' class="muted" title="Historical price: the coin has moved since this trade"':(Math.abs(x.dev||0)>0.1?' title="This trade was '+Math.round((x.dev||0)*100)+'% vs the live price (price at trade time)"':'')}>${x.px?fmtPx(x.px):'—'}${x.hist?' <small>(historical)</small>':''}</td><td><code>${esc(shortCa(x.w||''))}</code></td><td><a href="https://solscan.io/tx/${esc(x.sig)}" target="_blank" rel="noopener noreferrer" title="Open the transaction">↗</a></td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:11px">${foot}${tr.stale?' · <b>'+(tr.historical?'historical: ':'delayed: ')+esc(tr.stale_reason||'')+'</b>':''}. Not every on-chain trade is included.</p>`;
   tr.trades.forEach(x=>TK.seen.add(x.sig))}
 async function tapePoll(){
   const d=TK.cur;if(!d||!d.pool||document.hidden||view!=='token')return;const seq=TK.seq;
-  try{const j=await api(`/api/trades/${d.pool}?token=${d.mint}`);if(seq!==TK.seq)return;TK.tape=j;if(TK.tab==='trades'||TK.tab==='traders')tkPane()}catch(e){if(seq===TK.seq&&!TK.tape){TK.tape={available:false,reason:'network error'};tkPane()}}}
+  try{const j=await api(`/api/trades/${d.pool}?token=${d.mint}`);if(seq!==TK.seq)return;TK.tape=j;if(TK.tab==='trades'||TK.tab==='traders')tkPane();if(j&&j.pending){clearTimeout(TK.tapeRetry);TK.tapeRetry=setTimeout(()=>{if(seq===TK.seq&&TK.mint)tapePoll()},3000)}}catch(e){if(seq===TK.seq&&!TK.tape){TK.tape={available:false,reason:'network error'};tkPane()}}}
 document.addEventListener('click',e=>{const b=e.target.closest('#tkTabs button');if(b){TK.tab=b.dataset.t;tkPane();return}
   const a=e.target.closest('a[data-tok]');if(a&&!e.metaKey&&!e.ctrlKey){e.preventDefault();openToken(a.dataset.tok)}});
 async function tokLoad(m){
@@ -428,8 +429,8 @@ async function tokLoad(m){
       if(d.pending&&d.pending.includes('market')&&!d.market){if(!stub)TK.cur=null;clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},1500);return}
       TK.cur=d;tokPaint(d);
       const poolMoved=stub&&d.pool&&d.pool!==stub.pool;
-      if(first||!CH.coin||poolMoved){CH.h=chartH();mountChart({pool:d.pool,mint:d.mint,symbol:d.symbol})}
-      if(first||poolMoved){TK.tape=null;tapePoll();clearInterval(TK.tapeTimer);TK.tapeTimer=setInterval(tapePoll,10000)}
+      if(d.pool&&(first||!CH.coin||poolMoved)){CH.h=chartH();mountChart({pool:d.pool,mint:d.mint,symbol:d.symbol})}
+      if(d.pool&&(first||poolMoved||!TK.tapeTimer)){TK.tape=null;tapePoll();clearInterval(TK.tapeTimer);TK.tapeTimer=setInterval(tapePoll,10000)}
       clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},(d.pending||[]).length?4000:12000);return}
     catch(e){if(i===2){$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" onclick="openToken(this.dataset.m)">Retry</button></p></div>`;return}await sleep(1500)}}}
 async function lookupLoad(m){
@@ -540,7 +541,7 @@ function paintTickers(prices){
   // fix20: never paint "BTC — ETH —": the row stays invisible (no layout shift) until real prices arrive,
   // and a coin with no price yet is simply left out.
   if(!['BTC','ETH','SOL','BNB'].some(k=>prices[k]>0))return;
-  el.classList.remove('dt-wait');el.removeAttribute('aria-busy');
+  el.classList.remove('dt-wait');el.removeAttribute('aria-busy');el.style.visibility='';
   el.innerHTML=['BTC','ETH','SOL','BNB'].map(k=>{
     const px=prices[k];if(!(px>0))return '';
     const txt=px>=100?px.toLocaleString('en-US',{maximumFractionDigits:0}):px.toLocaleString('en-US',{maximumFractionDigits:2});

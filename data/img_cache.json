@@ -263,6 +263,12 @@
 "ts": 1795662332,
 "url": "https://assets.geckoterminal.com/jm4t8y9d88lq81tdq5wedey1amy2"
 },
+"B6SiAQ2c9r9Bz93nQCPLqszjCNXUUpXrfu7QqxeV6RSQ": {
+"src": "fallback",
+"sym": "CURFER",
+"ts": 1796312802,
+"url": null
+},
 "BTCmcoKg6J767Bum7nXVDPLsWAZs3ZdYwTQr7YnXpump": {
 "src": "dexscreener",
 "sym": "SIRIUS",
@@ -430,6 +436,12 @@
 "sym": "FUTA",
 "ts": 1794728333,
 "url": "https://cdn.dexscreener.com/cms/images/UdiQ-i-RA36yLNxo?width=800&height=800&quality=95&format=auto"
+},
+"FyiS3NdZdTFULVZaCkcZdAzKaEihSjkDcVtUuHgRpump": {
+"src": "geckoterminal",
+"sym": "JUMP",
+"ts": 1796312802,
+"url": "https://assets.geckoterminal.com/78fgsnyvz1wq7fllkgschjp49imn"
 },
 "G9ZMir6uh66Y7viPkXAy7myA9jjE4T1YgheVUmGDpump": {
 "src": "dexscreener",

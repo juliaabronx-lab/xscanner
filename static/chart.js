@@ -506,15 +506,46 @@ function paintLoaded(cd,j){
   paintLegend(barOf(cd[cd.length-1]),windowChg());
   syncLivePrice();
 }
+/* fix22: sub-minute charts open with bars at once. (1) the first bar comes from the best price we already hold (tick, Pulse
+   row, card) instead of waiting for the first /api/tick; (2) the last ~10 minutes of REAL 1m closes are laid in as flat
+   steps (o=h=l=c, so no fat candle) before the live bars; closes more than 2x away from the live price are dropped as
+   outliers. Live ticks then draw the real 1s/15s/30s candles on top. */
+async function seed1m(c,tf,seq){
+  let j=null;
+  try{const r=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=1m&token=${encodeURIComponent(c.mint||'')}`);if(r.ok)j=await r.json().catch(()=>null)}catch(e){}
+  if(!j||!j.candles||seq!==CH.seq||CH.tf!==tf||!CH.cs)return;
+  const now=Date.now()/1000,live=CH.lastBars&&CH.lastBars.length?CH.lastBars[CH.lastBars.length-1].c:(rawPx()||+(c.px)||null);
+  let cs=saneCandles(j.candles).filter(k=>now-k.t<=630&&k.c>0);
+  if(!cs.length)return;
+  const ref=live||cs[cs.length-1].c;
+  cs=cs.filter(k=>k.c>=ref/2&&k.c<=ref*2);
+  if(!cs.length)return;
+  const step=tfSec(tf),firstLive=(CH.lastBars&&CH.lastBars.length)?CH.lastBars[0].t:bucketT(now,tf)+1e9;
+  const seeds=[];
+  for(const k of cs){const t=bucketT(k.t,tf);if(t<firstLive)seeds.push({t,o:k.c,h:k.c,l:k.c,c:k.c,v:0})}
+  if(!seeds.length)return;
+  const mergedLive=(CH.lastBars||[]).slice();
+  /* carry the last seed flat up to the first live bar */
+  const tail=mergedLive.length?[mergedLive[0]]:[{t:bucketT(now,tf),o:seeds[seeds.length-1].c,h:seeds[seeds.length-1].c,l:seeds[seeds.length-1].c,c:seeds[seeds.length-1].c,v:0}];
+  const filled=fillSubGaps(seeds.concat(tail),tf);
+  const out=mergedLive.length?filled.filter(k=>k.t<firstLive).concat(mergedLive):filled;
+  CH.lastBars=out;CH.lastBarsTf=tf;
+  paintLoaded(out.slice(),{source:'ticks',limited:true});
+  const src=document.getElementById('chSrc');
+  if(src)src.textContent='Candles: flat steps from the last 1m closes, then live price ticks since you opened this chart · '+tf;
+}
 async function loadSubminute(c,tf,seq){
   const title=document.getElementById('chLegTitle');const sym=(c&&c.symbol)||'TOKEN';
   if(title)title.textContent=`$${sym} · ${tf}`;
-  /* fix20: sub-minute charts use ONLY live ticks seen while the chart is open (plus same-frame bars kept from this visit).
-     The server's minute-apart snapshots stretched onto a 1s/15s grid drew one giant seed candle pinned to the left. */
-  const cd=seedSubminute(tf);
+  let cd=seedSubminute(tf);
+  if(!cd.length){
+    const p0=+(c&&c.px)||0;
+    if(p0>0){const t=bucketT(Date.now()/1000,tf);cd=[{t,o:p0,h:p0,l:p0,c:p0,v:0}];CH.lastBars=cd.slice();CH.lastBarsTf=tf}
+  }
   if(cd.length)paintLoaded(cd,{source:'ticks',limited:true});
   else chMsg('<span class="spin"></span> Waiting for the first live price…');
   startLiveTick();
+  seed1m(c,tf,seq);
 }
 async function load(showLoading){
   const c=CH.coin;if(!c||!c.pool||!CH.cs)return;const seq=++CH.seq,tf=CH.tf;

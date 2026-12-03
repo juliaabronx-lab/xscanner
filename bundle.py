@@ -60,8 +60,9 @@ def _num(v, d=0.0):
         return d
 
 
-UNI_TOL, UNI_MIN = 0.05, 5          # holders within 5% of each other's balance, at least 5 of them
-ANALYSIS_V = 6                      # bump when analyze() changes shape: older cached analyses are refreshed first
+UNI_TOL, UNI_MIN = 0.02, 5          # fix22: holders within 2% of each other's balance (was 5%: a smooth top-20 curve tripped it), at least 5
+UNI_SKIP_TYPES = re.compile(r"cex|exchange|burn|lock|vest|stak|bridge|system|treasury|escrow|amm|pool|lp|protocol", re.I)
+ANALYSIS_V = 7                      # bump when analyze() changes shape: older cached analyses are refreshed first
 
 
 def value_cluster(amts, supply, tol=UNI_TOL, min_n=UNI_MIN):
@@ -95,6 +96,10 @@ def analyze(rep):
     for a, info in (rep.get("knownAccounts") or {}).items():
         if isinstance(info, dict) and str(info.get("type", "")).upper() in ("AMM", "POOL", "LP", "PROTOCOL"):
             lp.add(a)
+    # fix22: exchange / burn / lock / vesting / system accounts are not 'holders acting together' (excluded from the
+    # near-identical balance cluster only; RugCheck's own insider networks are untouched)
+    skip_uni = {a for a, info in (rep.get("knownAccounts") or {}).items()
+                if isinstance(info, dict) and (UNI_SKIP_TYPES.search(str(info.get("type", ""))) or UNI_SKIP_TYPES.search(str(info.get("name", ""))))}
     nets = [n for n in (rep.get("insiderNetworks") or []) if isinstance(n, dict)]
     held = [_num(n.get("currentHolding"), _num(n.get("tokenAmount"))) for n in nets]
     shares = [(h / supply * 100.0 if supply else 0.0) for h in held]
@@ -117,9 +122,11 @@ def analyze(rep):
     net_credible = net_raw <= 100.5       # the networks cannot hold more than the whole supply: RugCheck double-counts (pool / cumulative amounts)
     # near-identical balances: cluster the top-20 non-pool holders BY VALUE (>= UNI_MIN holders within UNI_TOL of each other).
     amts = [_num(h.get("amount")) for h in holders[:20]]
+    amts_u = [_num(h.get("amount")) for h in holders[:20]
+              if h.get("address") not in skip_uni and h.get("owner") not in skip_uni]
     uni_n, uni_pct = 0, 0.0
     if len(amts) >= 10 and supply:
-        uni_n, uni_pct = value_cluster(amts, supply)
+        uni_n, uni_pct = value_cluster(amts_u, supply)
     top_mkt = max(markets, key=lambda m: _num((m.get("lp") or {}).get("quoteUSD")) + _num((m.get("lp") or {}).get("baseUSD")), default={})
     lpd = top_mkt.get("lp") or {}
     detected = rep.get("detectedAt")
