@@ -203,21 +203,18 @@ button.linkbtn{text-decoration:none}
   .it-rowlab{margin-bottom:2px}
 }
 @media(max-width:700px) and (max-height:480px){
-  /* Leave ~120px for tf/Price/MCap/HUD at 317px tall; JS tightens further from the real HUD bottom. */
-  .it-card{max-height:min(110px, calc(100svh - var(--dock-h,32px) - 120px))!important}
+  /* CSS cap only. JS floors so head+Buy never collapse to 0 and never cover the dock. */
+  .it-card{max-height:min(160px, calc(100svh - var(--dock-h,32px) - 4px))!important}
   .it-sim{display:none}
   .it-presets button{min-height:28px;padding:2px 0}
 }
-/* Short or highly-zoomed viewports (250–300%): pin as a bottom sheet even when width stays >700,
-   hide pnlCard so it cannot cover the toolbar, and keep the dock reachable. */
+/* Hide the floating pnl card on short viewports (250–300% of a wide window too),
+   but do NOT pin the Instant card as a sheet when width stays >700 (1440@200% = 720×450). */
 @media(max-height:480px){
-  .it-card{left:0!important;right:0!important;top:auto!important;bottom:var(--dock-h,32px)!important;width:100%!important;min-width:0;max-width:none;max-height:min(140px, calc(100svh - var(--dock-h,32px) - 120px))!important;overflow:auto;-webkit-overflow-scrolling:touch;resize:none;border-radius:16px 16px 0 0;z-index:45}
-  .it-card::before{display:none}
-  .it-kpis,.it-more,.it-meta{display:none!important}
   #pnlCard,.pnl-card{display:none!important}
 }
-@media(max-height:360px){
-  .it-card{max-height:min(110px, calc(100svh - var(--dock-h,32px) - 120px))!important}
+@media(max-width:700px) and (max-height:360px){
+  .it-card{max-height:min(140px, calc(100svh - var(--dock-h,32px) - 4px))!important}
   .it-sim{display:none}
   .it-presets button{min-height:26px;padding:2px 0}
 }

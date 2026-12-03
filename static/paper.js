@@ -23,6 +23,28 @@ function solHeadLabel(v){
      remains inside the 290px card for values up to 99999.99. */
   return Math.abs(+v||0)>=10000?n:n+' SOL';
 }
+function chromeInsideCard(){
+  const card=document.getElementById('itCard'), close=document.getElementById('itClose');
+  if(!card||!close||card.classList.contains('hidden'))return true;
+  const c=card.getBoundingClientRect();
+  const ok=id=>{const el=document.getElementById(id);if(!el)return true;const r=el.getBoundingClientRect();return r.width>0&&r.right<=c.right+0.5&&r.left>=c.left-0.5&&r.top>=c.top-0.5&&r.bottom<=c.bottom+0.5};
+  return ok('itClose')&&ok('itGear')&&ok('itLim');
+}
+function fitHeadBalance(){
+  /* Keep ×/gear/limit fully inside the 290px card. Overflow-x:hidden must not be the only thing
+     hiding a clipped close button. Typical 7.201 SOL stays in full; large balances shed SOL
+     letters, then the sol mark, then font size. */
+  const card=document.getElementById('itCard'), bal=document.getElementById('itBal');
+  if(!card||!bal||card.classList.contains('hidden'))return;
+  if(isSheetLayout()){bal.style.fontSize='';const m=bal.querySelector('.it-bal-mark');if(m)m.style.display='';return}
+  const b=bal.querySelector('b'), mark=bal.querySelector('.it-bal-mark');
+  bal.style.fontSize='';
+  if(mark)mark.style.display='';
+  if(chromeInsideCard())return;
+  if(b&&/\sSOL$/.test(b.textContent||'')){b.textContent=(b.textContent||'').replace(/\sSOL$/,'');if(chromeInsideCard())return}
+  if(mark){mark.style.display='none';if(chromeInsideCard())return}
+  for(const px of [10,9,8]){bal.style.fontSize=px+'px';if(chromeInsideCard())return}
+}
 function solCompact(v,signed){if(v==null||!isFinite(+v))return'—';let n=+v;if(Math.abs(n)<5e-7)n=0;const body=Math.abs(n).toFixed(2);
   if(signed)return(n>0?'+':n<0?'-':'')+body+' SOL';return(n<0?'-':'')+body+' SOL'}
 function usdCompact(v){if(v==null||!isFinite(+v))return'—';const n=+v;return(n<0?'-':'')+'$'+Math.abs(n).toFixed(2)}
@@ -536,9 +558,13 @@ function chartControlsBottom(){
     const r=n.getBoundingClientRect();if(r.width>2)bottom=Math.max(bottom,r.bottom)}
   return bottom}
 function vpH(){return(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0}
+function vpW(){return(window.visualViewport&&window.visualViewport.width)||window.innerWidth||0}
+function dockH(){try{if(typeof getComputedStyle==='function'){const n=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h'));if(n>0)return n}}catch(e){}return 32}
 function isSheetLayout(){
-  try{if(window.matchMedia('(max-width:700px),(max-height:480px)').matches)return true}catch(e){}
-  return vpH()<=480;
+  /* Only narrow viewports become a bottom sheet. A zoomed-wide desktop (e.g. 1440@200%
+     = 720×450, or 1280@150% = 853×533) must stay a floating 290px card so the HUD is not covered. */
+  try{if(window.matchMedia('(max-width:700px)').matches)return true}catch(e){}
+  return vpW()<=700;
 }
 function pnlShouldShow(){
   if(!(typeof IT!=='undefined'&&IT.open&&onTokenPage()))return false;
@@ -829,7 +855,7 @@ function itCardHTML(){
   return `<div class="it-head" data-itdrag="1">
       <span class="it-brand">xScanner</span>
       <span class="pb-tag it-paper-tag">PAPER</span>
-      <span class="it-bal" id="itBal" title="${cashFull}">${mark}<b>${solHeadLabel(PB.acct?PB.acct.cash_sol:0)}</b></span>
+      <span class="it-bal" id="itBal" title="${cashFull}"><span class="it-bal-mark">${mark}</span><b>${solHeadLabel(PB.acct?PB.acct.cash_sol:0)}</b></span>
       <button type="button" class="it-ico" id="itLim" title="Limit orders" aria-label="Limit orders">⇄</button>
       <span class="it-gear"><button type="button" class="it-ico" id="itGear" title="Settings" aria-label="Settings">⚙</button>
         <div class="it-gearbox hidden" id="itGearBox">
@@ -959,6 +985,23 @@ function applyDesktopPos(el){
   else if(safe)top=Math.max(64,safe+8);
   el.style.left=left+'px';el.style.top=top+'px';el.style.width=w+'px';el.style.right='auto';el.style.bottom='auto';
 }
+function sheetMinHeight(vh, maxSheet){
+  /* Floor so the head (brand, PAPER, balance, ×) and the Buy presets stay visible above the
+     dock without scrolling the sheet. Never 0. Sell may use a short internal scroll. */
+  const floor=vh<=360?116:vh<=400?128:vh<=480?136:148;
+  return Math.max(96, Math.min(maxSheet, floor));
+}
+function visibleHudBottom(vh, minSheet){
+  /* Only reserve HUD that is actually on-screen and still leaves room for a usable Buy row.
+     A below-the-fold or layout-vs-visual-viewport huge hudBottom used to make room=0. */
+  const hud=document.querySelector('.chhead')||document.querySelector('.tfs')||document.querySelector('.ch-hud');
+  if(!hud)return 0;
+  const r=hud.getBoundingClientRect();
+  if(!(r.width>2&&r.bottom>0&&r.top<vh&&r.top>=-4))return 0;
+  const dock=dockH();
+  if(vh-dock-4-Math.ceil(r.bottom)<minSheet)return 0;
+  return Math.ceil(r.bottom);
+}
 function fitInstantSheet(el){
   el=el||document.getElementById('itCard');if(!el)return;
   if(!isSheetLayout()){
@@ -975,25 +1018,41 @@ function fitInstantSheet(el){
   el.dataset.sheet='1';
   el.style.left='0px';el.style.right='0px';el.style.top='auto';
   el.style.bottom='var(--dock-h, 32px)';el.style.width='100%';el.style.minWidth='0';
-  const dock=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-h'))||32;
+  const dock=dockH();
   const vh=vpH();
-  const hud=document.querySelector('.chhead')||document.querySelector('.tfs')||document.querySelector('.tk-head')||document.querySelector('.ch-hud')||document.querySelector('.tk-stats');
-  const hudBottom=hud?Math.ceil(hud.getBoundingClientRect().bottom):0;
-  /* Leave tf / Price / MCap / HUD visible at scroll 0. Never force a 156px minimum that
-     would cover the chart on a 317px-tall (300% zoom) viewport. */
-  const keepTop=Math.max(hudBottom, Math.min(96, Math.round(vh*0.3)), vh<=360?56:72);
+  const maxSheet=Math.max(0, vh-dock-4);
+  const minSheet=sheetMinHeight(vh, maxSheet);
+  const keepTop=visibleHudBottom(vh, minSheet);
   const room=Math.max(0, vh-dock-4-keepTop);
-  const hard=vh<=360?110:vh<=480?140:vh<=720?200:240;
-  el.style.setProperty('max-height',Math.max(0,Math.min(hard,room))+'px','important');
+  const hard=vh<=360?128:vh<=480?160:vh<=720?200:240;
+  const h=Math.min(maxSheet, Math.max(minSheet, Math.min(hard, room||minSheet)));
+  el.style.setProperty('max-height',Math.max(minSheet, h)+'px','important');
+}
+function scheduleSheetFit(el){
+  const go=()=>{try{fitInstantSheet(el);if(!isSheetLayout()){const n=document.getElementById('itCard');if(n)clampInstantPos(n)}fitHeadBalance()}catch(e){}};
+  go();
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{go();requestAnimationFrame(go)});
 }
 function clampInstantPos(el){
-  if(isSheetLayout()){fitInstantSheet(el);return}
-  const w=el.offsetWidth||290,h=el.offsetHeight||320;
-  const safe=chartControlsBottom();
-  let left=Math.max(8,Math.min(window.innerWidth-w-8,parseFloat(el.style.left)||16));
-  let top=Math.max(8,Math.min(window.innerHeight-h-8,parseFloat(el.style.top)||72));
-  if(safe&&top<safe+8)top=Math.min(window.innerHeight-h-8,safe+8);
-  el.style.left=left+'px';el.style.top=top+'px';el.style.right='auto';el.style.bottom='auto';
+  try{
+    if(!el)return;
+    if(isSheetLayout()){fitInstantSheet(el);return}
+    const w=el.offsetWidth||290;
+    const safe=chartControlsBottom();
+    const dock=dockH();
+    const vh=vpH(), vw=vpW();
+    let left=Math.max(8,Math.min(vw-w-8,parseFloat(el.style&&el.style.left)||16));
+    let top=Math.max(8,parseFloat(el.style&&el.style.top)||72);
+    if(safe&&top<safe+8)top=safe+8;
+    const maxH=Math.max(120, vh-dock-4-top);
+    if(el.style){
+      if(typeof el.style.setProperty==='function')el.style.setProperty('max-height', maxH+'px');
+      else el.style.maxHeight=maxH+'px';
+    }
+    const h=Math.min(el.offsetHeight||320, maxH);
+    if(top+h>vh-dock-4)top=Math.max(safe?safe+8:8, vh-dock-4-h);
+    if(el.style){el.style.left=left+'px';el.style.top=top+'px';el.style.right='auto';el.style.bottom='auto'}
+  }catch(e){}
 }
 function defaultInstantPos(el){
   if(isSheetLayout()){fitInstantSheet(el);return}
@@ -1017,7 +1076,7 @@ function setInstantOpen(on){
   const el=ensureInstant();
   el.classList.toggle('hidden',!(IT.open&&onTokenPage()));
   el.setAttribute('aria-hidden',IT.open?'false':'true');
-  if(IT.open&&onTokenPage()){defaultInstantPos(el);paintInstant()}
+  if(IT.open&&onTokenPage()){defaultInstantPos(el);paintInstant();scheduleSheetFit(el)}
   try{paintPnlCard()}catch(e){}
   document.querySelectorAll('#itToggle,#dockInstant').forEach(b=>{
     if(!b)return;b.classList.toggle('on',IT.open);b.setAttribute('aria-pressed',IT.open?'true':'false');
@@ -1045,7 +1104,7 @@ function paintInstant(){
   set('itHolding',st.holdSol!=null?solCompact(st.holdSol):(st.holdUsd!=null?usdCompact(st.holdUsd):'—'),'hold');
   set('itPnl',st.pnl==null?'—':solCompact(st.pnl,true),clsPn(st.pnl));
   const bal=document.getElementById('itBal');
-  if(bal){const n=PB.acct?PB.acct.cash_sol:0;bal.title=solTxt(n);bal.innerHTML=(typeof solMark==='function'?solMark():'')+'<b>'+solHeadLabel(n)+'</b>'}
+  if(bal){const n=PB.acct?PB.acct.cash_sol:0;bal.title=solTxt(n);bal.style.fontSize='';bal.innerHTML='<span class="it-bal-mark">'+(typeof solMark==='function'?solMark():'')+'</span><b>'+solHeadLabel(n)+'</b>';fitHeadBalance()}
   const mc=PB.token&&PB.token.market&&PB.token.market.mc;
   const spot=document.getElementById('itSpot');if(spot){const px=mint&&livePx(mint);spot.textContent=px?pxTxt(px):'—'}
   const entry=document.getElementById('itEntry');if(entry)entry.textContent='Entry MC '+(mc?mcTxt(mc):'—');
@@ -1112,7 +1171,7 @@ window.paperToggleInstant=function(force){
 };
 (function hookSheetFit(){
   if(window.__xsSheetFit)return;window.__xsSheetFit=1;
-  const go=()=>{try{fitInstantSheet()}catch(e){}};
+  const go=()=>{try{scheduleSheetFit()}catch(e){}};
   window.addEventListener('resize',go);
   if(window.visualViewport){visualViewport.addEventListener('resize',go);visualViewport.addEventListener('scroll',go)}
 })();

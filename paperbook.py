@@ -131,7 +131,10 @@ def _same_displayed_tick(hint, cache):
     h, c = _num(hint), _num(cache)
     if not h or not c or h <= 0 or c <= 0:
         return False
-    if abs(c - h) / h <= HINT_SAME_BAND:
+    rel = abs(c - h) / h
+    # Inclusive 3% with float slop so a 3.00% (or 0.03*(1+eps)) test stays "displayed".
+    # Do not widen the band to 5%.
+    if rel <= HINT_SAME_BAND + 1e-12 or round(rel * 100, 2) <= HINT_SAME_BAND * 100:
         return True
     text = format(c, ".15g").lower().split("e")[0].replace("-", "").replace(".", "").lstrip("0")
     n = max(1, len(text) if text else 1)

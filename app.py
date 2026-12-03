@@ -562,7 +562,7 @@ _BOOT = time.time()
 def health(request: Request):
     _, _, _, meta = build_state()
     _, lmeta = load(LEDGER, {})
-    return {"ok": True, "version": "fix25", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
+    return {"ok": True, "version": "fix26", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
 
 
 @app.get("/api/summary")
@@ -740,26 +740,14 @@ def card_mcap(c):
             return truth, truth_src
         return truth, truth_src
 
-    mc = num(c.get("mcap"))
-    if calc:
-        if not mc or mc <= 0 or off(mc, calc):
-            # No independent live mcap to check the supply against: do not publish a rugcheck
-            # (or stale chain) figure as fact on a first /api/coins visit.
-            if sup_src == "rugcheck":
-                return calc, "unverified"
-            return calc, sup_src
-        return mc, None
-    if pulse_mc and pulse_mc > 0 and mc and off(mc, pulse_mc):
-        return pulse_mc, "pulse"
-    return mc, None
+    # No fresh tick / Pulse / token-page mcap to check against: do not publish price×supply
+    # or a reported figure (STONK 8023×, KMNO 1.63× chain, CARDS 2.2×). Hide until a tick arrives.
+    return None, "pending"
 
 
 def _flag_unverified(c):
-    """Reported mcap with no supply source to check it against: say so for the numbers that are most often wrong."""
-    mint = c.get("mint") or ""
-    if (trd._supply_cache.get(mint) or _rc_supply(mint)):
-        return c
-    return {**c, "mcap_src": "unverified"}
+    """No independent tick to check a reported or supply-derived mcap: hide the number rather than show garbage."""
+    return {**c, "mcap_report": c.get("mcap"), "mcap": None, "mcap_src": "pending"}
 
 
 @app.get("/api/coins")
@@ -777,7 +765,9 @@ def coins(min_score: float = 0, min_liq: float = 0, pump_only: bool = False, hid
     fixed = []
     for c in out:
         mc, src = card_mcap(c)
-        if src and mc:
+        if src in ("pending", "unverified") or (src and not mc):
+            c = {**c, "mcap_report": c.get("mcap"), "mcap": None, "mcap_src": src or "pending"}
+        elif src and mc:
             c = {**c, "mcap_report": c.get("mcap"), "mcap": round(mc, 2), "mcap_src": src}
         elif not src:
             c = _flag_unverified(c)

@@ -733,6 +733,34 @@ def _merge_trade_rows(prev, new):
     return sorted(by.values(), key=lambda r: -int(r.get("t") or 0))[:KEEP_ROWS]
 
 
+def _tape_sigs(payload):
+    return tuple(r.get("sig") for r in (payload or {}).get("trades") or [] if r.get("sig"))
+
+
+def _stabilize_stale(prev, payload):
+    """Stop stale true/null flapping when the underlying tape is the same last-good set.
+
+    The first landing of a tape is left as-is so last-good can be remembered. If we later
+    store the same signature set (typical when GeckoTerminal is down and RPC/cache keep
+    returning the same slice), stay stale with a real reason. A clearly complete GT page
+    may clear stale. Never invent rows.
+    """
+    if not isinstance(payload, dict) or not payload.get("trades") or not prev:
+        return payload
+    src = payload.get("source") or ""
+    same = bool(_tape_sigs(prev) == _tape_sigs(payload) and _tape_sigs(payload))
+    is_gt = src == "geckoterminal" and not payload.get("cached")
+    if is_gt and _looks_complete(payload, len(prev.get("trades") or [])) and not payload.get("stale"):
+        return payload
+    if same:
+        payload = dict(payload)
+        payload["stale"] = True
+        if not str(payload.get("stale_reason") or "").strip():
+            payload["stale_reason"] = (prev or {}).get("stale_reason") or (
+                "showing the last swaps we already had; GeckoTerminal is unavailable")
+    return payload
+
+
 def _store(pool, payload, now):
     """Never let a transient empty or short refresh erase a larger recent last-good tape."""
     snap = None
@@ -753,6 +781,7 @@ def _store(pool, payload, now):
                 payload["cached"] = True
                 payload["available"] = True
                 payload["n_seen"] = max(payload.get("n_seen") or 0, len(merged), prev.get("n_seen") or 0)
+        payload = _stabilize_stale(prev, payload)
         payload = _ensure_stale_reason(payload)
         fresh = bool(payload.get("available") and payload.get("trades") and not payload.get("stale"))
         retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
