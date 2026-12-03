@@ -44,6 +44,7 @@ _lock = threading.Lock()
 _cache = {}          # pool -> {ts, payload, retry_at}
 _flights = {}        # pool -> (Event, box)
 _kicked = set()      # pools with a stale-while-revalidate refresh already started
+_sticky = set()      # fix27: pools already served as stale; they stay stale until a complete GeckoTerminal page lands
 _sol = {"t": 0.0, "usd": None}
 _seen = {}           # pool -> {signature: row or None}; None = looked at, not a priced swap
 _vault = {}          # fix22: pool -> the pool's token vault account (swaps always touch it; bot probes of the pool do not)
@@ -56,6 +57,7 @@ def reset():
         _cache.clear()
         _flights.clear()
         _kicked.clear()
+        _sticky.clear()
         _seen.clear()
         _vault.clear()
         _persisted.clear()
@@ -737,27 +739,29 @@ def _tape_sigs(payload):
     return tuple(r.get("sig") for r in (payload or {}).get("trades") or [] if r.get("sig"))
 
 
-def _stabilize_stale(prev, payload):
-    """Stop stale true/null flapping when the underlying tape is the same last-good set.
+def _stabilize_stale(prev, payload, pool=None):
+    """Stop stale true/null flapping.
 
-    The first landing of a tape is left as-is so last-good can be remembered. If we later
-    store the same signature set (typical when GeckoTerminal is down and RPC/cache keep
-    returning the same slice), stay stale with a real reason. A clearly complete GT page
-    may clear stale. Never invent rows.
+    A pool that has been served as stale (GeckoTerminal down, rows read from RPC / last-good) stays
+    stale, with a real reason, across NEW signature sets too, until a complete GeckoTerminal page
+    lands. A first landing is left as-is (honest: it is fresh data). Never invents rows.
     """
-    if not isinstance(payload, dict) or not payload.get("trades") or not prev:
+    if not isinstance(payload, dict) or not payload.get("trades"):
         return payload
     src = payload.get("source") or ""
-    same = bool(_tape_sigs(prev) == _tape_sigs(payload) and _tape_sigs(payload))
     is_gt = src == "geckoterminal" and not payload.get("cached")
-    if is_gt and _looks_complete(payload, len(prev.get("trades") or [])) and not payload.get("stale"):
+    if is_gt and not payload.get("stale") and _looks_complete(payload, len((prev or {}).get("trades") or [])):
+        if pool:
+            _sticky.discard(pool)
         return payload
-    if same:
+    same = bool(prev and _tape_sigs(prev) and _tape_sigs(prev) == _tape_sigs(payload))
+    if payload.get("stale") or same or (pool and pool in _sticky):
         payload = dict(payload)
         payload["stale"] = True
         if not str(payload.get("stale_reason") or "").strip():
-            payload["stale_reason"] = (prev or {}).get("stale_reason") or (
-                "showing the last swaps we already had; GeckoTerminal is unavailable")
+            payload["stale_reason"] = (prev or {}).get("stale_reason") or STALE_DEFAULT
+        if pool:
+            _sticky.add(pool)
     return payload
 
 
@@ -781,7 +785,7 @@ def _store(pool, payload, now):
                 payload["cached"] = True
                 payload["available"] = True
                 payload["n_seen"] = max(payload.get("n_seen") or 0, len(merged), prev.get("n_seen") or 0)
-        payload = _stabilize_stale(prev, payload)
+        payload = _stabilize_stale(prev, payload, pool)
         payload = _ensure_stale_reason(payload)
         fresh = bool(payload.get("available") and payload.get("trades") and not payload.get("stale"))
         retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
@@ -815,6 +819,7 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
                 c["retry_at"] = now + FRESH_S
                 _kick_locked(pool, token, gt, rpc, sol_usd)
             hit = {**c["payload"], "stale": True, "cached": True}
+            _sticky.add(pool)
         else:
             slot = _flights.get(pool)
             if slot is None:

@@ -128,6 +128,19 @@ def _full(mint, deadline_s, ev, fast_s=None):
             _done(mint, ev)
 
 
+PAIR_CHECK_FAILED = "Could not check for a trading pair right now (%s). This is not a claim that no market exists; retrying in the background."
+
+
+def _why_pair(ds_err):
+    msg = str(ds_err[1])[:60] if ds_err and len(ds_err) > 1 else "sources are slow"
+    low = msg.lower()
+    if "429" in low or "rate" in low:
+        return "DexScreener rate-limited: " + msg
+    if "timed out" in low or "timeout" in low:
+        return "DexScreener timed out"
+    return "DexScreener unavailable: " + msg
+
+
 def _fallback(mint, ds_err=None):
     """fix22: DexScreener / Jupiter did not answer (429, timeout). Never leave the page on a skeleton: serve the newest
     thing we hold (an older full answer, the chain tick, or the cached DexScreener pull) with an honest note, and let the
@@ -188,8 +201,14 @@ def _build(mint, row, box, curve_acct, t0, store=True, missing=()):
             out["found"] = True; out["pending"].append("market")
             out["notes"].append("Market data is still loading.")
             return out
+        # fix27: only say "no market" when a source ANSWERED and had none. A 429 / timeout / 5xx is
+        # "could not check", not "no pair".
+        if ds_err or any(isinstance(box.get(k), tuple) and box.get(k) and box[k][0] == "__err__" for k in ("ds", "jup")):
+            out["found"] = True; out["pending"].append("market"); out["unverified_pair"] = True
+            out["notes"].append(PAIR_CHECK_FAILED % _why_pair(ds_err))
+            return out
         out["found"] = False
-        out["notes"].append("No market found for this token yet (DexScreener has no pair and it is not on our board).")
+        out["notes"].append("No market found for this token yet (DexScreener answered and has no pair, and it is not on our board).")
         return out
     out["found"] = True
     bt = (best or {}).get("baseToken") or {}

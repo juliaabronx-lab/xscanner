@@ -83,7 +83,7 @@ $('#wlNotif').onchange=async e=>{if(e.target.checked){if(!window.Notification){e
 $('#wlClear').onclick=()=>{W.alerts=[];W.unseen=0;saveW();renderWatch()};
 $('#wlAdd').onsubmit=async e=>{e.preventDefault();const v=$('#wlIn').value.trim(),m=(typeof extractMint==='function'?extractMint(v):v);const box=$('#wlMsg');
   if(!B58.test(m||'')){box.className='searchmsg warn';box.textContent='That is not a Solana token address (32-44 letters/numbers).';return}
-  box.className='searchmsg hidden';try{const j=await api('/api/quotes?mints='+m);const q=(j.quotes||{})[m];if(!q){box.className='searchmsg warn';box.textContent='No market found for that token yet.';return}
+  box.className='searchmsg hidden';try{const j=await api('/api/quotes?mints='+m);const q=(j.quotes||{})[m];if(!q){box.className='searchmsg warn';box.textContent='No quote came back (the token may have no pair yet, or price sources are rate-limited). Try again in a minute.';return}
     if(!isWatched(m))toggleWatch(m,{s:q.sym,n:q.name,px:q.px});$('#wlIn').value=''}catch(err){box.className='searchmsg err';box.textContent='Could not look that token up: '+err.message}};
 
 // ===================================================================== PULSE

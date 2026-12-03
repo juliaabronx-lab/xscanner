@@ -75,7 +75,11 @@ function livePx(mint){
   if(PB.token&&PB.token.mint===mint&&PB.token.market&&+PB.token.market.px>0)return +PB.token.market.px;
   const q=PB.quotes[mint];return q&&q.px>0?+q.px:null}
 function bookVisible(){const s=document.getElementById('v-book');return !!(s&&!s.classList.contains('hidden'))}
-function saveLocal(){if(PB.acct)write(key(),PB.acct)}
+function saveLocal(){if(PB.acct){write(key(),PB.acct);write('xs_paper_last_v1',{cash:PB.acct.cash_sol,t:Date.now()})}}
+/* fix27: last known cash is display-only so a reload never flashes 0.00 SOL before the book loads. */
+PB.seed=(()=>{const s=read('xs_paper_last_v1');return s&&s.cash!=null&&isFinite(+s.cash)?+s.cash:null})();
+function cashShown(){return PB.acct?PB.acct.cash_sol:PB.seed}
+try{const _pc=document.getElementById('pbBarCash');if(_pc&&PB.seed!=null)_pc.textContent=solTxt(PB.seed)}catch(e){}
 function fillMsg(f){if(!f)return'Paper book updated.';
   if(f.side==='deposit')return'Deposited '+solTxt(f.sol)+' (play money).';
   if(f.side==='reset')return'Paper book reset.';
@@ -216,9 +220,9 @@ function paintPnlCard(){
   const show=pnlShouldShow();
   el.classList.toggle('hidden',!show);
   if(show)placePnl(el);
-  const a=PB.acct,cash=a?a.cash_sol:0,u=liveUnrealized()||0,r=a?a.realized_sol:0;
+  const a=PB.acct,cash=cashShown(),u=liveUnrealized()||0,r=a?a.realized_sol:0;
   const bal=document.getElementById('pnlBal'),pn=document.getElementById('pnlPnL');
-  if(bal)bal.textContent=solTxt(cash);
+  if(bal)bal.textContent=cash==null?'—':solTxt(cash);
   if(pn){const n=(u||0)+(r||0);pn.textContent=solTxt(n,true);pn.className=clsPn(n)}
   const pos=document.getElementById('pnlPos');
   if(pos&&a){const rows=Object.values(a.positions||{}).slice(0,5);
@@ -230,7 +234,7 @@ function paintBar(){
   const bar=document.getElementById('paperBar');if(!bar)return;bar.hidden=false;
   const a=PB.acct,s=PB.summary;
   const cash=a?a.cash_sol:0, res=a?a.reserved_sol:0;
-  document.getElementById('pbBarCash').textContent=a?solTxt(cash)+(res>0?' · '+solTxt(res)+' reserved':''):'Paper';
+  document.getElementById('pbBarCash').textContent=a?solTxt(cash)+(res>0?' · '+solTxt(res)+' reserved':''):(PB.seed!=null?solTxt(PB.seed):'Paper');
   const u=liveUnrealized();
   const uEl=document.getElementById('pbBarU');
   if(a&&Object.keys(a.positions||{}).length){uEl.className=clsPn(u);uEl.textContent='uPnL '+(u==null?'—':solTxt(u,true))+(s&&s.unpriced&&s.unpriced.length?' ·':'')}
@@ -468,9 +472,9 @@ function calLoad(){
   const now=mytParts();
   try{const s=JSON.parse(localStorage.getItem('xs_cal_ym_v1')||'null');if(s&&s.y&&s.m){CAL.y=s.y;CAL.m=s.m}else{CAL.y=now.y;CAL.m=now.m}}catch(e){CAL.y=now.y;CAL.m=now.m}
   if(!CAL.y){CAL.y=now.y;CAL.m=now.m}
-  try{CAL.open=localStorage.getItem('xs_cal_open_v1')==='1'}catch(e){CAL.open=false}
+  CAL.open=false;try{localStorage.removeItem('xs_cal_open_v1')}catch(e){}  /* fix27: never reopen over Pulse after a reload */
 }
-function calSave(){try{localStorage.setItem('xs_cal_open_v1',CAL.open?'1':'0');localStorage.setItem('xs_cal_ym_v1',JSON.stringify({y:CAL.y,m:CAL.m}))}catch(e){}}
+function calSave(){try{localStorage.setItem('xs_cal_ym_v1',JSON.stringify({y:CAL.y,m:CAL.m}))}catch(e){}}
 function monthGrid(daily,y,m){
   daily=daily||{};
   const first=y+'-'+String(m).padStart(2,'0')+'-01';
@@ -848,14 +852,14 @@ function itMintStats(mint){
 function itCardHTML(){
   const am=itAmounts();
   const st=settings();
-  const cashNum=PB.acct?solHeadNum(PB.acct.cash_sol):'0';
-  const cashFull=PB.acct?solTxt(PB.acct.cash_sol):'0 SOL';
+  const cashNum=solHeadNum(cashShown());
+  const cashFull=solTxt(cashShown());
   const mark=typeof solMark==='function'?solMark():'';
   const more=[2,3,5,10].filter(v=>am.indexOf(v)<0);
   return `<div class="it-head" data-itdrag="1">
       <span class="it-brand">xScanner</span>
       <span class="pb-tag it-paper-tag">PAPER</span>
-      <span class="it-bal" id="itBal" title="${cashFull}"><span class="it-bal-mark">${mark}</span><b>${solHeadLabel(PB.acct?PB.acct.cash_sol:0)}</b></span>
+      <span class="it-bal" id="itBal" title="${cashFull}"><span class="it-bal-mark">${mark}</span><b>${solHeadLabel(cashShown())}</b></span>
       <button type="button" class="it-ico" id="itLim" title="Limit orders" aria-label="Limit orders">⇄</button>
       <span class="it-gear"><button type="button" class="it-ico" id="itGear" title="Settings" aria-label="Settings">⚙</button>
         <div class="it-gearbox hidden" id="itGearBox">
@@ -986,21 +990,27 @@ function applyDesktopPos(el){
   el.style.left=left+'px';el.style.top=top+'px';el.style.width=w+'px';el.style.right='auto';el.style.bottom='auto';
 }
 function sheetMinHeight(vh, maxSheet){
-  /* Floor so the head (brand, PAPER, balance, ×) and the Buy presets stay visible above the
-     dock without scrolling the sheet. Never 0. Sell may use a short internal scroll. */
-  const floor=vh<=360?116:vh<=400?128:vh<=480?136:148;
-  return Math.max(96, Math.min(maxSheet, floor));
+  /* Smallest sheet that still shows the head (xScanner, PAPER, balance, ×) and a Buy row. Never 0. */
+  const floor=vh<=330?62:vh<=360?84:vh<=400?108:vh<=480?120:148;
+  return Math.max(48, Math.min(maxSheet, floor));
 }
-function visibleHudBottom(vh, minSheet){
-  /* Only reserve HUD that is actually on-screen and still leaves room for a usable Buy row.
-     A below-the-fold or layout-vs-visual-viewport huge hudBottom used to make room=0. */
-  const hud=document.querySelector('.chhead')||document.querySelector('.tfs')||document.querySelector('.ch-hud');
-  if(!hud)return 0;
-  const r=hud.getBoundingClientRect();
-  if(!(r.width>2&&r.bottom>0&&r.top<vh&&r.top>=-4))return 0;
-  const dock=dockH();
-  if(vh-dock-4-Math.ceil(r.bottom)<minSheet)return 0;
+function onScreenBottom(sel, vh){
+  const n=document.querySelector(sel);
+  if(!n)return 0;
+  const r=n.getBoundingClientRect();
+  if(!(r.width>2&&r.height>2&&r.bottom>0&&r.top<vh&&r.top>=-4))return 0;
   return Math.ceil(r.bottom);
+}
+function toolbarKeepTop(vh, minSheet, dock){
+  /* Prefer keeping the chart HUD (Price/MCap legend) AND the tf/unit toolbar clear of the card;
+     fall back to just the toolbar; only when even that leaves no room does the sheet cover them
+     (Buy/×/dock always win). Layout is compacted in CSS at max-height:480 so this normally fits. */
+  const hud=Math.max(onScreenBottom('.ch-hud',vh), onScreenBottom('#chLegend',vh));
+  const bar=onScreenBottom('.chhead',vh);
+  const avail=k=>vh-dock-4-k;
+  if(hud&&avail(hud+2)>=minSheet)return hud+2;
+  if(bar&&avail(bar+2)>=minSheet)return bar+2;
+  return 0;
 }
 function fitInstantSheet(el){
   el=el||document.getElementById('itCard');if(!el)return;
@@ -1022,11 +1032,12 @@ function fitInstantSheet(el){
   const vh=vpH();
   const maxSheet=Math.max(0, vh-dock-4);
   const minSheet=sheetMinHeight(vh, maxSheet);
-  const keepTop=visibleHudBottom(vh, minSheet);
+  const keepTop=toolbarKeepTop(vh, minSheet, dock);
   const room=Math.max(0, vh-dock-4-keepTop);
-  const hard=vh<=360?128:vh<=480?160:vh<=720?200:240;
-  const h=Math.min(maxSheet, Math.max(minSheet, Math.min(hard, room||minSheet)));
-  el.style.setProperty('max-height',Math.max(minSheet, h)+'px','important');
+  const hard=vh<=360?128:vh<=480?200:vh<=720?200:240;
+  const h=keepTop?Math.min(maxSheet, Math.min(hard, room)):Math.min(maxSheet, minSheet);
+  const final=Math.max(minSheet, h);
+  el.style.setProperty('max-height',Math.max(1,final)+'px','important');
 }
 function scheduleSheetFit(el){
   const go=()=>{try{fitInstantSheet(el);if(!isSheetLayout()){const n=document.getElementById('itCard');if(n)clampInstantPos(n)}fitHeadBalance()}catch(e){}};
@@ -1038,20 +1049,23 @@ function clampInstantPos(el){
     if(!el)return;
     if(isSheetLayout()){fitInstantSheet(el);return}
     const w=el.offsetWidth||290;
-    const safe=chartControlsBottom();
     const dock=dockH();
     const vh=vpH(), vw=vpW();
+    const floor=dock+4;
+    const safe=chartControlsBottom();            // bottom of tk-head / toolbar / HUD
+    const want=Math.min(el.scrollHeight||320, 420);
     let left=Math.max(8,Math.min(vw-w-8,parseFloat(el.style&&el.style.left)||16));
     let top=Math.max(8,parseFloat(el.style&&el.style.top)||72);
     if(safe&&top<safe+8)top=safe+8;
-    const maxH=Math.max(120, vh-dock-4-top);
+    /* Dock always wins over the HUD: if little room is left under the HUD the card shrinks to its floor
+       (the page header is compacted in CSS at short heights so this is rare). */
+    let maxH=vh-floor-top;
+    if(maxH<120){maxH=120;top=Math.max(8,vh-floor-maxH)}   // dock always wins over the HUD
     if(el.style){
-      if(typeof el.style.setProperty==='function')el.style.setProperty('max-height', maxH+'px');
-      else el.style.maxHeight=maxH+'px';
+      if(typeof el.style.setProperty==='function')el.style.setProperty('max-height', Math.floor(maxH)+'px');
+      else el.style.maxHeight=Math.floor(maxH)+'px';
+      el.style.left=left+'px';el.style.top=top+'px';el.style.right='auto';el.style.bottom='auto';
     }
-    const h=Math.min(el.offsetHeight||320, maxH);
-    if(top+h>vh-dock-4)top=Math.max(safe?safe+8:8, vh-dock-4-h);
-    if(el.style){el.style.left=left+'px';el.style.top=top+'px';el.style.right='auto';el.style.bottom='auto'}
   }catch(e){}
 }
 function defaultInstantPos(el){
@@ -1104,7 +1118,7 @@ function paintInstant(){
   set('itHolding',st.holdSol!=null?solCompact(st.holdSol):(st.holdUsd!=null?usdCompact(st.holdUsd):'—'),'hold');
   set('itPnl',st.pnl==null?'—':solCompact(st.pnl,true),clsPn(st.pnl));
   const bal=document.getElementById('itBal');
-  if(bal){const n=PB.acct?PB.acct.cash_sol:0;bal.title=solTxt(n);bal.style.fontSize='';bal.innerHTML='<span class="it-bal-mark">'+(typeof solMark==='function'?solMark():'')+'</span><b>'+solHeadLabel(n)+'</b>';fitHeadBalance()}
+  if(bal){const n=cashShown();bal.title=solTxt(n);bal.style.fontSize='';bal.innerHTML='<span class="it-bal-mark">'+(typeof solMark==='function'?solMark():'')+'</span><b>'+solHeadLabel(n)+'</b>';fitHeadBalance()}
   const mc=PB.token&&PB.token.market&&PB.token.market.mc;
   const spot=document.getElementById('itSpot');if(spot){const px=mint&&livePx(mint);spot.textContent=px?pxTxt(px):'—'}
   const entry=document.getElementById('itEntry');if(entry)entry.textContent='Entry MC '+(mc?mcTxt(mc):'—');
@@ -1173,8 +1187,11 @@ window.paperToggleInstant=function(force){
   if(window.__xsSheetFit)return;window.__xsSheetFit=1;
   const go=()=>{try{scheduleSheetFit()}catch(e){}};
   window.addEventListener('resize',go);
+  let sig='';const _iv=setInterval(()=>{try{const c=document.getElementById('itCard');if(!c||c.classList.contains('hidden'))return;const h=document.querySelector('.ch-hud'),b=document.querySelector('.chhead');
+    const s=vpW()+'x'+vpH()+'|'+(h?Math.round(h.getBoundingClientRect().bottom):0)+'|'+(b?Math.round(b.getBoundingClientRect().bottom):0);if(s!==sig){sig=s;scheduleSheetFit()}}catch(e){}},700);if(_iv&&_iv.unref)_iv.unref();
   if(window.visualViewport){visualViewport.addEventListener('resize',go);visualViewport.addEventListener('scroll',go)}
 })();
+window.__xsSetCash=function(n){if(!PB.acct)PB.acct={cash_sol:0,deposited_sol:0,reserved_sol:0,realized_sol:0,positions:{},orders:[],trades:[],resets:0};PB.acct.cash_sol=+n;paintBar();paintInstant()};
 window.paperSyncInstant=function(){itLoad();ensureInstant();setInstantOpen(IT.open)};
 window.paperQuickBuy=async function(info){
   if(!info||!info.mint)return;
