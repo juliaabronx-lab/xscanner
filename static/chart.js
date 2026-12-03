@@ -37,6 +37,23 @@ function fmtCompact(v){
   return sign+fmtNum(a);
 }
 function fmtPx(v){if(v==null||!isFinite(+v))return'—';if(CH.unit==='mcap')return'$'+fmtCompact(v);const t=fmtNum(v);return t==='—'?t:'$'+t}
+function shownPx(live, page){const ok=v=>(v!=null&&isFinite(+v)&&+v>0)?+v:null;const a=ok(live);return a!=null?a:ok(page)}
+function xsQuote(mint){const box=window.XS_QUOTE||{};return mint?(box[mint]||null):null}
+function xsSetQuote(mint, px, extra){
+  extra=extra||{};
+  if(!mint||!(+px>0))return null;
+  const box=window.XS_QUOTE=window.XS_QUOTE||{};
+  const cur=box[mint]||{};
+  if(extra.src==='page')cur.page=+px;else cur.live=+px;
+  if(extra.mc!=null&&isFinite(+extra.mc))cur.mc=+extra.mc;
+  cur.px=shownPx(cur.live, cur.page);cur.t=Date.now()/1000;box[mint]=cur;
+  const showing=(CH.coin&&CH.coin.mint===mint)||(typeof TK!=='undefined'&&TK.mint===mint);
+  if(showing&&cur.px){CH.lastUsd=cur.px;CH.lastPx=cur.px;
+    const pxEl=document.getElementById('tkPxVal');if(pxEl){const t=fmtNum(cur.px);pxEl.textContent=t==='—'?t:'$'+t}
+    const liveEl=document.getElementById('chLivePx');if(liveEl)liveEl.textContent=fmtPx(cur.px);
+    const mcEl=document.getElementById('tkMcVal');if(mcEl&&cur.mc!=null&&typeof usd==='function')mcEl.textContent=usd(cur.mc)}
+  return cur.px}
+window.shownPx=shownPx;window.xsQuote=xsQuote;window.xsSetQuote=xsSetQuote;
 function fmtAxis(v){if(v==null||!isFinite(+v)||v<0)return'';return CH.unit==='mcap'?'$'+fmtCompact(v):fmtNum(v)}
 function rawPx(){return (CH.lastUsd!=null&&isFinite(+CH.lastUsd))?+CH.lastUsd:((CH.lastPx!=null&&CH.unit!=='mcap')?+CH.lastPx:null)}
 function fmtLive(){const raw=rawPx();if(raw==null)return'—';return fmtPx(scalePx(raw))}
@@ -400,7 +417,7 @@ function pushBars(cd){
   const last=bars[bars.length-1],first=bars[0];
   CH.lastBarUp=!(last&&last.close<last.open);
   const raw=cd[cd.length-1]&&cd[cd.length-1].c;
-  if(raw!=null&&isFinite(+raw)){CH.lastUsd=+raw;CH.lastPx=+raw}
+  if(raw!=null&&isFinite(+raw)&&!(CH.coin&&xsQuote(CH.coin.mint)&&xsQuote(CH.coin.mint).px>0)){CH.lastUsd=+raw;CH.lastPx=+raw}
   if(CH.area)CH.area.setData(bars.map(k=>({time:k.time,value:k.close})));
   CH.cs.setData(bars);
   CH.ls.setData(bars.map(k=>({time:k.time,value:k.close})));
@@ -467,7 +484,7 @@ function paintLoaded(cd,j){
   const last=scalePx(cd[cd.length-1].c),chg=windowChg();
   const priceEl=document.getElementById('chPrice');
   if(priceEl)priceEl.innerHTML=fmtLive?fmtLive():fmtPx(last);
-  if(isFinite(+cd[cd.length-1].c)){CH.lastUsd=+cd[cd.length-1].c;CH.lastPx=+cd[cd.length-1].c}
+  if(isFinite(+cd[cd.length-1].c)&&!(CH.coin&&xsQuote(CH.coin.mint)&&xsQuote(CH.coin.mint).px>0)){CH.lastUsd=+cd[cd.length-1].c;CH.lastPx=+cd[cd.length-1].c}
   const winH=(cd[cd.length-1].t-cd[0].t)/3600, winTxt=winH<48?Math.max(1,Math.round(winH))+'h':Math.round(winH/24)+'d';
   const chgEl=document.getElementById('chChg');
   if(chgEl)chgEl.innerHTML=chg==null?'':`${pct(chg)} <small class="muted">over ${winTxt}</small>`;
@@ -551,7 +568,7 @@ async function load(showLoading){
       XS.flash(priceEl);
     }else{priceEl.innerHTML=fmtPx(last)}
   }
-  if(isFinite(+cd[cd.length-1].c)){CH.lastUsd=+cd[cd.length-1].c;CH.lastPx=+cd[cd.length-1].c}
+  if(isFinite(+cd[cd.length-1].c)&&!(CH.coin&&xsQuote(CH.coin.mint)&&xsQuote(CH.coin.mint).px>0)){CH.lastUsd=+cd[cd.length-1].c;CH.lastPx=+cd[cd.length-1].c}
   const winH=(cd[cd.length-1].t-cd[0].t)/3600, winTxt=winH<48?Math.max(1,Math.round(winH))+'h':Math.round(winH/24)+'d';
   const chgEl=document.getElementById('chChg');
   if(chgEl)chgEl.innerHTML=chg==null?'':`${pct(chg)} <small class="muted">over ${winTxt}</small>`;
@@ -664,7 +681,8 @@ function applyLiveTick(j){
           if(CH.ema21&&e21.length){if(e21.length<=2)CH.ema21.setData(e21);else CH.ema21.update(e21[e21.length-1])}
         }
       }catch(e){}
-      CH.lastUsd=px;CH.lastPx=px;CH.lastT=bar.time;CH.lastBarUp=bar.close>=bar.open;
+      xsSetQuote((j&&j.mint)||(CH.coin&&CH.coin.mint),px,{src:'tick',mc:j&&j.mc});
+      CH.lastT=bar.time;CH.lastBarUp=bar.close>=bar.open;
       paintLegend(bar,windowChg());syncLivePrice();
     }
   }

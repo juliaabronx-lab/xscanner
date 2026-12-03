@@ -66,8 +66,8 @@
 .pb-sharerow{display:flex;gap:8px;margin-top:12px}
 
 @media(max-width:720px){
-  .paperbar{flex-wrap:wrap;padding:8px 14px;gap:6px 10px}
-  .paperbar small{margin-left:0;width:100%}
+  .paperbar:not(.dock){flex-wrap:wrap;padding:8px 14px;gap:6px 10px}
+  .paperbar:not(.dock) small{margin-left:0;width:100%}
 }
 
 
@@ -98,11 +98,12 @@ button.linkbtn{text-decoration:none}
 .it-card{position:fixed;z-index:40;width:290px;min-width:290px;max-width:420px;resize:horizontal;overflow:auto;background:rgb(25,26,36);border:1px solid #2d2f36;border-radius:6px;box-shadow:0 4px 24px rgba(0,0,0,.6);color:#d4d4d4;font:12px/1.35 Inter,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;user-select:none}
 .it-card.hidden{display:none}
 .it-card.it-drag{transform:scale(1.03);opacity:.9}
-.it-head{display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:grab;background:#1c1d27;border-bottom:1px solid #2d2f36}
+.it-head{display:flex;align-items:center;flex-wrap:nowrap;gap:6px;padding:8px 10px;cursor:grab;background:#1c1d27;border-bottom:1px solid #2d2f36}
 .it-head:active{cursor:grabbing}
-.it-brand{font-size:13px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;color:#fff}
-.it-bal{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:13px;font-weight:600;color:#fff}
-.it-ico{background:none;border:0;color:#9ca3af;width:26px;height:26px;border-radius:6px;cursor:pointer;font-size:14px}
+.it-brand{font-size:13px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#fff;flex:0 1 auto;min-width:0}
+.it-bal{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:13px;font-weight:600;color:#fff;white-space:nowrap;flex:0 0 auto}
+.it-bal b{white-space:nowrap}
+.it-ico{background:none;border:0;color:#9ca3af;width:22px;height:22px;border-radius:6px;cursor:pointer;font-size:14px;flex:none}
 .it-ico.on,.it-ico:hover{background:#262833;color:#fff}
 .it-gear{position:relative}
 .it-gearbox{position:absolute;right:0;top:28px;width:210px;z-index:5;background:#1c1d27;border:1px solid #2d2f36;border-radius:8px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
@@ -145,7 +146,8 @@ button.linkbtn{text-decoration:none}
 .it-place{width:100%;border:0;border-radius:999px;padding:8px;font:700 14px Inter,sans-serif;cursor:pointer;background:#f04b92;color:#fff}
 .it-place.buy{background:#37d6bd;color:#04140a}
 #tkPaper{display:none!important}
-.pnl-card{position:fixed;z-index:35;left:50%;top:168px;transform:translateX(-50%);min-width:220px;padding:10px 16px 12px;border-radius:16px;background:rgba(20,21,28,.85);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.45);color:#fff;font:12px Inter,sans-serif}
+.pnl-card{position:fixed;z-index:35;left:auto;top:auto;transform:none;min-width:220px;padding:10px 16px 12px;border-radius:16px;background:rgba(20,21,28,.85);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.45);color:#fff;font:12px Inter,sans-serif;cursor:grab}
+.pnl-card.pnl-drag{opacity:.9;cursor:grabbing}
 .pnl-card.hidden{display:none}
 .pnl-row{display:flex;gap:22px}
 .pnl-row span{display:block;font-size:11px;letter-spacing:.14em;color:#9ca3af}
@@ -176,6 +178,12 @@ button.linkbtn{text-decoration:none}
   .pb-port{grid-template-columns:1fr}
   .ptop{display:grid;grid-template-columns:minmax(0,1fr) 78px;align-items:center}
   .ptop .pqbuy{grid-column:2;justify-self:end;width:72px}
+}
+#paperBar.paperbar{flex-wrap:nowrap;overflow:hidden}
+@media(max-width:480px){
+  #paperBar.paperbar{flex-wrap:nowrap!important;overflow:hidden;white-space:nowrap}
+  #paperBar #dockSol,#paperBar #dockLive,#paperBar #pbBarHint,#paperBar #dockPaper,#paperBar #dockTickers{display:none}
+  #paperBar #pbBarR{max-width:38vw;overflow:hidden;text-overflow:ellipsis}
 }
 
 /* Compact Axiom-style PnL calendar pop-out */
