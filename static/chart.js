@@ -5,11 +5,27 @@
 if(typeof window!=='undefined'&&!window.xsMe){window.xsMe=function(force){if(force||!window.__xsMeP){window.__xsMeP=fetch('/api/me',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}}).then(async r=>({r,d:await r.json().catch(()=>({}))})).catch(()=>({r:{status:0,ok:false},d:{}}))}return window.__xsMeP};
   try{if(!/^\/login/.test(location.pathname))window.xsMe()}catch(e){}}
 const CH={tf:localStorage.getItem('chartTf')||'15m',mode:'native',coin:null,chart:null,cs:null,vs:null,ls:null,area:null,ema9:null,ema21:null,timer:null,ro:null,seq:0,lastT:null,fit:true,
-  style:(localStorage.getItem('xs_chart_style_v1')||'candles'),unit:'px',tool:'cross',magnet:true,log:false,ema:localStorage.getItem('xs_chart_ema_v1')!=='0',
+  style:(localStorage.getItem('xs_chart_style_v1')||'candles'),unit:'px',tool:'cross',magnet:true,log:false,ema:localStorage.getItem('xs_chart_ema_v2')==='1',tapeMk:localStorage.getItem('xs_chart_tape_v1')==='1',mk:null,tapeRef:null,tapeTf:null,
   drawings:[],lines:[],pending:null,supply:null,clock:null,lastBars:[],lastBarUp:true,seeded:false};
 if(!['candles','glow','line'].includes(CH.style))CH.style='candles';
+/* chart-pro: EMA ribbons now start off (clean candles); the old always-written xs_chart_ema_v1 flag is retired for xs_chart_ema_v2 */
+try{localStorage.removeItem('xs_chart_ema_v1')}catch(e){}
 const TFS=['1s','15s','30s','1m','5m','15m','1h','4h','1d'];
-const UP='#00f5a0', UPW='#5effc8', DN='#ff3b7a', DNW='#ff7aa8', GRID='rgba(255,255,255,0.045)', BG='rgba(9,11,16,0)';
+/* chart-pro: pro terminal palette: near-black canvas, flat green/red candles, faint grid, muted axis text */
+const UP='#2ebd85', UPW='#2ebd85', DN='#f6465d', DNW='#f6465d', GRID='rgba(255,255,255,0.035)', BG='#0b0d11', AXIS='#7d8290';
+const LC_VER='5.3.0', LC_URL='/static/vendor/lightweight-charts.js?v=5.3.0-chart1';
+const tfLabel=t=>t==='1d'?'1D':t;
+const MYT='Asia/Kuala_Lumpur';
+function tickFmt(t,type){const d=new Date(t*1000),o={timeZone:MYT};
+  if(type===0)return d.toLocaleString('en-GB',{...o,year:'numeric'});
+  if(type===1)return d.toLocaleString('en-GB',{...o,month:'short'});
+  if(type===2)return d.toLocaleString('en-GB',{...o,day:'numeric',month:'short'});
+  if(type===4)return d.toLocaleString('en-GB',{...o,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  return d.toLocaleString('en-GB',{...o,hour:'2-digit',minute:'2-digit',hour12:false})}
+function crossTimeFmt(t){const sub=isSubTf(CH.tf);return new Date(t*1000).toLocaleString('en-GB',{timeZone:MYT,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:sub?'2-digit':undefined,hour12:false})+' MYT'}
+/* v5 API (addSeries + panes) with a v4 fallback, so a cached older library never blanks the chart */
+function addS(kind,o,pane){const LC=window.LightweightCharts||{};if(CH.chart.addSeries&&LC[kind+'Series'])return CH.chart.addSeries(LC[kind+'Series'],o,pane||0);return CH.chart['add'+kind+'Series'](o)}
+function chSkel(t){return `<div class="ch-skel" aria-hidden="true">${'<i></i>'.repeat(18)}</div><span class="ch-skel-t"><span class="spin"></span> ${esc(t)}</span>`}
 const EMA9='#38bdf8', EMA21='#a78bfa';
 const SUBS='₀₁₂₃₄₅₆₇₈₉';
 const tinyNum=a=>{const z=-Math.floor(Math.log10(a))-1;let sig=Math.round(a*Math.pow(10,z+3));let zz=z;if(sig>=10000){sig=Math.round(sig/10);zz--}
@@ -54,7 +70,20 @@ function xsSetQuote(mint, px, extra){
     const mcEl=document.getElementById('tkMcVal');if(mcEl&&cur.mc!=null&&typeof usd==='function')mcEl.textContent=usd(cur.mc)}
   return cur.px}
 window.shownPx=shownPx;window.xsQuote=xsQuote;window.xsSetQuote=xsSetQuote;
-function fmtAxis(v){if(v==null||!isFinite(+v)||v<0)return'';return CH.unit==='mcap'?'$'+fmtCompact(v):fmtNum(v)}
+function fmtAxis(v){if(v==null||!isFinite(+v)||v<0)return'';return CH.unit==='mcap'?'$'+fmtCompact(v):fmtAxisPx(+v)}
+/* chart-pro: axis/crosshair digits follow the visible price span, so a tight range never shows the same label twice
+   (0.052561 / 0.052564 instead of 0.05256 x5). Tiny prices keep the subscript-zero form: 0.0₅1234. */
+function axisSpan(){
+  const now=Date.now();if(CH._spanT&&now-CH._spanT<250)return CH._span;
+  let sp=null;try{const r=CH.cs&&CH.cs.priceScale().getVisibleRange&&CH.cs.priceScale().getVisibleRange();if(r&&isFinite(r.from)&&isFinite(r.to))sp=Math.abs(r.to-r.from)}catch(e){}
+  CH._span=sp;CH._spanT=now;return sp}
+function fmtAxisPx(v){
+  const sp=axisSpan();if(!(sp>0)||!(v>0))return fmtNum(v);
+  const dec=Math.min(14,Math.max(0,Math.ceil(-Math.log10(sp/6))));
+  if(v>=1){const d=Math.min(dec,8);return v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})}
+  const z=-Math.floor(Math.log10(v))-1,sig=Math.max(4,Math.min(8,dec-z));
+  if(z>=4){const d=String(Math.round(v*Math.pow(10,z+sig))).slice(0,sig);return '0.0'+String(z).split('').map(x=>SUBS[x]).join('')+d}
+  return v.toFixed(Math.min(20,z+sig))}
 function rawPx(){return (CH.lastUsd!=null&&isFinite(+CH.lastUsd))?+CH.lastUsd:((CH.lastPx!=null&&CH.unit!=='mcap')?+CH.lastPx:null)}
 function fmtLive(){const raw=rawPx();if(raw==null)return'—';return fmtPx(scalePx(raw))}
 const ico=d=>`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -71,12 +100,12 @@ const RAIL=[
 function chartBlockHTML(){
   return `<div class="chartcard">
     <div class="chhead">
+      <div class="ch-tfrow"><div class="tfs" data-role="tf">${TFS.map(t=>`<button data-tf="${t}" class="${t===CH.tf?'on':''}">${tfLabel(t)}</button>`).join('')}</div></div>
       <div class="chctl-left">
-        <div class="tfs" data-role="tf">${TFS.map(t=>`<button data-tf="${t}" class="${t===CH.tf?'on':''}">${t}</button>`).join('')}</div>
         <span class="chdiv"></span>
         <div class="tfs" data-role="unit"><button data-unit="px" class="on">Price</button><button data-unit="mcap">MCap</button></div>
         <div class="tfs" data-role="style"><button data-style="candles" class="${CH.style==='candles'?'on':''}">Candles</button><button data-style="glow" class="${CH.style==='glow'?'on':''}">3D Glow</button><button data-style="line" class="${CH.style==='line'?'on':''}">Line</button></div>
-        <span id="chLimited" class="ch-limited hidden">Limited history</span><div class="tfs" data-role="ema"><button type="button" data-ema="1" class="${CH.ema?'on':''}" title="Toggle EMA 9 and EMA 21 ribbons">EMA</button></div>
+        <span id="chLimited" class="ch-limited hidden">Limited history</span><div class="tfs" data-role="ema"><button type="button" data-ema="1" class="${CH.ema?'on':''}" title="Toggle EMA 9 and EMA 21 ribbons">EMA</button></div><div class="tfs" data-role="tape"><button type="button" data-tape="1" class="${CH.tapeMk?'on':''}" title="Show bigger buys and sells from the live trades tape on the candles">Trades</button></div>
       </div>
       <div class="chctl-right tfs">
         <button type="button" id="itToggle" class="ch-instant" aria-pressed="false" title="Optional Instant Paper Trade card. Simulation only.">⚡ Instant</button>
@@ -102,6 +131,7 @@ function chartBlockHTML(){
       <span id="chSrc">Candles · refreshes every 15s while open</span>
       <span id="chLim" class="chlim hidden" title="">Limited history</span>
       <span id="chClock"></span>
+      <a class="ch-credit" href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener noreferrer" title="Charting library: TradingView Lightweight Charts (Apache-2.0)">Charts by TradingView</a>
     </div>
   </div>`;
 }
@@ -125,13 +155,12 @@ function loadScript(src){return new Promise(res=>{const s=document.createElement
 function ensureCharts(){
   if(window.LightweightCharts) return Promise.resolve(true);
   if(_lcLoad) return _lcLoad;
-  _lcLoad=loadScript('/static/vendor/lightweight-charts.js?v=4.2.3-fix21').then(ok=>ok?true:loadScript('https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js'));
+  _lcLoad=loadScript(LC_URL).then(ok=>ok?true:loadScript('https://cdn.jsdelivr.net/npm/lightweight-charts@'+LC_VER+'/dist/lightweight-charts.standalone.production.js'));
   return _lcLoad;
 }
 function scalePx(v){if(v==null||!isFinite(+v))return v;if(CH.unit!=='mcap')return +v;if(!validSupply(CH.supply))return null;return +v*CH.supply}
 function fitChart(){
   if(!CH.chart)return;
-  try{CH.chart.applyOptions({localization:{priceFormatter:fmtAxis}})}catch(e){}
   const fmt={type:'custom',formatter:fmtAxis,minMove:CH.unit==='mcap'?1:1e-12};
   try{CH.cs&&CH.cs.applyOptions({priceFormat:fmt})}catch(e){}
   try{CH.ls&&CH.ls.applyOptions({priceFormat:fmt})}catch(e){}
@@ -185,30 +214,32 @@ function windowChg(){
   if(!from||!isFinite(from))return null;
   return ((to-from)/from)*100;
 }
-function paintLegend(bar,chg){
+function paintLegend(bar,chg,vol){
   const el=document.getElementById('chLegOHLC'),title=document.getElementById('chLegTitle');
   const sym=(CH.coin&&CH.coin.symbol)||'TOKEN';
-  if(title)title.textContent=`$${sym} · ${CH.tf}`;
+  if(title)title.textContent=`$${sym} · ${tfLabel(CH.tf)} · ${CH.unit==='mcap'?'MCap':'Price'} USD`;
   if(!el)return;
   if(!bar){el.textContent='';return}
-  const win=windowChg();
-  const cls=(win==null?(bar.close>=bar.open):(win>=0))?'up':'dn';
-  const badge=win==null?'':`<span class="ch-pct ${cls}">${win>=0?'+':''}${win.toFixed(2)}%</span>`;
-  const f=v=>CH.unit==='mcap'?('$'+fmtCompact(v)):fmtNum(v);
+  if(vol==null){const k=(CH.lastBars||[]).find(x=>x.t===bar.time);vol=k?k.v:null}
+  if(chg==null&&bar.open)chg=((bar.close-bar.open)/bar.open)*100;
+  const cls=bar.close>=bar.open?'up':'dn';
+  const f=v=>esc(CH.unit==='mcap'?('$'+fmtCompact(v)):fmtNum(v));
+  const pc=chg==null||!isFinite(chg)?'':`<span class="${cls}">${esc((chg>=0?'+':'')+chg.toFixed(2)+'%')}</span>`;
+  const vv=vol!=null&&isFinite(+vol)&&+vol>0?`<span class="lg-k">Vol</span> <span class="${cls}">${esc('$'+fmtCompact(+vol))}</span>`:'';
   const ema=CH.ema?`<span class="ch-ema"><span class="e9">EMA9</span><span class="e21">EMA21</span></span>`:'';
-  el.innerHTML=`<span class="ch-ohlc">O ${f(bar.open)}  H ${f(bar.high)}  L ${f(bar.low)}  C <span class="${bar.close>=bar.open?'up':'dn'}">${f(bar.close)}</span></span> ${badge}${ema}`;
+  el.innerHTML=`<span class="ch-ohlc"><span class="lg-ohl"><span class="lg-k">O</span> <span class="${cls}">${f(bar.open)}</span> <span class="lg-k">H</span> <span class="${cls}">${f(bar.high)}</span> <span class="lg-k">L</span> <span class="${cls}">${f(bar.low)}</span> </span><span class="lg-k">C</span> <span class="${cls}">${f(bar.close)}</span> ${pc} ${vv}</span>${ema}`;
 }
 function clearDrawings(){
   (CH.drawings||[]).forEach(s=>{try{CH.chart.removeSeries(s)}catch(e){}});
   (CH.lines||[]).forEach(l=>{try{CH.cs.removePriceLine(l)}catch(e){}});
   CH.drawings=[];CH.lines=[];CH.pending=null;
 }
-function volColor(up){return up?'rgba(0, 245, 160, 0.28)':'rgba(255, 59, 122, 0.28)'}
+function volColor(up){return up?'rgba(46, 189, 133, 0.55)':'rgba(246, 70, 93, 0.55)'}
 function ribbonColors(){
   const up=CH.lastBarUp!==false, glow=CH.style==='glow', line=CH.style==='line';
-  if(line)return{line:up?UP:DN,top:up?'rgba(0,245,160,0.42)':'rgba(255,59,122,0.42)',bot:up?'rgba(0,245,160,0.00)':'rgba(255,59,122,0.00)',lw:2.25};
+  if(line)return{line:up?UP:DN,top:up?'rgba(46,189,133,0.32)':'rgba(246,70,93,0.32)',bot:up?'rgba(46,189,133,0.00)':'rgba(246,70,93,0.00)',lw:2};
   if(glow)return{line:up?UPW:DNW,top:up?'rgba(0,245,160,0.38)':'rgba(255,59,122,0.36)',bot:up?'rgba(0,245,160,0.02)':'rgba(255,59,122,0.02)',lw:1.75};
-  return{line:up?'rgba(0,245,160,0.35)':'rgba(255,59,122,0.35)',top:up?'rgba(0,245,160,0.14)':'rgba(255,59,122,0.12)',bot:'rgba(9,11,16,0)',lw:1};
+  return{line:'rgba(0,0,0,0)',top:'rgba(0,0,0,0)',bot:'rgba(0,0,0,0)',lw:1};   /* chart-pro: plain candles, no tinted ribbon under them */
 }
 function applyStyle(){
   if(!CH.cs||!CH.ls)return;
@@ -216,8 +247,8 @@ function applyStyle(){
   const pxLine=up?UP:DN;
   CH.cs.applyOptions({
     visible:!line,lastValueVisible:!line,priceLineVisible:!line,
-    priceLineColor:pxLine,priceLineWidth:1,priceLineStyle:2,
-    upColor:glow?'rgba(0,245,160,0.82)':UP,downColor:glow?'rgba(255,59,122,0.82)':DN,
+    priceLineColor:pxLine,priceLineWidth:1,priceLineStyle:2,priceLineSource:0,
+    upColor:glow?'rgba(46,189,133,0.82)':UP,downColor:glow?'rgba(246,70,93,0.82)':DN,
     borderVisible:true,borderUpColor:UPW,borderDownColor:DNW,wickUpColor:UPW,wickDownColor:DNW
   });
   CH.ls.applyOptions({visible:false,lastValueVisible:false,priceLineVisible:false});
@@ -241,7 +272,7 @@ function applyEma(){
   document.querySelectorAll('.chartcard [data-ema]').forEach(b=>b.classList.toggle('on',on));
   if(CH.ema9)CH.ema9.applyOptions({visible:on});
   if(CH.ema21)CH.ema21.applyOptions({visible:on});
-  try{localStorage.setItem('xs_chart_ema_v1',on?'1':'0')}catch(e){}
+  try{localStorage.setItem('xs_chart_ema_v2',on?'1':'0')}catch(e){}
 }
 /* fix20: an EMA is only drawn once there are enough bars for it (2x its period), seeded with the simple average of the
    first `period` closes. Starting from bar 1 made the ribbons swoop in from the top-left on a fresh 1s chart. */
@@ -299,7 +330,7 @@ function onChartClick(param){
   if(!CH.pending){CH.pending={time,price};return}
   const a=CH.pending,b={time,price};CH.pending=null;
   if(CH.tool==='trend'||CH.tool==='ruler'){
-    const ls=CH.chart.addLineSeries({color:'#526fff',lineWidth:CH.tool==='ruler'?1:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+    const ls=addS('Line',{color:'#526fff',lineWidth:CH.tool==='ruler'?1:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
     const t0=a.time<=b.time?a:b,t1=a.time<=b.time?b:a;
     ls.setData([{time:t0.time,value:t0.price},{time:t1.time,value:t1.price}]);
     CH.drawings.push(ls);
@@ -339,6 +370,7 @@ function bindTools(){
   syncUnitButtons();
   document.querySelectorAll('.chartcard [data-style]').forEach(b=>b.onclick=()=>{CH.style=b.dataset.style;applyStyle()});
   document.querySelectorAll('.chartcard [data-ema]').forEach(b=>b.onclick=()=>{CH.ema=!CH.ema;applyEma()});
+  document.querySelectorAll('.chartcard [data-tape]').forEach(b=>b.onclick=()=>{CH.tapeMk=!CH.tapeMk;b.classList.toggle('on',CH.tapeMk);try{localStorage.setItem('xs_chart_tape_v1',CH.tapeMk?'1':'0')}catch(e){}CH.tapeRef=null;syncTape()});
 }
 function tickClock(){
   const el=document.getElementById('chClock');if(!el)return;
@@ -362,35 +394,46 @@ function mountChart(c){
   paintLegend(null);
   if(!c.pool){chMsg('No trading pair known for this coin, so there is no chart yet.');return}
   const el=document.getElementById('chNative');
-  if(!window.LightweightCharts){chMsg('<span class="spin"></span> Loading chart…');ensureCharts().then(ok=>{if(CH.coin!==c)return;if(!ok||!window.LightweightCharts){chMsg('Chart library failed to load. Showing the DexScreener chart instead.');setMode('dex');return}mountChart(c)});return}
+  if(!window.LightweightCharts){chMsg(chSkel('Loading chart…'));ensureCharts().then(ok=>{if(CH.coin!==c)return;if(!ok||!window.LightweightCharts){chMsg('Chart library failed to load. Showing the DexScreener chart instead.');setMode('dex');return}mountChart(c)});return}
   const LC=window.LightweightCharts;
   const h=el.clientHeight||CH.h||360;
   const opts={width:el.clientWidth,height:h,
-    layout:{background:{type:'solid',color:BG},textColor:'#8b90a0',fontFamily:'Geist Mono, Geist, system-ui, sans-serif',fontSize:11},
-    grid:{vertLines:{color:GRID,style:1},horzLines:{color:GRID,style:1}},
-    rightPriceScale:{borderColor:'rgba(255,255,255,0.06)',scaleMargins:{top:0.08,bottom:0.22},minimumWidth:84,entireTextOnly:false},
-    timeScale:{borderColor:'rgba(255,255,255,0.06)',timeVisible:true,secondsVisible:false,rightOffset:6},
-    crosshair:{mode:CH.magnet?1:0,vertLine:{color:'rgba(0,245,160,0.28)',style:2,width:1},horzLine:{color:'rgba(0,245,160,0.28)',style:2,width:1}},
-    localization:{priceFormatter:fmtAxis,timeFormatter:t=>new Date(t*1000).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}};
-  try{opts.layout.attributionLogo=false}catch(e){}
-  try{opts.devicePixelRatio=Math.max(1,window.devicePixelRatio||1)}catch(e){}
+    layout:{background:{type:'solid',color:BG},textColor:AXIS,fontFamily:'Geist Mono, Geist, system-ui, sans-serif',fontSize:11,
+      attributionLogo:true,   /* TradingView attribution required by the Lightweight Charts licence notice */
+      panes:{separatorColor:'rgba(255,255,255,0.06)',separatorHoverColor:'rgba(255,255,255,0.12)',enableResize:true}},
+    grid:{vertLines:{color:GRID,style:0},horzLines:{color:GRID,style:0}},
+    rightPriceScale:{borderVisible:false,scaleMargins:{top:0.1,bottom:0.08},minimumWidth:84,entireTextOnly:false},
+    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:isSubTf(CH.tf),rightOffset:8,barSpacing:7,minBarSpacing:0.6,tickMarkFormatter:tickFmt},
+    crosshair:{mode:CH.magnet?1:0,vertLine:{color:'rgba(200,205,215,0.35)',style:3,width:1,labelBackgroundColor:'#1f232c'},horzLine:{color:'rgba(200,205,215,0.35)',style:3,width:1,labelBackgroundColor:'#1f232c'}},
+    handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
+    handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:true},
+    kineticScroll:{touch:true,mouse:false},
+    localization:{timeFormatter:crossTimeFmt}};   /* price text comes from each series' priceFormat, so the volume pane keeps its own $K/$M labels */
   CH.chart=LC.createChart(el,opts);
   const pxFmt={type:'custom',formatter:fmtAxis,minMove:1e-12};
-  CH.area=CH.chart.addAreaSeries({lineColor:UP,topColor:'rgba(0,245,160,0.14)',bottomColor:'rgba(9,11,16,0)',lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,autoscaleInfoProvider:clipScale});
-  CH.cs=CH.chart.addCandlestickSeries({upColor:UP,downColor:DN,borderVisible:true,borderUpColor:UPW,borderDownColor:DNW,wickUpColor:UPW,wickDownColor:DNW,
+  CH.area=addS('Area',{lineColor:UP,topColor:'rgba(0,0,0,0)',bottomColor:'rgba(0,0,0,0)',lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,autoscaleInfoProvider:clipScale});
+  CH.cs=addS('Candlestick',{upColor:UP,downColor:DN,borderVisible:true,borderUpColor:UPW,borderDownColor:DNW,wickUpColor:UPW,wickDownColor:DNW,
     priceFormat:pxFmt,
     autoscaleInfoProvider:clipScale});
-  CH.ls=CH.chart.addLineSeries({color:UP,lineWidth:2,visible:false,lastValueVisible:false,priceLineVisible:false,priceFormat:pxFmt,autoscaleInfoProvider:clipScale});
-  CH.ema9=CH.chart.addLineSeries({color:EMA9,lineWidth:2,visible:!!CH.ema,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,lineStyle:0,autoscaleInfoProvider:clipScale});
-  CH.ema21=CH.chart.addLineSeries({color:EMA21,lineWidth:2,visible:!!CH.ema,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,lineStyle:0,autoscaleInfoProvider:clipScale});
-  CH.vs=CH.chart.addHistogramSeries({priceScaleId:'vol',priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false});
-  CH.chart.priceScale('vol').applyOptions({scaleMargins:{top:0.82,bottom:0},visible:false});
-  CH.cs.priceScale().applyOptions({scaleMargins:{top:0.08,bottom:0.22}});
+  CH.ls=addS('Line',{color:UP,lineWidth:2,visible:false,lastValueVisible:false,priceLineVisible:false,priceFormat:pxFmt,autoscaleInfoProvider:clipScale});
+  CH.ema9=addS('Line',{color:EMA9,lineWidth:1,visible:!!CH.ema,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,lineStyle:0,autoscaleInfoProvider:clipScale});
+  CH.ema21=addS('Line',{color:EMA21,lineWidth:1,visible:!!CH.ema,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,lineStyle:0,autoscaleInfoProvider:clipScale});
+  /* chart-pro: volume lives in its own bottom pane (v5 panes), bars coloured by candle direction */
+  const volFmt={type:'custom',formatter:v=>(v>0?'$'+fmtCompact(v):''),minMove:0.01};
+  const twoPanes=!!(CH.chart.addSeries&&CH.chart.panes);
+  CH.vs=addS('Histogram',{priceFormat:volFmt,lastValueVisible:false,priceLineVisible:false,priceScaleId:twoPanes?'right':'vol'},1);
+  if(twoPanes){
+    try{CH.vs.priceScale().applyOptions({scaleMargins:{top:0.18,bottom:0.02},borderVisible:false,minimumWidth:84})}catch(e){}
+    try{const ps=CH.chart.panes();if(ps[1]){ps[0].setStretchFactor(0.78);ps[1].setStretchFactor(0.22)}}catch(e){}
+  }else{try{CH.chart.priceScale('vol').applyOptions({scaleMargins:{top:0.82,bottom:0},visible:false})}catch(e){}}
+  try{CH.mk=LC.createSeriesMarkers?LC.createSeriesMarkers(CH.cs,[]):null}catch(e){CH.mk=null}
+  CH.cs.priceScale().applyOptions({scaleMargins:{top:0.1,bottom:0.08}});
   applyStyle();applyLog();
   CH.chart.subscribeCrosshairMove(param=>{
     const d=param&&param.seriesData&&CH.cs?param.seriesData.get(CH.cs):null;
-    if(d&&d.close!=null){const chg=d.open?((d.close-d.open)/d.open)*100:null;paintLegend(d,chg)}
-    else if(CH.lastBars&&CH.lastBars.length){const k=CH.lastBars[CH.lastBars.length-1],bar=barOf(k);const chg=k.o?((scalePx(k.c)-scalePx(k.o))/scalePx(k.o))*100:null;paintLegend(bar,chg)}
+    const vd=param&&param.seriesData&&CH.vs?param.seriesData.get(CH.vs):null;
+    if(d&&d.close!=null){const chg=d.open?((d.close-d.open)/d.open)*100:null;paintLegend(d,chg,vd?vd.value:null)}
+    else if(CH.lastBars&&CH.lastBars.length){const k=CH.lastBars[CH.lastBars.length-1],bar=barOf(k);const chg=k.o?((scalePx(k.c)-scalePx(k.o))/scalePx(k.o))*100:null;paintLegend(bar,chg,k.v)}
   });
   CH.chart.subscribeClick(onChartClick);
   try{CH.chart.timeScale().subscribeVisibleLogicalRangeChange(()=>syncLivePrice())}catch(e){}
@@ -400,7 +443,7 @@ function mountChart(c){
   load(true);
   CH.timer=setInterval(()=>{if(!document.hidden&&CH.mode==='native')load(false)},15000);
 }
-function unmountChart(){stopLiveTick();clearInterval(CH.timer);CH.timer=null;clearInterval(CH.clock);CH.clock=null;CH.ro?.disconnect();CH.ro=null;clearDrawings();try{CH.chart?.remove()}catch(e){}CH.chart=CH.cs=CH.vs=CH.ls=CH.area=CH.ema9=CH.ema21=null;CH.coin=null;CH.lastPx=null;CH.lastBars=[];CH.lastBarsTf=null;CH.seeded=false;CH.seq++;const live=document.getElementById('chLive');if(live)live.classList.add('hidden')}
+function unmountChart(){stopLiveTick();clearInterval(CH.timer);CH.timer=null;clearInterval(CH.clock);CH.clock=null;CH.ro?.disconnect();CH.ro=null;clearDrawings();try{CH.chart?.remove()}catch(e){}CH.chart=CH.cs=CH.vs=CH.ls=CH.area=CH.ema9=CH.ema21=CH.mk=null;CH.tapeRef=null;CH.coin=null;CH.lastPx=null;CH.lastBars=[];CH.lastBarsTf=null;CH.seeded=false;CH.seq++;const live=document.getElementById('chLive');if(live)live.classList.add('hidden')}
 const GT_TF={'1m':['minute',1],'5m':['minute',5],'15m':['minute',15],'1h':['hour',1],'4h':['hour',4],'1d':['day',1]};
 async function directGT(c,tf){
   const [p,a]=GT_TF[tf]||GT_TF['5m'];
@@ -424,10 +467,10 @@ function pushBars(cd){
   if(CH.ema9)CH.ema9.setData(emaPts(cd,9));
   if(CH.ema21)CH.ema21.setData(emaPts(cd,21));
   CH.vs.setData(cd.map(k=>({time:k.t,value:k.v||0,color:volColor(k.c>=k.o)})));
-  const chg=first&&first.open?((last.close-first.open)/first.open)*100:null;
-  paintLegend(last,chg);
+  paintLegend(last,null);
   applyStyle();
   syncLivePrice();
+  CH.tapeRef=null;try{syncTape()}catch(e){}
 }
 /* fix19: sub-minute series are continuous: a second with no new price repeats the last close (flat, zero volume),
    capped at the last 600 buckets. */
@@ -507,7 +550,7 @@ function paintLoaded(cd,j){
   const upd=document.getElementById('chUpd');
   if(upd)upd.textContent=' · updated '+ft.toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT'+(j.stale?' (delayed)':'');
   try{document.dispatchEvent(new CustomEvent('xschart',{detail:{mint:(CH.coin||{}).mint,last:cd[cd.length-1].c,candles:cd}}))}catch(e){}
-  paintLegend(barOf(cd[cd.length-1]),windowChg());
+  paintLegend(barOf(cd[cd.length-1]),null);
   syncLivePrice();
 }
 /* fix22: sub-minute charts open with bars at once. (1) the first bar comes from the best price we already hold (tick, Pulse
@@ -545,14 +588,15 @@ async function loadSubminute(c,tf,seq){
     if(p0>0){const t=bucketT(Date.now()/1000,tf);cd=[{t,o:p0,h:p0,l:p0,c:p0,v:0}];CH.lastBars=cd.slice();CH.lastBarsTf=tf}
   }
   if(cd.length)paintLoaded(cd,{source:'ticks',limited:true});
-  else chMsg('<span class="spin"></span> Waiting for the first live price…');
+  else chMsg(chSkel('Waiting for the first live price…'));
   startLiveTick();
   seed1m(c,tf,seq);
 }
 async function load(showLoading){
   const c=CH.coin;if(!c||!c.pool||!CH.cs)return;const seq=++CH.seq,tf=CH.tf;
   if(isSubTf(tf)){return loadSubminute(c,tf,seq)}
-  if(!CH.lastT)chMsg('<span class="spin"></span> '+(showLoading?'Loading chart…':'Chart loading…'));
+  try{CH.chart&&CH.chart.applyOptions({timeScale:{secondsVisible:isSubTf(tf)}})}catch(e){}
+  if(!CH.lastT)chMsg(chSkel(showLoading?'Loading chart…':'Chart loading…'));
   let j={},r=null,ok=false;
   for(let i=0;i<4 && seq===CH.seq;i++){
     try{r=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${tf}&token=${encodeURIComponent(c.mint||'')}`);j=await r.json().catch(()=>({}))}
@@ -563,7 +607,7 @@ async function load(showLoading){
       try{const d=await directGT(c,tf);if(d&&d.candles&&d.candles.length){j=d;r={ok:true,status:200};ok=true;break}}catch(e){}
     }
     if(r&&r.status===404)break;
-    if(!CH.lastT)chMsg('<span class="spin"></span> Chart loading…');
+    if(!CH.lastT)chMsg(chSkel(chWhy(r,j)));
     else{const u=document.getElementById('chUpd');if(u)u.textContent=' · retrying… — keeping last data'}
     await new Promise(res=>setTimeout(res,1500*(i+1)));
   }
@@ -573,11 +617,11 @@ async function load(showLoading){
     if(seq!==CH.seq||!CH.cs)return;
   }
   if(!ok){
-    if(CH.lastT){const u=document.getElementById('chUpd');if(u)u.textContent=' · '+(j.detail||'still loading')+' — keeping last data';return}
+    if(CH.lastT){const u=document.getElementById('chUpd');if(u)u.textContent=' · '+chWhy(r,j)+' — keeping last data';return}
     if(r&&r.status===404)chMsg(`${esc(j.detail||'No chart data for this pair yet.')} <a href="#" onclick="setMode('dex');return false">Try the DexScreener chart</a>`);
     else{
-      const k=CH.seq;setTimeout(()=>{if(k===CH.seq)load(false)},8000);
-      chMsg(`<span class="spin"></span> Chart loading… <a href="#" onclick="setMode('dex');return false">Use the DexScreener chart</a>`);
+      const k=CH.seq,ms=chRetryMs(r);setTimeout(()=>{if(k===CH.seq)load(false)},ms);
+      chMsg(chSkel(chWhy(r,j,ms))+` <a href="#" onclick="setMode('dex');return false">Use the DexScreener chart</a>`);
     }
     return}
   let cd=saneCandles(j.candles||[]);
@@ -585,7 +629,7 @@ async function load(showLoading){
     const syn=synthBars(tf);
     if(syn.length>=cd.length)cd=syn;
   }
-  if(!cd.length){chMsg(`No trades in this timeframe yet. Try a longer timeframe or <a href="#" onclick="setMode('dex');return false">the DexScreener chart</a>.`);CH.cs.setData([]);if(CH.vs)CH.vs.setData([]);if(CH.ls)CH.ls.setData([]);return}
+  if(!cd.length){chMsg(`No chart data yet for ${esc(tfLabel(tf))}: no trades in this timeframe. Try a longer timeframe or <a href="#" onclick="setMode('dex');return false">the DexScreener chart</a>.`);CH.cs.setData([]);if(CH.vs)CH.vs.setData([]);if(CH.ls)CH.ls.setData([]);return}
   chMsg('');
   pushBars(cd);
   if(CH.fit){fitChart();CH.fit=false}
@@ -620,6 +664,44 @@ async function load(showLoading){
   try{document.dispatchEvent(new CustomEvent('xschart',{detail:{mint:c.mint,last:cd[cd.length-1].c,candles:cd}}))}catch(e){}
 }
 
+/* chart-pro: say why the chart is waiting, in plain words (429 = upstream rate limit, 503 = source busy) */
+function chRetryMs(r){const ra=r&&r.headers&&r.headers.get?+(r.headers.get('Retry-After')||0):0;return Math.min(60000,Math.max(8000,(ra>0?ra:0)*1000))}
+function chWhy(r,j,ms){
+  const w=ms?` Retrying in ${Math.round(ms/1000)}s…`:' Retrying…';
+  if(!r)return 'Can\u2019t reach the chart server.'+w;
+  if(r.status===429)return 'Chart data is rate-limited upstream right now (429).'+w;
+  if(r.status===503||r.status===502){const d=String((j&&j.detail)||'Chart source is busy (503).').replace(/[;,]?\s*retrying shortly\.?\s*$/i,'.');return d+w}
+  return 'Chart loading…';
+}
+/* chart-pro: the live trades tape (already polled by the token page) tops up the volume of the bars it covers and,
+   when "Trades" is on, marks the bigger buys/sells on their candles. No extra requests. */
+function syncTape(){
+  const box=window.XS_TAPE,tp=box&&box.j&&CH.coin&&box.mint===CH.coin.mint?box.j:null;
+  if(!tp||!Array.isArray(tp.trades)||!tp.trades.length||!CH.cs||!CH.vs||!CH.lastBars||!CH.lastBars.length)return;
+  const mint=CH.coin&&CH.coin.mint,step=tfSec(CH.tf),by=new Map();
+  for(const t of tp.trades){
+    if(!t||!(+t.usd>0)||!isFinite(+t.t))continue;
+    if(t.tok&&mint&&t.tok!==mint)continue;
+    const b=Math.floor(+t.t/step)*step,x=by.get(b)||{b:0,s:0};
+    if(t.k==='sell')x.s+=+t.usd;else x.b+=+t.usd;by.set(b,x);
+  }
+  if(!by.size)return;
+  let changed=false;
+  for(const k of CH.lastBars){const x=by.get(k.t);if(x&&x.b+x.s>(k.v||0)){k.v=x.b+x.s;changed=true}}
+  if(changed){try{CH.vs.setData(CH.lastBars.map(k=>({time:k.t,value:k.v||0,color:volColor(k.c>=k.o)})))}catch(e){}}
+  if(tp===CH.tapeRef&&CH.tapeTf===CH.tf&&!changed)return;
+  CH.tapeRef=tp;CH.tapeTf=CH.tf;
+  if(!CH.mk)return;
+  if(!CH.tapeMk){try{CH.mk.setMarkers([])}catch(e){}return}
+  const have=new Set(CH.lastBars.map(k=>k.t)),tot=[...by.values()].map(x=>Math.max(x.b,x.s)).sort((p,q)=>p-q);
+  const thr=Math.max(500,tot[Math.floor(tot.length*0.7)]||0),out=[];
+  for(const [t,x] of [...by.entries()].sort((p,q)=>p[0]-q[0])){
+    if(!have.has(t))continue;
+    if(x.b>=thr)out.push({time:t,position:'belowBar',color:UP,shape:'arrowUp',text:'B',size:0.8});
+    if(x.s>=thr)out.push({time:t,position:'aboveBar',color:DN,shape:'arrowDown',text:'S',size:0.8});
+  }
+  try{CH.mk.setMarkers(out.slice(-40))}catch(e){}
+}
 function tfSec(tf){return ({'1s':1,'15s':15,'30s':30,'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400})[tf]||900}
 function bucketT(t,tf){const s=tfSec(tf||CH.tf);return Math.floor(t/s)*s}
 function stopLiveTick(){if(CH.tickTimer){clearTimeout(CH.tickTimer);CH.tickTimer=null}CH.tickGen=(CH.tickGen||0)+1}
@@ -705,6 +787,7 @@ function applyLiveTick(j){
     const bar=barOf(k);
     if(bar&&isFinite(bar.close)){
       try{CH.cs&&CH.cs.update(bar)}catch(e){try{pushBars(CH.lastBars)}catch(e2){}}
+      try{CH.vs&&CH.vs.update({time:k.t,value:k.v||0,color:volColor(k.c>=k.o)})}catch(e){}
       try{CH.area&&CH.area.update({time:bar.time,value:bar.close})}catch(e){}
       try{CH.ls&&CH.ls.update({time:bar.time,value:bar.close})}catch(e){}
       try{
@@ -716,7 +799,7 @@ function applyLiveTick(j){
       }catch(e){}
       xsSetQuote((j&&j.mint)||(CH.coin&&CH.coin.mint),px,{src:'tick',mc:j&&j.mc});
       CH.lastT=bar.time;CH.lastBarUp=bar.close>=bar.open;
-      paintLegend(bar,windowChg());syncLivePrice();
+      paintLegend(bar,null);syncLivePrice();syncTape();
     }
   }
   paintTokenLive(j);
@@ -732,6 +815,7 @@ function paintTokenLive(j){
   else if(mcEl&&j.mc!=null)mcEl.textContent='$'+fmtCompact(j.mc);
 }
 if(typeof document!=='undefined'){
+  document.addEventListener('xstape',()=>{try{syncTape()}catch(e){}});
   document.addEventListener('visibilitychange',()=>{
     if(!CH.coin)return;
     if(document.visibilityState==='visible'){CH.tickBackoff=1000;startLiveTick()}

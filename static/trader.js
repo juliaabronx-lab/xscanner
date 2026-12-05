@@ -446,7 +446,7 @@ function tapeAccept(j,seq){
      A late empty or rate-limited response must not wipe newer rows. After ~15s
      with no rows, show an honest empty note and keep retrying. Never invent trades. */
   if(seq!==TK.seq||!j)return false;
-  if(tapeHas(j)){j.available=true;TK.tape=j;return true}
+  if(tapeHas(j)){j.available=true;TK.tape=j;tapeShare(j);return true}
   if(tapeHas(TK.tape))return false;
   const started=TK.tapeStarted||Date.now();
   if(Date.now()-started>15000){
@@ -454,7 +454,9 @@ function tapeAccept(j,seq){
     j.pending=false;j.available=false;
     j.reason=tapeEmptyNote(j);
   }
-  TK.tape=j;return true}
+  TK.tape=j;tapeShare(j);return true}
+/* chart-pro: the chart reads the same tape (volume on live bars, optional B/S markers); no extra request */
+function tapeShare(j){try{window.XS_TAPE={mint:TK.mint,j};document.dispatchEvent(new CustomEvent('xstape'))}catch(e){}}
 function tapePaint(){
   const pane=$('#tkPane');if(!pane||TK.tab!=='trades')return;const tr=TK.tape;
   if(!tr){pane.innerHTML='<div class="skel" style="height:160px"></div>';return}

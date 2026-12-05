@@ -1,0 +1,68 @@
+/* chart-pro: pro memecoin-terminal look for the token chart (own styles; no third-party assets).
+   Near-black canvas, flat green/red candles, volume pane, compact two-row legend, scrollable timeframe bar. */
+.tk-chart,.chartcard{background:#0b0d11}
+.chwrap,.tk-chart .chwrap{background:#0b0d11!important}
+.chwrap.ch-glow{background:radial-gradient(ellipse 70% 55% at 72% 38%,#0f141d 0%,transparent 60%),#0b0d11!important}
+.chhead{background:#0b0d11;border-bottom:1px solid #1a1d24}
+.chhead .tfs{background:transparent;border:0;border-radius:6px;padding:0;gap:1px}
+.chhead .tfs button{border-radius:5px;padding:3px 8px;font:600 11px var(--font-mono,ui-monospace,monospace);color:#6f7480;letter-spacing:.01em}
+.chhead .tfs button:hover{color:#d5d8de;background:#151820}
+.chhead .tfs button.on{background:#1d212a;color:#eef0f3;box-shadow:none}
+.chhead .tfs[data-role="style"] button.on,.chhead .tfs[data-role="tape"] button.on{color:#2ebd85}
+.chhead .tfs[data-role="ema"] button.on{color:#38bdf8;box-shadow:none}
+.chhead .tfs[data-role="tf"]{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:100%}
+.chhead .tfs[data-role="tf"]::-webkit-scrollbar{display:none}
+.chhead .chctl-left{min-width:0;overflow-x:auto;scrollbar-width:none;display:flex;align-items:center;gap:6px}
+.chhead .chctl-left::-webkit-scrollbar{display:none}
+.ch-rail{background:#0b0d11;border-right:1px solid #1a1d24}
+.ch-rail button.on{color:#eef0f3;background:#1d212a;box-shadow:none}
+/* legend: plain text on the canvas, top-left, like a pro terminal (no pill) */
+.ch-legend,.ch-hud{flex-direction:column;align-items:flex-start;gap:1px;background:transparent;border:0;border-radius:0;padding:0;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;max-width:calc(100% - 96px);font:11px/1.45 var(--font-mono,ui-monospace,monospace);color:#9aa0ab;text-shadow:0 1px 2px #0b0d11}
+.ch-legend b#chLegTitle{color:#d5d8de;font-weight:600;font-size:11.5px}
+.ch-legend .lg-k{color:#6f7480}
+.ch-legend .up,.ch-hud .up{color:#2ebd85}
+.ch-legend .dn,.ch-hud .dn{color:#f6465d}
+.ch-ohlc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:inline-block}
+/* the native dashed last-price line + axis label replaces the floating pill */
+.ch-live{display:none!important}
+/* loading skeleton: faint candle silhouettes, never a blank box */
+.chmsg{background:#0b0d11e8;flex-direction:column;gap:12px}
+.ch-skel{display:flex;align-items:flex-end;gap:6px;height:42%;max-height:180px;width:min(70%,520px);opacity:.55}
+.ch-skel i{flex:1;border-radius:2px;background:linear-gradient(90deg,#161a22,#20242e,#161a22);background-size:200% 100%;animation:chSk 1.4s ease-in-out infinite}
+.ch-skel i:nth-child(3n){height:38%}.ch-skel i:nth-child(3n+1){height:62%}.ch-skel i:nth-child(3n+2){height:48%}
+.ch-skel i:nth-child(4n){height:74%}.ch-skel i:nth-child(5n){height:30%}.ch-skel i:nth-child(7n){height:86%}
+.ch-skel-t{font:12px var(--font-mono,ui-monospace,monospace);color:#8b90a0;max-width:90%}
+@keyframes chSk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.ch-skel i{animation:none}}
+html.fx-off .ch-skel i{animation:none}
+.chfoot{background:#0b0d11;border-top:1px solid #1a1d24}
+.ch-credit{margin-left:auto;color:#5d626e;text-decoration:none;font-size:10.5px;white-space:nowrap}
+.ch-credit:hover{color:#9aa0ab}
+@media (max-width:700px){
+  .ch-legend,.ch-hud{max-width:calc(100% - 70px);font-size:10px}
+  .ch-legend b#chLegTitle{font-size:10.5px}
+  .chhead .tfs button{padding:3px 7px}
+  .ch-credit{font-size:10px}
+}
+.ch-tfrow{display:flex;min-width:0;flex:0 1 auto}
+.chhead .chctl-left{flex:1 1 auto}
+.chhead .chctl-right{flex:none;margin-left:auto}
+/* phones (normal height): row 1 = timeframes (swipe), row 2 = chart controls (swipe) + Instant/Chart/Dex */
+@media (max-width:700px) and (min-height:601px){
+  .chhead{display:grid!important;grid-template-columns:minmax(0,1fr) auto;row-gap:4px;column-gap:6px;height:auto!important;min-height:0!important;padding:4px 8px!important;overflow:hidden!important}
+  .ch-tfrow{grid-column:1/-1;overflow-x:auto;scrollbar-width:none}
+  .ch-tfrow::-webkit-scrollbar{display:none}
+  .chhead .chctl-left{min-width:0;overflow-x:auto}
+  .chhead .chdiv{display:none}
+  .ch-ohlc{white-space:normal;overflow:visible}
+}
+@media (max-width:480px) and (min-height:601px){
+  .ch-legend #chLegOHLC{display:block}
+  .ch-legend .lg-ohl{display:none}
+  .ch-legend,.ch-hud{flex-direction:column;align-items:flex-start;flex-wrap:nowrap}
+}
+@media (max-width:700px) and (min-height:601px){
+  .chhead .chctl-left{-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent);mask-image:linear-gradient(90deg,#000 82%,transparent)}
+  .chhead .chctl-right button{padding:3px 6px;font-size:10.5px}
+}

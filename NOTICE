@@ -7,3 +7,9 @@ are not taken from Simora or from any other product.
 
 No source was copied from paper-ape, papertrench, GhostPaper, AgentLouie/paper-trader,
 or dryflip/memecoin-paper-trading-extension. Those repositories were not vendored.
+
+Charting library: TradingView Lightweight Charts(TM) v5.3.0, Copyright (c) TradingView, Inc.,
+licensed under the Apache License 2.0. Vendored unmodified as static/vendor/lightweight-charts.js;
+licence text in static/vendor/lightweight-charts-LICENSE.txt. The chart shows the library's
+TradingView attribution logo and a "Charts by TradingView" credit link. The chart's look is our own
+styling; no code, assets, logos or APIs from GMGN, Axiom or any other terminal were used.
