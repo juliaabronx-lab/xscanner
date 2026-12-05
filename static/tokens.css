@@ -1,0 +1,64 @@
+/* xScanner design tokens (ui29). The ONE :root palette for every page: index, login, legal.
+   Loaded first. No raw hex anywhere else in new CSS/JS: use these variables.
+   Values from the Dec 2026 design review (REVIEW.md "Proposed design system"). */
+:root{
+  /* surfaces */
+  --bg:#0B0C0F;            /* page */
+  --bg-elev:#0D0E11;       /* header, dock, board */
+  --surface:#12141A;       /* cards, inputs, ticket */
+  --surface-2:#181B22;     /* hover, chips, nested */
+  --border:#23262F;        /* 1px hairlines */
+  --border-strong:#2E3340; /* focused / hover border */
+  /* text */
+  --text:#F4F5F7;
+  --text-secondary:#C8C9D1;
+  --text-muted:#A0A3B0;    /* labels, ages: 12px+ */
+  --text-disabled:#6B7080; /* disabled only, never labels */
+  /* semantic */
+  --buy:#2FE3AC; --up:#2FE3AC; --buy-dim:#14AB7D; --buy-h:#4AEBBA;
+  --sell:#EC397A; --down:#EC397A; --sell-h:#F45A90;
+  --warn:#F5C14A;
+  --accent:#5B7CFF; --accent-hover:#7B96FF;   /* the one blue: focus, selection, secondary */
+  --on-buy:#06120D;                            /* text on a mint fill */
+  --danger-bg:#1F0A12; --ok-bg:#0A1F18; --warn-bg:#1F1A0A;
+  --scrim:#00000099;
+  --shadow-pop:0 14px 40px #0000008C;
+  /* one primary action colour: mint. Blue is never a primary CTA. */
+  --primary-bg:var(--buy); --primary-fg:var(--on-buy); --primary-bg-h:var(--buy-h);
+  --focus-ring:0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  /* type */
+  --font-sans:Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-display:Geist,ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  /* space / radius */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --r-sm:6px;--r-md:8px;--r-pill:999px;
+  --radius:.5rem;--radius-xl:.5rem;--radius-2xl:.5rem;
+  /* chrome geometry + z scale: header 50, popovers 60, drawer 40, dock 30, boards 1 */
+  --bar-h:48px; --dock-h:28px; --mtab-h:0px; --ch-h:56vh;
+  --z-board:1; --z-dock:30; --z-scrim:39; --z-drawer:40; --z-header:50; --z-pop:60;
+  --site-header-h:48px; --scroll-size:6px;
+  --fx-ease:cubic-bezier(.33,0,.15,1); --fx-spring:cubic-bezier(.22,1,.36,1);
+
+  /* legacy names used across style.css / terminal.css / paper.css / trader.css, all mapped onto the tokens.
+     (Before ui29 style.css and terminal.css each had a :root and disagreed: --acc was white vs #526fff.) */
+  --background:225 15% 5%;        /* = --bg */
+  --background-hover:222 17% 11%; /* = --surface-2 */
+  --foreground:220 16% 96%;       /* = --text */
+  --primary:220 16% 96%;          /* text, not the CTA colour */
+  --primary-hover:220 16% 96%;
+  --secondary:229 9% 66%;         /* = --text-muted */
+  --card:225 18% 9%;              /* = --surface */
+  --field:225 18% 9%;
+  --error:338 83% 57%;            /* = --sell */
+  --success:162 79% 37%;          /* = --buy-dim */
+  --money:162 79% 37%;
+  --warning:42 90% 62%;           /* = --warn */
+  --panel:var(--surface); --panel2:var(--surface); --line:var(--border); --line2:var(--border);
+  --txt:var(--text); --mut:var(--text-muted);
+  --acc:var(--accent); --acc-h:var(--accent-hover); --acc-blue:var(--accent); --acc-blue-h:var(--accent-hover);
+  --acc2:var(--buy);
+  --red:var(--sell); --grn:var(--buy-dim); --grn2:var(--buy-dim); --amb:var(--warn);
+  color-scheme:dark;
+}
+@media(max-width:700px){:root{--bar-h:44px;--mtab-h:56px;--dock-h:56px}}

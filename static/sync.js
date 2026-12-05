@@ -119,7 +119,7 @@ function box(){
       b.innerHTML=`<span class="uchip"><span class="udot"></span><span class="uname">${esc(S.user.name||S.user.email||'Signed in')}</span></span><a class="ghost ulogout" href="/logout">Sign out</a>`;
     }
   }else if(S.local||S.google){
-    b.innerHTML=`<a class="ghost signin" href="/login${nextQ()}">Sign in</a>${S.signup!=='closed'?`<a class="primary signup" href="/login${nextQ()}#signup">Sign up</a>`:''}`;
+    b.innerHTML=`<a class="ghost signin" href="/login${nextQ()}">Sign in</a>${S.signup!=='closed'?`<a class="signup" href="/login${nextQ()}#signup">Sign up</a>`:''}`;
   }else b.innerHTML='';
 }
 function paint(){pill();notes();box()}

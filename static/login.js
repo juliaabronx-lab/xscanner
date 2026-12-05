@@ -14,7 +14,7 @@ const mode=t=>{
 async function status(){
   try{const r=await fetch('/api/auth/status',{credentials:'same-origin'});const d=await r.json();csrf=d.csrf||'';
     if(d.user){location.replace(next);return}
-    if(d.storage==='ephemeral')msg('Heads up: this server stores accounts in a temporary database, so they can be wiped on restart.',false);
+    if(d.storage==='ephemeral'){const n=$('#lgPersist');if(n){n.textContent='Note: accounts are kept in a temporary database for now and can be wiped on a server restart.';n.classList.remove('hidden')}}
   }catch(e){msg('Cannot reach the server. Check your connection and reload.')}}
 async function post(url,body){
   const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)});

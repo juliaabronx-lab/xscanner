@@ -74,19 +74,19 @@
 /* fix13 trade box — flush sidebar, big buy/sell, compact deposit */
 #tkPaper.card,#tkPaper.pb-card{border-radius:0;border:0;border-bottom:1px solid #1e222b;background:transparent;padding:10px 12px;margin:0}
 .pb-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.pb-note-inline{color:#76798b;font-size:11px;line-height:1.3}
-.pb-bal-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;font-size:12px;color:#76798b;margin-bottom:8px}
+.pb-note-inline{color:var(--text-muted);font-size:11px;line-height:1.3}
+.pb-bal-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;font-size:12px;color:var(--text-muted);margin-bottom:8px}
 .pb-bal-line b{color:#f9f9f8;font-variant-numeric:tabular-nums}
 #pbDepBox{margin-bottom:8px;padding:8px;border:1px solid #1e222b;border-radius:6px;background:#0b0c0f}
 #pbDepBox.hidden{display:none}
 .pb-sides{display:flex;gap:0;margin:8px 0 0;border:1px solid #1e222b;border-radius:6px;overflow:hidden}
-.pb-sides button{flex:1;border:0;border-radius:0;padding:9px 8px;font:700 14px var(--font-sans);cursor:pointer;background:#14171c;color:#76798b}
+.pb-sides button{flex:1;border:0;border-radius:0;padding:9px 8px;font:700 14px var(--font-sans);cursor:pointer;background:#14171c;color:var(--text-muted)}
 .pb-sides button.on[data-pbt="buy"],.pb-sides button[data-pbt="buy"].on{background:#2fe3ac;color:#04140a}
 .pb-sides button.on[data-pbt="sell"],.pb-sides button[data-pbt="sell"].on{background:#ec397a;color:#fff}
 .pb-subtabs{display:flex;gap:0;margin:6px 0 8px;border-bottom:1px solid #1e222b}
-.pb-subtabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:#76798b;padding:6px 8px;font:600 12px var(--font-sans);cursor:pointer}
+.pb-subtabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:var(--text-muted);padding:6px 8px;font:600 12px var(--font-sans);cursor:pointer}
 .pb-subtabs button.on{color:#f9f9f8;border-bottom-color:#f9f9f8}
-.pb-fee{margin:0 0 8px;font-size:11px;color:#76798b}
+.pb-fee{margin:0 0 8px;font-size:11px;color:var(--text-muted)}
 .pb-buy,.pb-sell,.pb-limit{width:100%;border:0;border-radius:6px;padding:10px 12px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .pb-tabs button.on{border-color:transparent}
 
@@ -238,7 +238,7 @@ button.linkbtn{text-decoration:none}
 .cal-total.up{color:#2fe3ac;background:rgba(47,227,172,.12)}
 .cal-total.dn{color:#ec397a;background:rgba(236,57,122,.12)}
 .cal-head .it-ico{margin-left:0}
-.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:8px 10px 0;font:600 10px var(--font-sans);color:#76798b;text-align:center}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:8px 10px 0;font:600 10px var(--font-sans);color:var(--text-muted);text-align:center}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:6px 10px 8px}
 .cal-cell{height:36px;width:100%;border-radius:6px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0}
 .cal-cell.empty{background:transparent;border-color:transparent}
@@ -251,7 +251,7 @@ button.linkbtn{text-decoration:none}
 .cal-cell.flat small{color:#9a9cae}
 .cal-cell.today{box-shadow:0 0 0 1px rgba(82,111,255,.7)}
 .cal-cell.future{opacity:.4}
-.cal-note{margin:0;padding:6px 10px 10px;font-size:10px;color:#76798b;letter-spacing:.03em;text-transform:uppercase}
+.cal-note{margin:0;padding:6px 10px 10px;font-size:10px;color:var(--text-muted);letter-spacing:.03em;text-transform:uppercase}
 #v-book h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #bkCalBtn.on,#dockCal.on{color:#2fe3ac}
 @media(max-width:700px){

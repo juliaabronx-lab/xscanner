@@ -17,6 +17,10 @@ function paintSol(v){if(v>0)try{window.XS_SOL=+v}catch(e){}const px=(v>0?+v:wind
 const num=v=>v==null||v===''||!isFinite(+v)?null:+v;
 const pc1=v=>v==null?'—':`<span class="${v>=0?'up':'dn'}">${v>=0?'+':''}${Math.abs(v)>=1000?Math.round(v).toLocaleString():(+v).toFixed(1)}%</span>`;
 const pTxt=(v,d=1)=>v==null?'—':(+v).toFixed(d)+'%';
+// ui29: one empty-state pattern (title 15/600, one line 13/muted, one ghost CTA, optional suggestions)
+function emptyState(title,line,cta,extra){return `<div class="ui-empty"><b>${esc(title)}</b><p>${esc(line)}</p>${cta||''}${extra||''}</div>`}
+function suggestHTML(){try{const rows=[...P.rows.values()].filter(r=>r.st&&r.mc!=null&&(r.lq||0)>=1000).sort((a,b)=>(b.v1||0)-(a.v1||0)).slice(0,3);
+  if(!rows.length)return'';return `<div class="ui-suggest"><small class="muted">Busy on Pulse right now</small>${rows.map(r=>`<div class="ui-sg"><a href="/token/${esc(r.m)}" data-tok="${esc(r.m)}">$${esc(symOf(r))}</a><span class="mono">${usd(r.mc)}</span><button type="button" class="ghost sm" data-star="${esc(r.m)}" aria-label="Watch ${esc(symOf(r))}">Watch</button></div>`).join('')}</div>`}catch(e){return''}}
 const hostOk=u=>{try{const x=new URL(u);return x.protocol==='https:'||x.protocol==='http:'}catch(e){return false}};
 const ext=(u,t,cls='')=>hostOk(u)?`<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener noreferrer nofollow">${t}</a>`:'';
 const WSOL='So11111111111111111111111111111111111111112';
@@ -31,7 +35,7 @@ function navSync(){const sc=SC.includes(view);const h=$('#scHead');if(h)h.classL
   $$('#subtabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===view))}
 const kvRow=(k,v,extra='')=>`<div class="kvr"><span class="kk">${k}</span><span class="kvv">${v}</span>${extra?`<span class="kx">${extra}</span>`:''}</div>`;
 const addrCell=(a,kind='account')=>a?`<code class="addr" title="${esc(a)}">${esc(a)}</code>`:'—';
-const addrBtns=(a,kind='account')=>a?`<button class="cpy mini" data-cp="${esc(a)}" title="Copy">⧉</button><a class="xl" href="https://solscan.io/${kind}/${esc(a)}" target="_blank" rel="noopener noreferrer" title="Open in Solscan">Solscan ↗</a>`:'';
+const addrBtns=(a,kind='account')=>a?`<button class="cpy mini" data-cp="${esc(a)}" title="Copy" aria-label="Copy">${ICO.copy}</button><a class="xl" href="https://solscan.io/${kind}/${esc(a)}" target="_blank" rel="noopener noreferrer" title="Open in Solscan">Solscan ↗</a>`:'';
 const dateS=t=>t?new Date(t*1000).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' MYT':'—';
 // fix20: every token image carries a letter avatar as its background, so a slow, blank or broken logo never shows an
 // empty ring on first paint (tremps / DLUP98 / DRILL); after two failed loads the avatar itself becomes the image.
@@ -74,8 +78,8 @@ function renderWatch(){
   $('#wlList').innerHTML=W.list.length?`<div class="tablewrap"><table class="wltab"><thead><tr><th>Token</th><th>Price</th><th>5m</th><th>1h</th><th>24h</th><th>MCap</th><th>Since added</th><th></th></tr></thead><tbody>`+W.list.map(w=>{const q=W.q[w.m]||{};
     const since=q.px&&w.px0?(q.px/w.px0-1)*100:null;
     return `<tr><td><a href="/token/${esc(w.m)}" class="tl" data-tok="${esc(w.m)}">${tokImg(w.m,w.s,'timg')}<b>$${esc(w.s)}</b></a> <small class="muted">${esc(shortCa(w.m))}</small></td><td>${q.px?fmtPx(q.px):'—'}</td><td>${pc1(q.pc5)}</td><td>${pc1(q.pc1)}</td><td>${pc1(q.pc24)}</td><td>${usd(q.mc)}</td><td>${pc1(since)}</td><td><button class="linkbtn" data-star="${esc(w.m)}">★</button></td></tr>`}).join('')+`</tbody></table></div>`
-    :`<p class="muted">Nothing yet. Tap ☆ on any Pulse row or token page, or paste a CA above.</p>`;
-  $('#wlAlerts').innerHTML=W.alerts.length?W.alerts.slice(0,30).map(a=>`<div class="alrt ${a.pct>=0?'up':'dn'}"><b>$${esc(a.s)}</b> ${a.pct>=0?'▲':'▼'} ${Math.abs(a.pct).toFixed(1)}% <small class="muted">${fmtPx(a.from)} → ${fmtPx(a.to)} · ${ageS(now()-a.t)} ago</small></div>`).join(''):`<p class="muted">No alerts yet. You get one when a watched coin moves ±${W.cfg.pct}% from the last alert price, while this page is open.</p>`;
+    :emptyState('Nothing on your watchlist yet','Star a token on Pulse, or paste a CA above.',`<a class="ghost" href="/#pulse" data-go="pulse">Open Pulse</a>`,suggestHTML());
+  $('#wlAlerts').innerHTML=W.alerts.length?W.alerts.slice(0,30).map(a=>`<div class="alrt ${a.pct>=0?'up':'dn'}"><b>$${esc(a.s)}</b> ${a.pct>=0?'▲':'▼'} ${Math.abs(a.pct).toFixed(1)}% <small class="muted">${fmtPx(a.from)} → ${fmtPx(a.to)} · ${ageS(now()-a.t)} ago</small></div>`).join(''):`<p class="muted ui-empty-line">No alerts yet. You get one when a watched coin moves ±${esc(W.cfg.pct)}% from the last alert price, while this page is open.</p>`;
   paintStars()}
 $('#wlPct').onchange=e=>{W.cfg.pct=+e.target.value;saveW()};
 $('#wlNotif').onchange=async e=>{if(e.target.checked){if(!window.Notification){e.target.checked=false;toast('This browser has no notification support.');return}
@@ -171,21 +175,27 @@ function paintQBuy(){
     inp.addEventListener('change',()=>{const v=+inp.value||0.1;try{localStorage.setItem('xs_pulse_qbuy_amt_v1',String(v))}catch(e){};bustPulseRows();if(typeof renderAll==='function')renderAll()})}
 }
 function rowHTML(r,col){
+  // ui29: terminal row. Ticker is the hero; risk chips only when a value exists; Quick Buy is hover / opt-in; one dash for a missing value.
   const cv=r.cv,mcc=r.d==='pumpswap'||col==='migrated',t10=r.t10!=null?r.t10:r.t10x;
   const b1=r.b1,s1=r.s1,tot=(b1||0)+(s1||0),bp=tot?Math.round((b1||0)/tot*100):null;
-  const bundC=r.bd==='flagged'||r.ebl?'red':r.bd==='elevated'?'amb':r.bd==='ok'?'grn':'na';
-  const bundTxt=r.bd==='flagged'?'⚠':r.ebl?((r.ebm||4)+'+'):r.bd==='elevated'?'risk':r.bd==='ok'?'ok':r.bd==='unavailable'?'?':'—';
-  const snTxt=r.sn!=null?pTxt(r.sn,r.sn<10?1:0):(r.es==='too_old'?'n/a':'—');
-  const snC=r.sn!=null?chipCls(r.sn,5,15):'na';
-  const soc=[r.tw?ext(r.tw,'𝕏','soc'):'',r.tg?ext(r.tg,'TG','soc'):'',r.web?ext(r.web,'🌐','soc'):''].join('');
-  const curve=!mcc?`<i class="cvline" title="${cv!=null?(r.cvs==='chain'?'Bonding curve progress, read from the chain':r.cvs==='gecko'?'Launchpad curve progress reported by GeckoTerminal':'Estimated from market cap'):'Curve progress unavailable'}"><i style="width:${cv!=null?Math.min(100,cv):0}%" class="${cv!=null&&cv>=70?'hot':''}"></i></i>`:`<i class="cvline done" title="migrated${r.mg?' '+ageS(now()-r.mg)+' ago':''}"></i>`;
-  return `<div class="pimg ${ringCls(r,col)}">${tokImgDirect(r)}<button class="star" data-star="${esc(r.m)}" aria-label="Watch"></button><div class="pca" title="${esc(r.m)}">${esc(shortMint(r.m))}</div></div>
-  <div class="pmain">
-     <div class="ptop"><b class="psym">${esc(symOf(r))}</b><span class="pname">${esc(r.n||'')}</span><button class="cpy mini" data-cp="${esc(r.m)}" title="Copy CA">⧉</button><span class="qlinks"><a href="${esc(jupLink(r.m))}" target="_blank" rel="noopener noreferrer" title="Opens Jupiter. xScanner never trades for you." data-noopen>Jup</a><a href="${esc(axLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ax</a><a href="${esc(phLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ph</a></span>${pulseQBuyOn()?`<button type="button" class="pqbuy" data-qbuy="${esc(r.m)}" data-sym="${esc(symOf(r))}" data-px="${esc(r.px||'')}" data-col="${col}" data-noopen title="Instant paper buy (simulation only)">⚡ ${typeof solMark==='function'?solMark():''} ${pulseQBuyAmt(col)}</button>`:''}</div>
-     <div class="psub"><span class="page" data-cr="${esc(r.cr||'')}" data-mg="${esc(r.mg||'')}" data-col="${col}">${ageS(r.cr?now()-r.cr:null)}</span>${soc?`<span class="psoc">${soc}</span>`:''}${r.h!=null?`<span class="pholds" title="Holders">${r.h.toLocaleString()}</span>`:''}${r.pc5!=null?` ${pc1(r.pc5)}`:''}${r.lpn?`<span class="lptag" style="--h:${lpHue(r.lpi||'other')}" title="Launchpad: ${esc(r.lpn)}"><i class="lpdot"></i>${esc(lpShort(r))}</span>`:''}</div>
-     <div class="pchips"><span class="chip ${chipCls(t10,20,35)}" title="Top 10 holders share (excluding the pool)">10 ${pTxt(t10,0)}</span><span class="chip ${chipCls(r.dv,3,10)}" title="Dev wallet holding">D ${pTxt(r.dv,1)}</span><span class="chip ${snC}" title="Supply bought in the first blocks after launch">S ${snTxt}</span><span class="chip ${bundC}" title="Bundle: RugCheck insider clusters or 4+ txs in one block">B ${bundTxt}</span></div>
-  </div>
-  <div class="pmets"><div class="pm"><span>MC</span><b class="mcv ${mcTier(r.mc)}">${usd(r.mc)}</b></div><div class="pm"><span>V</span><b>${usd(r.v1)}</b></div><div class="pm"><span>L</span><b>${usd(r.lq)}</b></div><div class="pm tx"><span>TX</span><b><i class="up">${b1??'—'}</i>/<i class="dn">${s1??'—'}</i></b>${bp!=null?`<i class="txbar" title="Buy share of 1h txs"><i style="width:${bp}%"></i></i>`:''}</div></div>
+  const lvl=(v,a,b)=>v>=b?'bad':v>=a?'warn':'ok';
+  const chips=[];
+  if(t10!=null)chips.push(`<span class="rchip ${lvl(t10,20,35)}" title="Top 10 holders share (excluding the pool)">Top10 ${esc(pTxt(t10,0))}</span>`);
+  if(r.dv!=null)chips.push(`<span class="rchip ${lvl(r.dv,3,10)}" title="Dev wallet holding">Dev ${esc(pTxt(r.dv,1))}</span>`);
+  if(r.sn!=null)chips.push(`<span class="rchip ${lvl(r.sn,5,15)}" title="Supply bought in the first blocks after launch">Sniper ${esc(pTxt(r.sn,r.sn<10?1:0))}</span>`);
+  if(r.bd==='flagged'||r.ebl)chips.push(`<span class="rchip bad" title="Bundle: RugCheck insider clusters or ${esc(r.ebm||4)}+ txs in one block">Bundle${r.ebl&&r.bd!=='flagged'?' '+esc(r.ebm||4)+'+':''}</span>`);
+  else if(r.bd==='elevated')chips.push('<span class="rchip warn" title="Bundle risk elevated (RugCheck)">Bundle risk</span>');
+  else if(r.bd==='ok')chips.push('<span class="rchip ok" title="No bundle found by RugCheck">No bundle</span>');
+  const soc=[r.tw?ext(r.tw,'𝕏','soc'):'',r.tg?ext(r.tg,'TG','soc'):'',r.web?ext(r.web,'Web','soc'):''].join('');
+  const curve=!mcc?`<i class="cvline" title="${cv!=null?(r.cvs==='chain'?'Bonding curve progress, read from the chain':r.cvs==='gecko'?'Launchpad curve progress reported by GeckoTerminal':'Estimated from market cap')+' · '+Math.round(Math.min(100,cv))+'%':'Curve progress unavailable'}"><i style="width:${cv!=null?Math.min(100,cv):0}%" class="${cv!=null&&cv>=70?'hot':''}"></i></i>`:'';
+  const txt=(b1==null&&s1==null)?'<span class="na">—</span>':`<i class="up">${esc(b1??0)}</i><span class="sl">/</span><i class="dn">${esc(s1??0)}</i>`;
+  return `<div class="pimg ${ringCls(r,col)}">${tokImgDirect(r)}<button class="star" data-star="${esc(r.m)}" aria-label="Watch"></button></div>
+    <div class="pmain">
+     <div class="ptop"><b class="psym">$${esc(String(symOf(r)).replace(/^\$+/,''))}</b><span class="pname">${esc(r.n||'')}</span><button class="cpy mini" data-cp="${esc(r.m)}" title="Copy CA ${esc(shortMint(r.m))}" aria-label="Copy contract address">${ICO.copy}</button><span class="qlinks"><a href="${esc(jupLink(r.m))}" target="_blank" rel="noopener noreferrer" title="Opens Jupiter. xScanner never trades for you." data-noopen>Jup</a><a href="${esc(axLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ax</a><a href="${esc(phLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ph</a></span></div>
+     <div class="psub"><span class="page" data-cr="${esc(r.cr||'')}" data-mg="${esc(r.mg||'')}" data-col="${col}">${ageS(r.cr?now()-r.cr:null)}</span>${r.pc5!=null?`<span class="p5" title="5 minute change">${pc1(r.pc5)}</span>`:''}${r.h!=null?`<span class="pholds" title="Holders">${esc(r.h.toLocaleString())} holders</span>`:''}${soc?`<span class="psoc">${soc}</span>`:''}${r.lpn?`<span class="lptag" style="--h:${lpHue(r.lpi||'other')}" title="Launchpad: ${esc(r.lpn)}"><i class="lpdot"></i>${esc(lpShort(r))}</span>`:''}</div>
+     ${chips.length?`<div class="pchips">${chips.join('')}</div>`:''}
+    </div>
+    <div class="pmets"><b class="mcv ${mcTier(r.mc)}" title="Market cap"><span class="ml">MC</span>${usd(r.mc)}</b><span class="pvl"><span class="ml">V</span>${usd(r.v1)} <span class="ml">L</span>${usd(r.lq)}</span><span class="p1h" title="1 hour change">${r.pc1!=null?pc1(r.pc1):'<span class="na">—</span>'}</span><span class="ptx" title="Buys / sells in the last hour"><span class="ml">TX</span>${txt}</span>${bp!=null?`<i class="txbar" title="Buy share of 1h txs: ${bp}%"><i style="width:${bp}%"></i></i>`:''}${pulseQBuyOn()?`<button type="button" class="pqbuy" data-qbuy="${esc(r.m)}" data-sym="${esc(symOf(r))}" data-px="${esc(r.px||'')}" data-col="${col}" data-noopen title="Paper buy ${pulseQBuyAmt(col)} SOL (simulation only)">⚡ Buy ${pulseQBuyAmt(col)}</button>`:''}</div>
   ${curve}`
 }
 function rowEl(r,col){let el=P.els.get(r.m);
@@ -197,6 +207,7 @@ function rowEl(r,col){let el=P.els.get(r.m);
 function renderCol(c){
   const list=$(`.pcol[data-c="${c}"] .plist`);const ids=P.cols[c]||[];const vis=[];
   for(const m of ids){const r=P.rows.get(m);if(r&&passes(r))vis.push(r)}
+  if(c==='final'){const fe=!P.warming&&!ids.length;const bd=$('#pBoard'),fn=$('#pFinalNote');if(bd)bd.classList.toggle('final-empty',fe);if(fn)fn.classList.toggle('hidden',!fe)}
   const cnt=$(`.pcol[data-c="${c}"] .pcnt`);cnt.textContent=vis.length===ids.length?ids.length:`${vis.length}/${ids.length}`;
   $(`#pSeg [data-c="${c}"] b`).textContent=vis.length;
   if(P.warming&&!ids.length){list.innerHTML=skelRows(7);return}
@@ -210,7 +221,7 @@ function renderCol(c){
     if(ids.length){const n=filtCount();e.innerHTML='';e.append(`${ids.length} ${ids.length===1?'token is':'tokens are'} hidden by ${n} active ${n===1?'filter':'filters'}. `);const b=document.createElement('button');b.type='button';b.className='linkbtn';b.textContent='Reset filters';b.onclick=()=>setFilters({},'All');e.appendChild(b)}
     else e.textContent=c==='final'?'The live feed has nothing in the final stretch right now.':c==='migrated'?'The live feed has no fresh migrations yet. They appear here as they happen.':'The live feed has no new launches yet…'}
   else list.querySelector('.pempty')?.remove()}
-function skelRows(n){return Array.from({length:n},()=>`<div class="prow skel-row" aria-hidden="true"><div class="pimg"><div class="skel pimgi"></div></div><div class="pmain"><div class="skel skel-line short"></div><div class="skel skel-line"></div><div class="skel skel-line mid"></div></div></div>`).join('')}
+function skelRows(n){return Array.from({length:n},(_,i)=>`<div class="prow skel-row" aria-hidden="true" style="animation-delay:${i*120}ms"><div class="pimg"><div class="skel pimgi"></div></div><div class="pmain"><div class="skel skel-line short"></div><div class="skel skel-line mid"></div></div><div class="pmets"><div class="skel skel-line sk-mc"></div><div class="skel skel-line sk-sm"></div></div></div>`).join('')}
 function renderAll(){if(view==='trend'){trendRender();P.first=false;return}for(const c of ['new','final','migrated'])renderCol(c);paintStars();P.first=false}
 document.addEventListener('click',e=>{const row=e.target.closest('.prow[data-m]');if(!row)return;
   const cp=e.target.closest('[data-cp]');if(cp){e.stopPropagation();copyCa(cp.dataset.cp,cp);return}
@@ -286,14 +297,16 @@ function trendRender(){
   const rows=[...P.rows.values()].filter(r=>r.st&&(!TR.dust||(r.lq||0)>=1000)&&f(r)!=null).sort((a,b)=>f(b)-f(a)).slice(0,50);
   body.innerHTML=rows.length?rows.map((r,i)=>{
     const t10=r.t10!=null?r.t10:r.t10x;
-    const chips=`<div class="tr-info"><span class="chip ${chipCls(t10,20,35)}" title="Top 10 holders">${pTxt(t10,0)}</span><span class="chip ${chipCls(r.dv,3,10)}" title="Dev holding">${pTxt(r.dv,1)}</span>${r.h!=null?`<span class="chip na">${r.h.toLocaleString()} h</span>`:''}</div>`;
+    const lv=(v,a,b)=>v>=b?'bad':v>=a?'warn':'ok';
+    const chips=`<div class="tr-info">${t10!=null?`<span class="rchip ${lv(t10,20,35)}" title="Top 10 holders share">Top10 ${esc(pTxt(t10,0))}</span>`:''}${r.dv!=null?`<span class="rchip ${lv(r.dv,3,10)}" title="Dev holding">Dev ${esc(pTxt(r.dv,1))}</span>`:''}${r.h!=null?`<span class="tr-h">${esc(r.h.toLocaleString())} holders</span>`:''}${t10==null&&r.dv==null&&r.h==null?'<span class="na">—</span>':''}</div>`;
+    const sk=TR.k==='mc'?usd(r.mc):TR.k==='v24'?usd(r.v24):TR.k==='tx'?esc(String((r.b1||0)+(r.s1||0))):usd(r.v1);
     return `<tr class="trr" data-m="${esc(r.m)}"><td class="mono mut">${i+1}</td>
-   <td><span class="tcell">${tokImgDirect(r,'timg')}<span class="tnm"><b>${esc(symOf(r))}</b><small>${esc(r.n||'')} · ${r.cr?ageS(now()-r.cr):'—'}</small></span><button class="cpy mini" data-cp="${esc(r.m)}" title="Copy CA">⧉</button></span></td>
-   <td class="mono">${usd(r.mc)}${r.pc1!=null?`<div>${pc1(r.pc1)}</div>`:''}</td>
+   <td><span class="tcell">${tokImgDirect(r,'timg')}<span class="tnm"><b>$${esc(String(symOf(r)).replace(/^\$+/,''))}</b><small>${esc(r.n||'')} · ${r.cr?ageS(now()-r.cr):'—'} · <span class="msfx" title="${esc(r.m)}">…${esc(String(r.m).slice(-4))}</span></small></span><button class="cpy mini" data-cp="${esc(r.m)}" title="Copy CA" aria-label="Copy contract address">${ICO.copy}</button></span></td>
+   <td class="mono tr-mc">${usd(r.mc)}${r.pc1!=null?`<div class="tr-pc">${pc1(r.pc1)}</div>`:''}<span class="tr-sk" aria-hidden="true">${sk}</span></td>
    <td class="mono">${usd(r.lq)}</td><td class="mono">${usd(r.v1)}</td>
    <td class="mono"><span class="up">${r.b1??'—'}</span>/<span class="dn">${r.s1??'—'}</span></td>
    <td>${chips}</td>
-   <td class="tact"><a class="open paper-go" href="/token/${esc(r.m)}" data-tok="${esc(r.m)}">Paper</a><button class="star" data-star="${esc(r.m)}" aria-label="Watch"></button></td></tr>`}).join(''):'<tr><td colspan="8" class="muted" style="padding:18px">Nothing matches yet. The board fills in about a minute after the server wakes up.</td></tr>';
+   <td class="tact"><a class="open paper-go tr-paper" href="/token/${esc(r.m)}" data-tok="${esc(r.m)}" title="Open the token page (paper trading, simulation)">Paper</a><button class="star" data-star="${esc(r.m)}" aria-label="Watch"></button></td></tr>`}).join(''):'<tr><td colspan="8" class="muted" style="padding:18px">Nothing matches yet. The board fills in about a minute after the server wakes up.</td></tr>';
   paintStars()}
 $('#trSort').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;TR.k=b.dataset.k;LSs('xs_trend_k_v1',TR.k);trendRender()};
 $('#trDust').onchange=e=>{TR.dust=e.target.checked;LSs('xs_trend_dust_v1',TR.dust);trendRender()};
@@ -306,13 +319,13 @@ $$('#subtabs button').forEach(b=>b.onclick=()=>window.show(b.dataset.v));
 const TK={cur:null,mint:null,seq:0,tape:null,tapeTimer:null,detailTimer:null,tab:'trades',lookup:null,seen:new Set()};
 const secRow=(ok,label,val,note)=>`<div class="secrow"><span class="si ${ok===true?'ok':ok===false?'bad':'na'}">${ok===true?'✓':ok===false?'✗':'?'}</span><span class="sl">${label}</span><span class="sv">${val??'—'}</span>${note?`<small class="muted">${note}</small>`:''}</div>`;
 function tokSkeleton(m,r){
-  return `<div class="tk-head"><div class="tk-id">${r?tokImgDirect({...r,m},'tkimg'):'<div class="skel tkimg"></div>'}<div><h2>${r?'$'+esc(symOf(r)):'<span class="skel" style="display:inline-block;width:90px;height:18px"></span>'} <small class="muted">${esc(r?.n||'')}</small></h2><div class="tca"><code>${esc(shortCa(m))}</code><button class="cpy mini" data-cp="${esc(m)}" title="Copy CA">⧉</button></div></div></div>
+  return `<div class="tk-head"><div class="tk-id">${r?tokImgDirect({...r,m},'tkimg'):'<div class="skel tkimg"></div>'}<div><h2>${r?'$'+esc(symOf(r)):'<span class="skel" style="display:inline-block;width:90px;height:18px"></span>'} <small class="muted">${esc(r?.n||'')}</small></h2><div class="tca"><code>${esc(shortCa(m))}</code><button class="cpy mini" data-cp="${esc(m)}" title="Copy CA" aria-label="Copy contract address">${ICO.copy}</button></div></div></div>
     <div id="tkStats" class="tk-stats">${Array.from({length:7},()=>'<div class="skel" style="height:28px;width:64px"></div>').join('')}</div>
     <div id="tkLinks" class="tk-links"></div><span id="tkCurve"></span></div>
   <div class="tk-grid"><div class="tk-main">
     <div class="tk-chart">${chartBlockHTML()}</div>
     <div class="tk-tabs"><div class="tfs" id="tkTabs" role="tablist"><button data-t="trades" class="on">Trades</button><button data-t="orders">Orders</button><button data-t="positions">Positions</button><button data-t="holders">Holders</button><button data-t="traders">Top traders</button><button data-t="dev">Dev tokens</button><button data-t="security">Security</button></div><div id="tkPane" class="tk-pane"><div class="skel" style="height:140px"></div></div></div>
-   </div><aside class="tk-side"><div id="tkMini" class="tk-mini"></div><div class="card" id="tkInfo"><h3>Token info</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkSec"><h3>Security</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkStory"><h3>Our read</h3><div class="skel" style="height:80px"></div></div></aside></div>
+   </div><aside class="tk-side"><div id="tkMini" class="tk-mini"></div><div class="card" id="tkInfo"><h3>Token info</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkSec"><h3>Security</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkStory"><h3>Scanner score</h3><div class="skel" style="height:80px"></div></div></aside></div>
   <div class="disc sr-nfa" role="note"><b>Not financial advice.</b> Data is public and can be wrong or late. xScanner is read-only: the buttons above open other sites in a new tab; we never hold keys or place orders.</div>`}
 const ma0=a=>!a||!a.known?'—':a.disabled?'<span class="up">Disabled</span>':'<b class="dn">ENABLED</b>'+(a.who?' <code class="addr">'+esc(shortCa(a.who))+'</code>':'');
 function stat(l,v,sub){return `<div class="tks"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`}
@@ -328,7 +341,7 @@ const mk=d.market||{},sc=d.security||{},cv=d.curve;
   const sec=sc.top10_pct;
   const cvEl=cv&&cv.progress!=null?`<span class="cvpill ${cv.complete||cv.progress>=100?'done':''}" title="${esc(cv.note||'Bonding curve')}"><i style="width:${Math.min(100,cv.progress)}%"></i><em>${cv.complete||cv.progress>=100?'migrated':cv.progress.toFixed(0)+'%'}</em></span>`:'';
   $('#tokBody .tk-head').innerHTML=`<div class="tk-id">${tokImgDirect({m:d.mint,img:d.img,s:d.symbol},'tkimg')}<div><h2>$${esc(d.symbol||'?')} <small class="muted">${esc(d.name||'')}</small> <button class="star" data-star="${esc(d.mint)}"></button></h2>
-    <div class="tca"><code title="${esc(d.mint)}">${esc(shortCa(d.mint))}</code><button class="cpy mini" data-cp="${esc(d.mint)}" title="Copy CA">⧉</button>${d.socials?.twitter?ext(d.socials.twitter,'𝕏','soc'):''}${d.socials?.telegram?ext(d.socials.telegram,'TG','soc'):''}${d.socials?.website?ext(d.socials.website,'↗','soc'):''}<span class="page">${age}</span></div></div></div>
+    <div class="tca"><code title="${esc(d.mint)}">${esc(shortCa(d.mint))}</code><button class="cpy mini" data-cp="${esc(d.mint)}" title="Copy CA" aria-label="Copy contract address">${ICO.copy}</button>${d.socials?.twitter?ext(d.socials.twitter,'𝕏','soc'):''}${d.socials?.telegram?ext(d.socials.telegram,'TG','soc'):''}${d.socials?.website?ext(d.socials.website,'↗','soc'):''}<span class="page">${age}</span></div></div></div>
     ${stat('Market cap','<span id="tkMcVal">'+usd(mk.mc)+'</span>',pc1(mk.pc1))}
     <div id="tkStats" class="tk-stats">${stat('Price','<span id="tkPxVal">'+(function(v){if(v==null||!isFinite(+v))return'—';const t=typeof fmtNum==='function'?fmtNum(v):String(v);return t==='—'?t:'$'+t})(mk.px)+'</span>',pc1(mk.pc5))+stat('Liquidity',usd(mk.lq))+stat('24h Vol',usd(mk.v24))+stat('Holders',sc.holders!=null?(+sc.holders).toLocaleString():'—')+stat('Top 10',pTxt(sec,0))+stat('Dev',pTxt(sc.dev?.balance_pct,1))+stat('Bundle',sc.insiders?((sc.insiders.networks||0)+' net'):'—')}</div>
     <div id="tkLinks" class="tk-links">${(d.links||[]).map(l=>`<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('')}</div>
@@ -387,10 +400,10 @@ const mk=d.market||{},sc=d.security||{},cv=d.curve;
   if(TK.tab==='holders'||TK.tab==='dev'||TK.tab==='security')tkPane()}
 function tkStoryPaint(){
   const c=TK.lookup;const el=$('#tkStory');if(!el)return;
-  if(c==null){el.innerHTML='<h3>Our read</h3><div class="skel" style="height:120px"></div><p class="muted" style="font-size:11px">Scoring this token (a live scan can take up to ~20 s)…</p>';return}
-  if(c==='err'){el.innerHTML='<h3>Our read</h3><p class="muted">Our score and story are unavailable right now (the scanner is busy). Market data and security above are unaffected.</p>';return}
+  if(c==null){el.innerHTML='<h3>Scanner score</h3><div class="skel" style="height:120px"></div><p class="muted" style="font-size:11px">Scoring this token (a live scan can take up to ~20 s)…</p>';return}
+  if(c==='err'){el.innerHTML='<h3>Scanner score</h3><p class="muted">The scanner score and story are unavailable right now (the scanner is busy). Market data and security above are unaffected.</p>';return}
   const tier=c.score>=65?'Worth a look':c.score>=50?'Watch':'Skip';
-  el.innerHTML=`<h3>Our read <span class="score ${tierCls(c.score)}">${c.score}</span> <small class="muted" style="font-size:12px">${esc(c.verdict||tier)}</small></h3><p class="story">${esc(c.story||'No story available yet for this coin.')}</p>${c.reason?`<p class="muted" style="font-size:12px">Scanner notes: ${esc(c.reason)}</p>`:''}${bundleHTML(c).replace(/<h3/g,'<h4').replace(/<\/h3>/g,'</h4>')}${confHTML(c).replace(/<h3/g,'<h4').replace(/<\/h3>/g,'</h4>')}<p style="margin:8px 0 0"><a href="#" id="tkDrawer" class="linkbtn">Full scanner detail (risk radar, X data) →</a></p>`;
+  el.innerHTML=`<h3>Scanner score <span class="score ${tierCls(c.score)}">${c.score}</span> <small class="muted" style="font-size:12px">${esc(c.verdict||tier)}</small></h3><p class="story">${esc(c.story||'No story available yet for this coin.')}</p>${c.reason?`<p class="muted" style="font-size:12px">Scanner notes: ${esc(c.reason)}</p>`:''}${bundleHTML(c).replace(/<h3/g,'<h4').replace(/<\/h3>/g,'</h4>')}${confHTML(c).replace(/<h3/g,'<h4').replace(/<\/h3>/g,'</h4>')}<p style="margin:8px 0 0"><a href="#" id="tkDrawer" class="linkbtn">Full scanner detail (risk radar, X data) →</a></p>`;
   const a=$('#tkDrawer');if(a)a.onclick=e=>{e.preventDefault();openCoin(c.mint,c)}}
 function tkPane(){
   const pane=$('#tkPane');if(!pane)return;const d=TK.cur;const t=TK.tab;
@@ -620,7 +633,7 @@ function wRender(){
      ${kvRow('Address',addrCell(w.a),addrBtns(w.a,'account'))}
      ${kvRow('Moves',`<span class="up">${buys.length} buys</span> · <span class="dn">${sells.length} sells</span> · ${toks} tokens`,'<small class="muted">'+st+'</small>')}
      ${kvRow('SOL flow',`<span class="dn">−${solOut.toFixed(2)}</span> / <span class="up">+${solIn.toFixed(2)}</span>`,'<small class="muted">in the moves shown</small>')}
-     ${kvRow('Explorers',`<a class="xl" href="https://solscan.io/account/${esc(w.a)}" target="_blank" rel="noopener noreferrer">Solscan ↗</a> <a class="xl" href="https://explorer.solana.com/address/${esc(w.a)}" target="_blank" rel="noopener noreferrer">Solana Explorer ↗</a>`)}</div></div>`}).join(''):'<p class="muted">Add a public wallet address above to follow what it buys and sells.</p>';
+     ${kvRow('Explorers',`<a class="xl" href="https://solscan.io/account/${esc(w.a)}" target="_blank" rel="noopener noreferrer">Solscan ↗</a> <a class="xl" href="https://explorer.solana.com/address/${esc(w.a)}" target="_blank" rel="noopener noreferrer">Solana Explorer ↗</a>`)}</div></div>`}).join(''):emptyState('No wallets tracked yet','Paste any public Solana address above to follow what it buys and sells. Example format: 7uyE…pump (a sample, not a real wallet).','<button type="button" class="ghost" data-focus="#wIn">Add a wallet</button>');
   const ev=[];for(const w of WL.list){const d=WL.data[w.a];for(const x of (d?.events||[]))ev.push({...x,wl:w.l||shortCa(w.a)})}
   ev.sort((a,b)=>(b.t||0)-(a.t||0));
   $('#wFeed').innerHTML=ev.length?`<div class="tablewrap"><table class="tkt"><thead><tr><th>When</th><th>Wallet</th><th>Move</th><th>Token</th><th>Amount</th><th>SOL</th></tr></thead><tbody>${ev.slice(0,60).map(x=>`<tr><td>${x.t?ageS(now()-x.t)+' ago':'—'}</td><td>${esc(x.wl)}</td><td class="${x.side==='buy'||x.side==='in'?'up':'dn'}">${x.side==='in'?'received':x.side==='out'?'sent':esc(x.side)}</td><td><a href="/token/${esc(x.mint)}" data-tok="${esc(x.mint)}"><b>$${esc(x.sym||shortCa(x.mint))}</b></a></td><td>${x.tokens>=1000?Math.round(x.tokens).toLocaleString():(+x.tokens).toPrecision(3)}${x.now_usd?` <small class="muted">(${usd(x.now_usd)} now)</small>`:''}</td><td>${x.sol!=null?esc(x.sol):'—'}</td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:11px">Swaps are inferred from token-balance changes in each wallet’s latest transactions. Transfers with no SOL leg show as received / sent. Read-only.</p>`:

@@ -11,9 +11,14 @@ function solMark(cls){
 window.solMark=solMark;
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const usd=v=>{if(v==null||v===''||!isFinite(+v))return'—';v=+v;const a=Math.abs(v);
-  for(const[d,u]of[[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']])if(a>=d){let s=(v/d).toFixed(a/d>=100?0:a/d>=10?1:2);if(s.includes('.'))s=s.replace(/0+$/,'').replace(/\.$/,'');return'$'+s+u}
-  return a>=1||a===0?'$'+v.toFixed(0):(typeof fmtPx==='function'?fmtPx(v):'$'+v.toPrecision(2))};
+// ui29 USD rules: <$1,000 -> $187; $1K-$9.99K -> $4.00K (always 2 decimals); $10K-$99.9K -> $43.1K; $100K+ -> $187K; M/B/T: 2 decimals under 10, 1 under 100, 0 above.
+const usd=v=>{if(v==null||v===''||!isFinite(+v))return'—';v=+v;const a=Math.abs(v),sg=v<0?'-':'';
+  const U=[[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']],f=x=>x.toFixed(x>=99.95?0:x>=9.995?1:2);
+  for(let i=0;i<U.length;i++){const[d,u]=U[i];if(a>=d){const t=f(a/d);if(+t>=1000&&i>0)return sg+'$'+f(a/U[i-1][0])+U[i-1][1];return sg+'$'+t+u}}
+  if(a>=999.5)return sg+'$1.00K';
+  return a>=1||a===0?sg+'$'+a.toFixed(0):(typeof fmtPx==='function'?fmtPx(v):'$'+v.toPrecision(2))};
+// ui29: 16px line icons from the page sprite (our own drawings), never unicode glyphs as the only affordance
+const ICO={copy:'<svg class="ico" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>',close:'<svg class="ico" aria-hidden="true" focusable="false"><use href="#i-close"/></svg>'};
 const pct=v=>v==null||v===''||!isFinite(+v)?'—':`<span class="${v>=0?'up':'dn'}">${v>=0?'+':''}${(+v).toFixed(1)}%</span>`;
 const rm=v=>v==null?'—':`<span class="${v>=0?'up':'dn'}">RM${(+v).toFixed(2)}</span>`;
 const tierCls=s=>s>=65?'t-look':s>=50?'t-watch':'t-skip';
@@ -40,10 +45,10 @@ async function loadSummary(){
   const s=await api('/api/summary');
   const src=s.sources||{}; const bad=Object.entries(src).filter(([k,m])=>m.error).map(([k,m])=>`${k}: ${m.error}`);
   banner(bad.length?`Data issue — ${esc(bad.join(' · '))}. Showing whatever is available.`:'', bad.length?'':'');
-  const ver=s.verdict||'—';
-  const vcls=/buy-worthy/i.test(ver)?'grn':/bad data|error|caution/i.test(ver)?'red':'amb';
+  const ver0=s.verdict||'—';const ver=/nothing worth buying/i.test(ver0)?`No tokens pass the score bar · ${s.coin_count??0} scored`:ver0.replace(/buy-worthy/ig,'worth a look');
+  const vcls=/buy-worthy|worth a look/i.test(ver0)&&!/nothing/i.test(ver0)?'grn':/bad data|error|caution/i.test(ver)?'red':'amb';
   const chips=[['Coins in report',s.coin_count],['Worth a look',s.tiers?.look],['Watch',s.tiers?.watch],
-    ['X posts / paid',`${s.x_posts??'—'} / ${s.x_shill_posts??'—'}`],['Checked / deep',`${s.coins_checked??'—'} / ${s.deep_checked??'—'}`]];
+    ['X posts',`${s.x_posts??'—'} · ${s.x_shill_posts??'—'} paid`],['Scanned',`${s.coins_checked??'—'} · ${s.deep_checked??'—'} deep`]];
   $('#stats').innerHTML=`<div class="statstrip-track"><span class="verdict-pill ${vcls}" title="${esc(ver)}">${esc(ver)}</span>${chips.map(([a,b])=>`<div class="schip"><span>${a}</span><b>${esc(b??'—')}</b></div>`).join('')}</div>`;
 }
 
@@ -67,7 +72,7 @@ async function loadFeed(){
     <td>${c.paid_share!=null?`<span class="${c.paid_shilled?'dn':''}">${Math.round(c.paid_share*100)}%</span>`:'—'}</td>
     <td>${(c.flags||[]).slice(0,3).map(f=>`<span class="pill ${flagCls(f)}" title="${esc(f)}">${esc(f.length>28?f.slice(0,28)+'…':f)}</span>`).join('')}${c.flags.length>3?`<span class="pill">+${c.flags.length-3}</span>`:''}</td></tr>`).join('')
     :`<tr><td colspan="11" class="muted" style="padding:30px;text-align:center">No coins match (or report.json is missing/empty).</td></tr>`;
-  grid.innerHTML=d.coins.length?d.coins.map(cardHTML).join(''):`<div class="xempty">No coins match (or report.json is missing/empty).</div>`;
+  grid.innerHTML=d.coins.length?d.coins.map(cardHTML).join(''):`<div class="ui-empty xempty"><b>No coins match these filters</b><p>${d.total?esc(d.total)+' coins are in the latest scan. Lower the minimum score or liquidity to see them.':'The latest scan has no coins yet. It refreshes on its own.'}</p><button type="button" class="ghost" data-freset>Reset filters</button></div>`;
   grid.removeAttribute('aria-busy');
   $$('#cardGrid .tcard').forEach(el=>el.onclick=e=>{if(e.target.closest('.cpy'))return;openCoin(el.dataset.m)});
   $$('#cardGrid .cpy').forEach(b=>b.onclick=e=>{e.stopPropagation();copyCa(b.dataset.cp,b)});
@@ -103,16 +108,16 @@ function cardHTML(c){
   const fl=c.flags||[];
   const chips=fl.slice(0,3).map(f=>`<span class="pill ${flagCls(f)}" title="${esc(f)}">${esc(f.length>22?f.slice(0,22)+'…':f)}</span>`).join('')+(fl.length>3?`<span class="pill">+${fl.length-3}</span>`:'');
   return `<article class="tcard ${c.status==='blocked'?'blocked':''}" data-m="${esc(c.mint)}" tabindex="0">
-    <div class="tthumb">${tokImg(c.mint,c.symbol)}<span class="score ${tierCls(c.score)} tbadge" title="Score ${esc(c.score)}/100">${esc(c.score??'—')}</span>${c.pump?'<span class="pill pur tpump">pump</span>':''}</div>
+    <div class="tthumb"><span class="tmono" aria-hidden="true">${esc(String(c.symbol||c.name||'?').replace(/^\$/,'').slice(0,1).toUpperCase())}</span>${c.img_real===false?'':tokImg(c.mint,c.symbol)}<span class="score ${tierCls(c.score)} tbadge" title="Score ${esc(c.score)}/100">${esc(c.score??'—')}</span>${c.pump?'<span class="pill pur tpump">pump</span>':''}</div>
     <div class="tbody"><div class="tname" title="${esc(c.name)}">${esc(c.name||c.symbol)}</div>
-    <div class="trow"><b class="ttick">$${esc(c.symbol)}</b><span class="tca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" title="Copy CA" aria-label="Copy contract address">⧉</button></span></div>
+    <div class="trow"><b class="ttick">$${esc(c.symbol)}</b><span class="tca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" title="Copy CA" aria-label="Copy contract address">${ICO.copy}</button></span></div>
     <div class="tmc"><span class="muted">MC</span> <b data-n="mcap">${usd(c.mcap)}</b> <span class="muted">· Liq</span> ${usd(c.liq)}</div>
     <div class="tstats"><span>⏱ ${ageTxt(c.age_h)}</span><span>1h <span data-n="pc1">${pct(c.pc1)}</span></span><span>24h <span data-n="pc24">${pct(c.pc24)}</span></span></div>
     ${c.story_short?`<div class="twhy" title="${esc(c.story_short)}"><b>Why it's moving</b> ${esc(c.story_short)}</div>`:''}
-    <div class="tflags">${chips||'<span class="muted" style="font-size:11px">no flags</span>'}</div></div></article>`;
+    <div class="tflags">${chips||'<span class="muted tnoflag">No flags</span>'}</div></div></article>`;
 }
 async function copyCa(ca,btn){try{await navigator.clipboard.writeText(ca)}catch(e){const t=document.createElement('textarea');t.value=ca;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}
-  if(btn){const o=btn.textContent;btn.textContent='✓';btn.classList.add('ok');setTimeout(()=>{btn.textContent=o;btn.classList.remove('ok')},1200)}}
+  if(btn){const o=btn.innerHTML;btn.textContent='✓';btn.classList.add('ok');setTimeout(()=>{btn.innerHTML=o;btn.classList.remove('ok')},1200)}}
 function applyLayout(){$('#cardGrid').classList.toggle('hidden',layout!=='grid');$('#tableWrap').classList.toggle('hidden',layout!=='table');
   $$('.vtoggle button').forEach(b=>b.classList.toggle('on',b.dataset.l===layout));$('#fSort').value=sort.k;}
 function radarSVG(risk,size=260){
@@ -160,7 +165,7 @@ async function openCoin(mint,pre){
   const part=(l,v,m)=>`<div style="margin:6px 0"><div class="hrow"><span class="muted">${l}</span><span>${v??0} / ${m}</span></div><div class="bar"><i style="width:${(v||0)/m*100}%"></i></div></div>`;
   $('#dBody').innerHTML=`<div class="dhead">${tokImg(c.mint,c.symbol,'dimg')}<div style="min-width:0"><div class="hrow"><h2 style="margin:0">$${esc(c.symbol)} <span class="score ${tierCls(c.score)}">${esc(c.score)}</span> <small class="muted" style="font-size:13px" id="dVerdict">${esc(c.verdict||(c.status==='blocked'?'Blocked (hard flag)':tierWord))}</small></h2></div>
    <div class="muted">${esc(c.name)} · ${esc(c.dex)} ${c.pump?'· pump.fun':''}</div>
-   <div class="tca dca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" onclick="copyCa(this.dataset.cp,this)" title="Copy CA">⧉ Copy CA</button></div></div></div>
+   <div class="tca dca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" onclick="copyCa(this.dataset.cp,this)" title="Copy CA">${ICO.copy} Copy CA</button></div></div></div>
    ${lk?`<div class="lkbadge ${lk.source==='live'?'live':'rep'}">${lk.source==='live'?'● Live scan':'● From latest report'}${lk.cached?` · cached ${esc(lk.cache_age_s)}s ago`:''}${lk.partial?' · partial (RugCheck was slow; re-scored on the next view)':''}${lk.scored_at?' · scored '+new Date(lk.scored_at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':''}${lk.source==='live'&&!lk.x_available?' · X / paid-shill data unavailable':''}</div>`:''}
    ${lk?.copy_of?`<div class="lkbadge warn">Looks like a copycat of $${esc(lk.copy_of.symbol)} (${usd(lk.copy_of.mcap)} mcap)</div>`:''}
    ${chartBlockHTML()}
@@ -308,6 +313,7 @@ $('#fSort').onchange=()=>{sort={k:$('#fSort').value,desc:$('#fSort').value!=='ag
 $$('#feed th[data-s]').forEach(th=>th.onclick=()=>{sort={k:th.dataset.s,desc:sort.k===th.dataset.s?!sort.desc:true};loadFeed()});
 ['#fLiq','#fPump','#fPaid'].forEach(s=>$(s).onchange=loadFeed);
 $('#fScore').oninput=()=>{$('#fScoreV').textContent=$('#fScore').value;loadFeed()};
+document.addEventListener('click',e=>{if(!e.target.closest||!e.target.closest('[data-freset]'))return;$('#fScore').value=0;$('#fScoreV').textContent='0';$('#fLiq').value=0;$('#fPump').checked=false;$('#fPaid').checked=false;loadFeed()});
 $('#radarSel').onchange=drawRadar; $('#dClose').onclick=closeDrawer; $('#scrim').onclick=closeDrawer;
 document.addEventListener('keydown',e=>e.key==='Escape'&&closeDrawer());
 loadAuth(); pollScan(); show((location.hash||'#pulse').slice(1) in loaders?(location.hash||'#pulse').slice(1):'pulse');

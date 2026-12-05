@@ -13,6 +13,9 @@ main{max-width:760px;margin:0 auto;padding:28px 18px 60px}a{color:#2fe3ac}h1{fon
 .top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}.top b{color:#fff;font-size:15px}.muted{color:#8b8fa3;font-size:13px}
 .tag{display:inline-block;border:1px solid rgba(47,227,172,.45);color:#2fe3ac;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;letter-spacing:.05em}
 .box{border:1px solid #23262f;background:#0d0f14;border-radius:10px;padding:12px 14px;margin:14px 0}li{margin:4px 0}
+.find{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.find label{flex-basis:100%;font-size:13px;color:#a0a3b0}
+.find input{flex:1;min-width:200px;height:36px;background:#12141a;border:1px solid #23262f;border-radius:8px;color:#f4f5f7;padding:0 10px;font:14px ui-monospace,monospace}
+.find button{height:36px;border:0;border-radius:8px;background:#2fe3ac;color:#06120d;font-weight:600;padding:0 14px;cursor:pointer}
 footer{margin-top:40px;border-top:1px solid #1c1f27;padding-top:14px;font-size:13px;color:#8b8fa3}"""
 
 NAV = ('<nav class="top"><a href="/"><b>xScanner</b></a><span class="tag">PAPER · SIMULATION · NFA</span>'
@@ -86,7 +89,10 @@ _ERR = {404: ("Page not found", "That page does not exist (or the link is broken
 
 def error_page(status: int) -> HTMLResponse:
     t, msg = _ERR.get(status, _ERR[500])
-    return page(t, f'<h1>{t}</h1><p>{msg}</p><p><a href="/">← Back to the scanner</a> · <a href="/pulse">Pulse</a></p>', status)
+    find = ('<form class="box find" action="/" method="get" role="search"><label for="q404">Search a token by contract address</label>'
+            '<input id="q404" name="ca" type="text" spellcheck="false" maxlength="64" placeholder="Paste a Solana CA" autocomplete="off">'
+            '<button type="submit">Search</button></form>') if status == 404 else ''
+    return page(t, f'<h1>{t}</h1><p>{msg}</p>{find}<p><a href="/#pulse">Pulse board</a> · <a href="/#feed">Scanner</a> · <a href="/">Home</a></p>', status)
 
 
 SECURITY_TXT = """Contact: https://github.com/juliaabronx-lab/xscanner/security/advisories/new

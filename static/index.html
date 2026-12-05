@@ -10,10 +10,12 @@
 <link rel="alternate" type="text/html" href="/text" title="Plain HTML view of the latest scan">
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <link rel="apple-touch-icon" href="/static/logo.svg">
-<link rel="stylesheet" href="/static/style.css?v=fix21">
+<link rel="stylesheet" href="/static/tokens.css?v=ui29">
+<link rel="stylesheet" href="/static/style.css?v=ui29">
 <link rel="stylesheet" href="/static/trader.css?v=fix21">
-<link rel="stylesheet" href="/static/terminal.css?v=fix23">
-<link rel="stylesheet" href="/static/paper.css?v=ui28">
+<link rel="stylesheet" href="/static/terminal.css?v=ui29">
+<link rel="stylesheet" href="/static/paper.css?v=ui29">
+<link rel="stylesheet" href="/static/ui.css?v=ui29">
 <link rel="prefetch" href="/static/vendor/lightweight-charts.js?v=4.2.3-fix21" as="script">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" id="solSprite" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
@@ -24,6 +26,20 @@
     <symbol id="solLogo" viewBox="0 0 398 312">
       <path fill="url(#solGrad)" d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7zm0-234.1C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1L64.6 3.8zM333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z"/>
     </symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 16 16"><rect x="3" y="2.5" width="10" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="5.5" y="1.25" width="5" height="2.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 16 16"><rect x="1.75" y="3.5" width="12.5" height="10" rx="1.75" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 8.5h3.75M1.75 6h12.5" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+    <symbol id="i-star" viewBox="0 0 16 16"><path d="m8 1.8 1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 16 16"><path d="M3.5 3.5l9 9m0-9-9 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="12.5" cy="8" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 16 16"><path d="M1.5 8.5h3l2-5 3 9 2-4h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 16 16"><path d="M2 12l4-4 3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.5 5H14v3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 16 16"><path d="M2 5V3a1 1 0 0 1 1-1h2M11 2h2a1 1 0 0 1 1 1v2M14 11v2a1 1 0 0 1-1 1h-2M5 14H3a1 1 0 0 1-1-1v-2M4.5 8h7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-paper" viewBox="0 0 16 16"><path d="M2 13.5h12M4 11V7m4 4V4m4 7V8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.75 14c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
 
@@ -38,41 +54,46 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
   <nav id="tabs" aria-label="Sections">
     <button data-v="pulse" class="on">Pulse</button>
     <button data-v="trend">Trending</button>
-    <button data-v="watch" id="wNav">Watchlist <span id="wNavBadge" class="nbadge hidden"></span></button>
-    <button data-v="wallets">Wallets</button>
-    <button data-v="book">Paper</button>
     <button data-v="feed" id="scNav">Scanner <span id="xNavBadge" class="nbadge hidden"></span></button>
+    <button data-v="book">Paper</button>
+    <button data-v="watch" id="wNav">Watchlist <span id="wNavBadge" class="nbadge hidden"></span></button>
   </nav>
   <form id="searchForm" class="tbsearch" autocomplete="off" role="search">
-    <span class="sicon" aria-hidden="true">⌕</span>
+    <svg class="sicon ico" aria-hidden="true"><use href="#i-search"/></svg>
     <input id="searchIn" type="text" spellcheck="false" placeholder="Search token or CA" aria-label="Token contract address"><kbd class="kbd-hint" title="Press / to search">/</kbd>
-    <button id="pasteBtn" type="button" class="iconbtn" title="Paste from clipboard" aria-label="Paste">⧉</button>
+    <button id="pasteBtn" type="button" class="iconbtn" title="Paste from clipboard" aria-label="Paste"><svg class="ico" aria-hidden="true"><use href="#i-paste"/></svg></button>
     <button id="searchBtn" type="submit" class="iconbtn go" title="Go" aria-label="Scan">→</button>
   </form>
   <div class="actions">
     <span id="solPill" class="solpill" title="SOL price in USD"><svg class="solmark" viewBox="0 0 398 312" width="14" height="11" aria-hidden="true"><use href="#solLogo"/></svg><span id="solPillTxt"></span></span>
-    <button type="button" id="goWatch" class="iconbtn star-nav" title="Watchlist" aria-label="Watchlist">☆</button>
+    <span class="m-paper-tag" title="Paper trading is a simulation. Not financial advice.">PAPER</span>
     <span id="syncPill" class="syncpill" title="Watchlist and wallet sync"></span>
     <div id="authBox" class="authbox"></div>
   </div>
 </header>
 <div id="paperBar" class="paperbar dock" role="status">
-  <button type="button" class="dock-p1" id="dockP1" title="Paper preset P1">P1</button>
-  <span class="pb-tag">PAPER</span>
+  <span class="pb-tag" title="Paper trading: a simulation with play SOL. Not financial advice.">PAPER</span>
   <span class="dock-solamt"><svg class="solmark" viewBox="0 0 398 312" width="12" height="10" aria-hidden="true"><use href="#solLogo"/></svg><b id="pbBarCash">—</b></span>
-  <span id="pbBarU"></span>
   <span id="pbBarR">PnL —</span>
-  <span class="dock-tools">
-    <button type="button" id="goWatchDock" class="iconbtn" title="Watchlist" aria-label="Watchlist">☆</button>
-    <button type="button" id="dockWallets" class="iconbtn" title="Wallets" aria-label="Wallets">⌘</button>
-    <button type="button" id="dockCal" class="linkbtn" title="Paper PnL calendar">PnL</button>
-    <button type="button" id="dockInstant" class="linkbtn">⚡ Instant</button>
-  </span>
-  <span id="dockTickers" class="dock-tickers dt-wait" style="visibility:hidden" aria-label="Live index prices" aria-busy="true"></span>
-  <span id="dockSol" class="dock-sol dt-wait" style="visibility:hidden" aria-busy="true"><svg class="solmark" viewBox="0 0 398 312" width="12" height="10" aria-hidden="true"><use href="#solLogo"/></svg><span id="dockSolTxt"></span></span>
   <span class="dock-live"><i id="dockLiveDot"></i><span id="dockLiveTxt">Live</span></span>
-  <small id="pbBarHint">PAPER · Simulation · NFA</small>
-  <button type="button" id="dockPaper" class="linkbtn">Paper book</button>
+  <span class="dock-sim">Simulation · NFA</span>
+  <button type="button" id="dockMoreBtn" class="dock-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="dockMore">Paper <svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button>
+  <div id="dockMore" class="dock-more hidden" role="menu" aria-label="Paper tools">
+    <div class="dm-row"><span class="dm-lab">Open positions</span><span id="pbBarU"></span></div>
+    <div class="dm-row dm-btns">
+      <button type="button" id="dockInstant" class="linkbtn">⚡ Instant</button>
+      <button type="button" class="dock-p1" id="dockP1" title="Preset 1 opens the Instant buy panel">Preset 1</button>
+      <button type="button" id="dockCal" class="linkbtn" title="Paper PnL calendar">PnL calendar</button>
+    </div>
+    <div class="dm-row dm-btns">
+      <button type="button" id="dockPaper" class="linkbtn">Paper book</button>
+      <button type="button" id="goWatchDock" class="iconbtn" title="Watchlist" aria-label="Watchlist"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> Watchlist</button>
+      <button type="button" id="dockWallets" class="iconbtn" title="Tracked wallets" aria-label="Wallets"><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg> Wallets</button>
+    </div>
+    <div class="dm-row"><span id="dockTickers" class="dock-tickers dt-wait" style="visibility:hidden" aria-label="Live index prices" aria-busy="true"></span></div>
+    <div class="dm-row"><span id="dockSol" class="dock-sol dt-wait" style="visibility:hidden" aria-busy="true"><svg class="solmark" viewBox="0 0 398 312" width="12" height="10" aria-hidden="true"><use href="#solLogo"/></svg><span id="dockSolTxt"></span></span></div>
+    <small id="pbBarHint">PAPER · Simulation · NFA</small>
+  </div>
 </div>
 <div id="searchMsg" class="searchmsg hidden"></div>
 <div id="banner" class="banner hidden"></div>
@@ -96,7 +117,7 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
       <div class="plive"><i id="pLiveDot"></i><span id="pLiveTxt">connecting…</span><button class="linkbtn" id="pSrcBtn" type="button" title="Data sources">sources</button></div>
       <div class="ppresets hidden" id="pPresets" role="group" aria-label="Presets" hidden></div>
       <button class="ghost iconbtn hidden" id="pDispBtn" type="button" aria-expanded="false" title="Display" hidden>Display</button>
-      <button class="ghost iconbtn" id="pFiltBtn" type="button" aria-expanded="false" aria-controls="pFilters" title="Filters">Filters <span id="pFiltN" class="nbadge hidden"></span></button>
+      <button class="ghost iconbtn" id="pFiltBtn" type="button" aria-expanded="false" aria-controls="pFilters" title="Filters, launchpads and display"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg>Filters <span id="pFiltN" class="nbadge hidden"></span></button>
       <div class="pqbar hidden" id="pqBar" title="One-click paper buys on Pulse cards. Simulation only." hidden>
         <button type="button" class="ghost on" id="pqBuyBtn" aria-pressed="true">⚡ Quick Buy</button>
         <label class="pqamt" id="pqAmtWrap"><svg class="solmark" viewBox="0 0 398 312" width="12" height="10" aria-hidden="true"><use href="#solLogo"/></svg><input id="pqAmt" type="number" min="0.01" step="0.1" value="0.1" aria-label="Quick buy paper SOL amount"> SOL</label>
@@ -117,43 +138,48 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
       <div id="pLpBox" class="pf-lp" role="group" aria-label="Launchpads"></div>
       <div id="pDispBox" class="pf-disp" role="group" aria-label="Display"><label>Row density <select id="pDens"><option value="comfy">Comfy</option><option value="compact" selected>Compact</option></select></label>
       <label>Button size <select id="pBtnSz"><option value="sm" selected>Small</option><option value="md">Medium</option></select></label>
-      <label class="chk"><input type="checkbox" id="pShowMets" checked> Metric chips</label></div>
+      <label class="chk"><input type="checkbox" id="pShowMets" checked> Risk chips</label>
+      <label class="chk" title="Paper buy button on each card (simulation only). Desktop shows it on hover."><input type="checkbox" id="pQbChk"> ⚡ Quick Buy on cards</label></div>
       <span class="pf-actions"><button type="button" class="ghost" id="pFReset">Reset</button><button type="button" class="ghost" id="pFSave">Save preset…</button></span>
     </form>
     <div class="pseg" id="pSeg" role="tablist"><button data-c="new" class="on">New pairs <b></b></button><button data-c="final">Final stretch <b></b></button><button data-c="migrated">Migrated <b></b></button></div>
+    <div id="pFinalNote" class="pfinal-note hidden" role="status"><b>Final stretch</b> <span class="muted">No tokens on the curve at 70–100% right now. New pairs and Migrated get the space.</span></div>
     <div class="pboard" id="pBoard">
       <section class="pcol on" data-c="new"><header>
         <h3>New pairs <b class="pcnt"></b></h3>
-        <div class="col-tools">
-          <input type="search" data-colq placeholder="Search by ticker..." aria-label="Search New pairs">
-          <label class="col-amt">⚡ <input data-colamt type="number" min="0.01" step="0.05" value="0.1" aria-label="New pairs quick buy amount"></label>
-          <span class="col-pills"><button type="button" data-colp="0.1">P1</button><button type="button" data-colp="0.5">P2</button><button type="button" data-colp="1">P3</button></span>
-          <button type="button" class="col-filt" data-colfilt title="Column filter" aria-label="Filter New pairs">⚙</button>
+        <button type="button" class="col-more" data-colmenu aria-haspopup="true" aria-expanded="false" title="New pairs options: search, buy amount, presets, filters" aria-label="New pairs options"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
+        <div class="col-tools col-menu hidden" role="menu" aria-label="New pairs options">
+          <label class="cm-lab">Search<input type="search" data-colq placeholder="Ticker or name" aria-label="Search New pairs"></label>
+          <label class="cm-lab col-amt">⚡ Quick Buy amount (paper SOL)<input data-colamt type="number" min="0.01" step="0.05" value="0.1" aria-label="New pairs quick buy amount"></label>
+          <span class="col-pills" role="group" aria-label="Buy presets"><button type="button" data-colp="0.1">Preset 1 · 0.1 SOL</button><button type="button" data-colp="0.5">Preset 2 · 0.5 SOL</button><button type="button" data-colp="1">Preset 3 · 1 SOL</button></span>
+          <button type="button" class="col-filt ghost" data-colfilt title="Filters and display" aria-label="Filters and display">Filters &amp; display…</button>
         </div>
         <small>Just created on a bonding curve (under 70%)</small>
       </header><div class="plist"></div></section>
       <section class="pcol " data-c="final"><header>
         <h3>Final stretch <b class="pcnt"></b></h3>
-        <div class="col-tools">
-          <input type="search" data-colq placeholder="Search by ticker..." aria-label="Search Final stretch">
-          <label class="col-amt">⚡ <input data-colamt type="number" min="0.01" step="0.05" value="0.1" aria-label="Final stretch quick buy amount"></label>
-          <span class="col-pills"><button type="button" data-colp="0.1">P1</button><button type="button" data-colp="0.5">P2</button><button type="button" data-colp="1">P3</button></span>
-          <button type="button" class="col-filt" data-colfilt title="Column filter" aria-label="Filter Final stretch">⚙</button>
+        <button type="button" class="col-more" data-colmenu aria-haspopup="true" aria-expanded="false" title="Final stretch options: search, buy amount, presets, filters" aria-label="Final stretch options"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
+        <div class="col-tools col-menu hidden" role="menu" aria-label="Final stretch options">
+          <label class="cm-lab">Search<input type="search" data-colq placeholder="Ticker or name" aria-label="Search Final stretch"></label>
+          <label class="cm-lab col-amt">⚡ Quick Buy amount (paper SOL)<input data-colamt type="number" min="0.01" step="0.05" value="0.1" aria-label="Final stretch quick buy amount"></label>
+          <span class="col-pills" role="group" aria-label="Buy presets"><button type="button" data-colp="0.1">Preset 1 · 0.1 SOL</button><button type="button" data-colp="0.5">Preset 2 · 0.5 SOL</button><button type="button" data-colp="1">Preset 3 · 1 SOL</button></span>
+          <button type="button" class="col-filt ghost" data-colfilt title="Filters and display" aria-label="Filters and display">Filters &amp; display…</button>
         </div>
         <small>On the curve at 70-100%, close to migrating</small>
       </header><div class="plist"></div></section>
       <section class="pcol " data-c="migrated"><header>
         <h3>Migrated <b class="pcnt"></b></h3>
-        <div class="col-tools">
-          <input type="search" data-colq placeholder="Search by ticker..." aria-label="Search Migrated">
-          <label class="col-amt">⚡ <input data-colamt type="number" min="0.01" step="0.05" value="0.1" aria-label="Migrated quick buy amount"></label>
-          <span class="col-pills"><button type="button" data-colp="0.1">P1</button><button type="button" data-colp="0.5">P2</button><button type="button" data-colp="1">P3</button></span>
-          <button type="button" class="col-filt" data-colfilt title="Column filter" aria-label="Filter Migrated">⚙</button>
+        <button type="button" class="col-more" data-colmenu aria-haspopup="true" aria-expanded="false" title="Migrated options: search, buy amount, presets, filters" aria-label="Migrated options"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
+        <div class="col-tools col-menu hidden" role="menu" aria-label="Migrated options">
+          <label class="cm-lab">Search<input type="search" data-colq placeholder="Ticker or name" aria-label="Search Migrated"></label>
+          <label class="cm-lab col-amt">⚡ Quick Buy amount (paper SOL)<input data-colamt type="number" min="0.01" step="0.05" value="0.1" aria-label="Migrated quick buy amount"></label>
+          <span class="col-pills" role="group" aria-label="Buy presets"><button type="button" data-colp="0.1">Preset 1 · 0.1 SOL</button><button type="button" data-colp="0.5">Preset 2 · 0.5 SOL</button><button type="button" data-colp="1">Preset 3 · 1 SOL</button></span>
+          <button type="button" class="col-filt ghost" data-colfilt title="Filters and display" aria-label="Filters and display">Filters &amp; display…</button>
         </div>
         <small>Graduated to an AMM pool (PumpSwap, Raydium, Meteora…) in the last 24 h</small>
       </header><div class="plist"></div></section>
     </div>
-    <p class="muted pnote" title="Bundle = RugCheck / holder clustering; “4+” = 4 or more txs in one block near launch; sniper % = supply bought in the first blocks.">Every launchpad the public APIs report, not only pump.fun (GeckoTerminal, DexScreener, Jupiter, Solana RPC). Rate limited, so fields fill in late: <b>—</b> means not available yet, never “safe”.</p>
+    <p class="muted pnote">Every launchpad on Solana that the free public APIs report (GeckoTerminal, DexScreener, Jupiter, Solana RPC). A dash means not available yet.</p>
   </section>
 
   <section id="v-trend" class="view hidden">
@@ -170,23 +196,22 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
   </section>
 
   <section id="v-watch" class="view hidden">
-    <div class="disc" role="note"><b>Not financial advice.</b> Alerts are price-move notices from public data, not trade signals. They only run while this page is open.</div>
-    <div class="syncnote" data-sync-note></div>
+    <p class="ui-note" role="note">Alerts are price-move notices from public data, not trade signals, and run only while this page is open. <span class="syncnote" data-sync-note></span></p>
     <div class="wl-head">
       <form id="wlAdd" class="wl-add" autocomplete="off"><input id="wlIn" type="text" spellcheck="false" placeholder="Add a token by CA (mint address)…" aria-label="Token contract address"><button class="primary" type="submit">★ Watch</button></form>
-      <label>Alert when price moves <select id="wlPct"><option value="5">±5%</option><option value="10">±10%</option><option value="20" selected>±20%</option><option value="35">±35%</option><option value="50">±50%</option><option value="100">±100%</option></select></label>
-      <label class="chk"><input type="checkbox" id="wlNotif"> Browser notifications</label>
+      <span class="ui-note-inline"><a href="#wallets" data-go="wallets">Tracked wallets →</a></span>
     </div>
     <div id="wlMsg" class="searchmsg hidden"></div>
     <div class="grid2 wl-grid"><div class="card"><h3>Watching <span id="wlCount" class="muted" style="font-size:13px"></span></h3><div id="wlList"></div></div>
-    <div class="card"><h3>Alerts <button class="linkbtn" id="wlClear" type="button">clear</button></h3><div id="wlAlerts"></div></div></div>
+    <div class="card"><h3>Alerts <button class="linkbtn" id="wlClear" type="button">clear</button></h3><div class="wl-alert-set"><label>Alert when price moves <select id="wlPct"><option value="5">±5%</option><option value="10">±10%</option><option value="20" selected>±20%</option><option value="35">±35%</option><option value="50">±50%</option><option value="100">±100%</option></select></label>
+      <label class="chk"><input type="checkbox" id="wlNotif"> Browser notifications</label></div><div id="wlAlerts"></div></div></div>
   </section>
 
   <section id="v-wallets" class="view hidden">
-    <div class="syncnote" data-sync-note></div>
-    <div class="disc" role="note"><b>Watch-only.</b> Paste public wallet addresses only. Never paste a private key or seed phrase anywhere. xScanner reads public on-chain data and holds no keys. Not financial advice.</div>
+    <p class="ui-note" role="note">Watch-only: public on-chain data, no keys. <span class="syncnote" data-sync-note></span></p>
     <div class="wl-head">
       <form id="wAdd" class="wl-add" autocomplete="off"><input id="wIn" type="text" spellcheck="false" placeholder="Public wallet address…" aria-label="Wallet address"><input id="wLabel" type="text" maxlength="24" placeholder="Label (optional)" aria-label="Label"><button class="primary" type="submit">Track</button></form>
+      <small class="wl-keynote">Public addresses only. Never paste a private key or seed phrase anywhere.</small>
       <span id="wStat" class="muted"></span>
     </div>
     <div id="wMsg" class="searchmsg hidden"></div>
@@ -197,7 +222,8 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
   <section id="v-token" class="view hidden"><div id="tokBody"></div></section>
 
   <section id="v-feed" class="view hidden">
-    <div class="filters">
+    <button type="button" id="fSheetBtn" class="ghost fsheet-btn" aria-expanded="false" aria-controls="fFilters"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg>Filters &amp; sort</button>
+    <div class="filters" id="fFilters">
       <label>Min score <input type="range" id="fScore" min="0" max="100" value="0"><b id="fScoreV">0</b></label>
       <label>Min liquidity $ <input type="number" id="fLiq" min="0" step="1000" value="0"></label>
       <label class="chk"><input type="checkbox" id="fPump"> pump.fun only</label>
@@ -237,7 +263,7 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
   </section>
 
   <section id="v-book" class="view hidden">
-    <div class="disc" role="note"><b>Paper trading. Not financial advice.</b> Balances are play SOL. xScanner never connects a wallet, never asks for a seed phrase or private key, and never sends a transaction. Fills are simulated from prices this site already loaded, plus slippage, a priority fee and a platform fee.</div>
+    <p class="ui-note ui-nfa" role="note"><b>PAPER</b> · Simulation with play SOL · Not financial advice. xScanner never connects a wallet, asks for a seed phrase or sends a transaction.</p>
     <div id="bookApp"></div>
   </section>
 
@@ -263,15 +289,29 @@ and <a href="/api/coins" style="color:#8cf">/api/coins</a> (JSON). Open to every
   </section>
 </main>
 
-<aside id="drawer" class="drawer"><button id="dClose" class="x">✕</button><div id="dBody"></div></aside>
+<aside id="drawer" class="drawer"><button id="dClose" class="x" type="button" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><div id="dBody"></div></aside>
 <div id="scrim" class="scrim"></div>
-<footer><b>Not financial advice.</b> Read-only analysis. No wallet keys, signing or real trades. Paper buys and sells are a simulation. Score ≥65 worth a look · 50–64 watch · &lt;50 skip. Juliaa gives the final yes.<span class="legal-links"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/disclaimer">Risk disclaimer</a></span></footer>
+<footer class="ui-foot"><span>Read-only · Simulation paper trading · Not financial advice</span><span class="legal-links"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a></span></footer>
+<nav id="mtabs" class="mtabs" aria-label="Sections">
+  <button type="button" data-v="pulse"><svg class="ico" aria-hidden="true"><use href="#i-pulse"/></svg><span>Pulse</span></button>
+  <button type="button" data-v="trend"><svg class="ico" aria-hidden="true"><use href="#i-trend"/></svg><span>Trending</span></button>
+  <button type="button" data-v="feed"><svg class="ico" aria-hidden="true"><use href="#i-scan"/></svg><span>Scanner</span></button>
+  <button type="button" data-v="book"><svg class="ico" aria-hidden="true"><use href="#i-paper"/></svg><span>Paper</span></button>
+  <button type="button" data-acct aria-haspopup="true" aria-expanded="false" aria-controls="acctSheet"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>Account</span></button>
+</nav>
+<div id="acctSheet" class="acct-sheet hidden" role="menu" aria-label="Account">
+  <div id="acctBox" class="acct-box"></div>
+  <button type="button" data-go="watch"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> Watchlist</button>
+  <button type="button" data-go="wallets" data-v="wallets"><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg> Tracked wallets</button>
+  <p class="muted">Read-only · Simulation paper trading · Not financial advice</p>
+</div>
 <script>window.__h0=location.hash</script>
 <script src="/static/motion.js?v=fix21"></script>
 <script src="/static/chart.js?v=fix23"></script>
-<script src="/static/app.js?v=lp2"></script>
+<script src="/static/app.js?v=ui29"></script>
 <script src="/static/xfeed.js?v=fix21"></script>
-<script src="/static/trader.js?v=fix27"></script>
-<script src="/static/sync.js?v=fix21"></script>
-<script src="/static/paper.js?v=ui28"></script>
+<script src="/static/trader.js?v=ui29"></script>
+<script src="/static/sync.js?v=ui29"></script>
+<script src="/static/paper.js?v=ui29"></script>
+<script src="/static/ui.js?v=ui29"></script>
 </body></html>

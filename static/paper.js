@@ -48,7 +48,7 @@ function fitHeadBalance(){
 function solCompact(v,signed){if(v==null||!isFinite(+v))return'—';let n=+v;if(Math.abs(n)<5e-7)n=0;const body=Math.abs(n).toFixed(2);
   if(signed)return(n>0?'+':n<0?'-':'')+body+' SOL';return(n<0?'-':'')+body+' SOL'}
 function usdCompact(v){if(v==null||!isFinite(+v))return'—';const n=+v;return(n<0?'-':'')+'$'+Math.abs(n).toFixed(2)}
-function clsPn(v){return v==null?'':(+v>=0?'up':'dn')}
+function clsPn(v){if(v==null)return'';const n=+v;return Math.abs(n)<5e-10?'pnl-zero':(n>0?'up':'dn')}  // ui29: zero is neutral, never green
 function fmtQty(v){if(v==null||!isFinite(+v))return'—';const n=+v,a=Math.abs(n);if(a>=1e9)return(n/1e9).toFixed(2)+'B';if(a>=1e6)return(n/1e6).toFixed(2)+'M';if(a>=1e3)return(n/1e3).toFixed(2)+'K';if(a>=1)return n.toFixed(2);return n.toPrecision(3)}
 function when(ts){if(!ts)return'—';try{return new Date(ts*1000).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}catch(e){return'—'}}
 function settings(){return(PB.acct&&PB.acct.settings)||{slippage_bps:150,priority_fee_sol:0.001,platform_fee_bps:100,exec_delay_ms:700}}
@@ -237,10 +237,10 @@ function paintBar(){
   document.getElementById('pbBarCash').textContent=a?solTxt(cash)+(res>0?' · '+solTxt(res)+' reserved':''):(PB.seed!=null?solTxt(PB.seed):'Paper');
   const u=liveUnrealized();
   const uEl=document.getElementById('pbBarU');
-  if(a&&Object.keys(a.positions||{}).length){uEl.className=clsPn(u);uEl.textContent='uPnL '+(u==null?'—':solTxt(u,true))+(s&&s.unpriced&&s.unpriced.length?' ·':'')}
-  else{uEl.className='';uEl.textContent='no open position'}
+  if(a&&Object.keys(a.positions||{}).length){uEl.className=clsPn(u);uEl.textContent='Unrealised '+(u==null?'—':solTxt(u,true))+(s&&s.unpriced&&s.unpriced.length?' ·':'')}
+  else{uEl.className='muted';uEl.textContent='none'}
   const r=a?a.realized_sol:0;
-  const rEl=document.getElementById('pbBarR');rEl.className=clsPn(r);rEl.textContent='rPnL '+solTxt(r||0,true);
+  const rEl=document.getElementById('pbBarR');rEl.className=clsPn(r);rEl.textContent='PnL '+solTxt(r||0,true);rEl.title='Realised paper PnL (simulation)';
   const hint=document.getElementById('pbBarHint');
   if(hint)hint.textContent=PB.signed?'saved to your account · simulation · not advice':'saved in this browser · simulation · not advice'}
 
@@ -398,7 +398,7 @@ function ensureBook(){
   root.dataset.ready='1';
   root.innerHTML=`<div id="bkOffer"></div>
     <div class="pb-port">
-      <div class="card"><h3>Balance</h3><div id="bkKpis"></div><button type="button" class="linkbtn" id="bkWallet">Wallet</button><div class="hidden" id="bkWalletBox"><div class="pb-row"><input id="bkDep" data-depinput type="number" min="0" step="any" placeholder="Amount" aria-label="Paper SOL to deposit"><button type="button" class="primary" id="bkDepGo">Deposit</button></div><p id="bkStore" class="muted"></p><button type="button" class="linkbtn" id="bkReset">Reset book</button></div></div>
+      <div class="card"><h3>Balance</h3><div id="bkKpis"></div><button type="button" class="linkbtn" id="bkWallet">Deposit or reset play SOL</button><div class="hidden" id="bkWalletBox"><div class="pb-row"><input id="bkDep" data-depinput type="number" min="0" step="any" placeholder="Amount" aria-label="Paper SOL to deposit"><button type="button" class="primary" id="bkDepGo">Deposit</button></div><p id="bkStore" class="muted"></p><button type="button" class="linkbtn" id="bkReset">Reset book</button></div></div>
       <div class="card"><h3>Realised PnL</h3><canvas id="bkChart" width="360" height="88"></canvas></div>
       <div class="card"><h3>Performance</h3><div id="bkBuckets"></div></div>
     </div>
@@ -428,7 +428,7 @@ function fillBook(){
     :'Signed out: this book stays in this browser only (localStorage). Sign in to keep it with your account.';
   const wr=s.wins||0,ls=s.losses||0;
   const best=s.best,worst=s.worst;
-  document.getElementById('bkStats').innerHTML=`<p>${wr} wins · ${ls} losses${s.scratches?' · '+s.scratches+' flat':''}. ${s.n_trades||(a.trades||[]).length} fills kept in the history.</p>
+  document.getElementById('bkStats').innerHTML=`<p><span class="num">${esc(wr)}</span> wins · <span class="num">${esc(ls)}</span> losses${s.scratches?' · <span class="num">'+esc(s.scratches)+'</span> flat':''}. ${s.n_trades||(a.trades||[]).length} fills kept in the history.</p>
     <p class="muted">Best ${best?esc(best.symbol)+' '+solTxt(best.realized_sol,true):'—'} · Worst ${worst?esc(worst.symbol)+' '+solTxt(worst.realized_sol,true):'—'}</p>
     <p class="muted">Deposited ${solTxt(a.deposited_sol||0)} in total. Resets: ${a.resets||0}. Mark-to-market uses the live price before exit fees, so a brand-new buy is down by the fee and the slippage.</p>`;
   const rows=s.positions||[];
