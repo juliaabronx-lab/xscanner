@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Refresh the hosted xScanner snapshot: rebuild the clean bundle into the deploy repo, scan it for secrets,
-# commit and push. NOTE: the Render service (srv-dbsfsc0n74is739ojmkg) was added by public repo URL, so it does NOT
+# commit and push. NOTE: the Render service (id: your RENDER_SERVICE_ID) was added by public repo URL, so it does NOT
 # auto-deploy on push: after pushing, an agent must call Render trigger_deploy (or click Manual Deploy). Not scheduled.
 # Usage: deploy/push-snapshot.sh [repo_dir]   (default /workspace/xscanner-deploy, must have an 'origin' remote)
 set -euo pipefail
@@ -19,4 +19,4 @@ if git diff --cached --quiet; then echo "snapshot unchanged, nothing to push"; e
 # [skip render]: Render must never auto-deploy a commit; deploys are explicit (trigger_deploy) and data commits never restart the service
 git commit -q -m "snapshot $(date '+%Y-%m-%d %H:%M %Z') [skip render]"
 git push -q origin HEAD
-echo "pushed; now trigger a Render deploy for srv-dbsfsc0n74is739ojmkg (no auto-deploy)"
+echo "pushed; now trigger a Render deploy for service ${RENDER_SERVICE_ID:-<RENDER_SERVICE_ID>} (no auto-deploy)"

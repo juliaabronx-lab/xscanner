@@ -1,0 +1,11 @@
+# Weekly dependency update PRs (alerts and security updates are enabled separately in repo settings).
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"            # requirements.txt lives at the repo root
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

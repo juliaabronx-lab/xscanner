@@ -11,9 +11,10 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 
 import net
+import scanpin
 
 SCANNER = os.environ.get("SCANNER_DIR", "/workspace/scanner")
-SCAN_PY = os.path.join(SCANNER, "scan.py")
+SCAN_PY = os.path.join(SCANNER, "scan.py")   # only an offer: used solely if its SHA-256 matches scanpin.EXPECTED_SHA256
 B58_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 CACHE_TTL = 300
 PARTIAL_TTL = 20                   # seconds a partial (RugCheck skipped) live scan is reused
@@ -46,19 +47,23 @@ def load_scan_module():
     """Compiled scan.py, reused until scan.py or config.json changes. NOW is refreshed every call
     so age math stays current. Never writes bytecode. Re-execing the module on every lookup was
     pure overhead (config parse + compile) on the way to the network."""
-    cfg = os.path.join(os.path.dirname(SCAN_PY), "config.json")
     try:
-        sig = (os.path.getmtime(SCAN_PY), os.path.getmtime(cfg) if os.path.exists(cfg) else 0)
+        path, src = scanpin.locate(SCANNER)      # hash-verified bytes, or ScanPinError (fail closed)
+    except scanpin.ScanPinError:
+        _scan_mod["mod"] = _scan_mod["sig"] = None
+        raise LookupError_(503, "The scanner is temporarily unavailable. Please try again later.")
+    cfg = os.path.join(os.path.dirname(path), "config.json")
+    try:
+        sig = (path, scanpin.sha256_bytes(src), os.path.getmtime(cfg) if os.path.exists(cfg) else 0)
     except OSError:
         sig = None
     mod = _scan_mod["mod"]
     if mod is not None and sig == _scan_mod["sig"]:
         mod.NOW = datetime.now(timezone.utc)
         return mod
-    src = open(SCAN_PY, encoding="utf-8").read()
     mod = types.ModuleType("scan_lookup")
-    mod.__file__ = SCAN_PY
-    exec(compile(src, SCAN_PY, "exec"), mod.__dict__)   # __name__ != "__main__" -> main() not run
+    mod.__file__ = path
+    exec(compile(src.decode("utf-8"), path, "exec"), mod.__dict__)   # __name__ != "__main__" -> main() not run
     _scan_mod["mod"], _scan_mod["sig"] = mod, sig
     return mod
 
@@ -83,7 +88,7 @@ def _use_net(S):
 
 def _x_parts(S):
     """analyse_x walks every stored post. The file changes about hourly; reuse the result until then."""
-    path = os.path.join(os.path.dirname(getattr(S, "__file__", "") or SCAN_PY), "x_raw.json")
+    path = os.path.join(os.path.dirname(getattr(S, "__file__", "") or scanpin.REPO_SCAN_PY), "x_raw.json")
     try:
         st = os.stat(path)
         sig = (st.st_mtime_ns, st.st_size)

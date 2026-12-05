@@ -1044,9 +1044,11 @@ def scan_state_public():
 
 
 def _run_scan(args):
-    cmd = [sys.executable if os.environ.get("SCAN_USE_VENV") else "python3", os.path.join(SCANNER, "scan.py"), *args]
     t0 = time.time()
     try:
+        import scanpin
+        scanpin.read_verified(os.path.join(SCANNER, "scan.py"))   # fail closed: only run a scan.py matching the committed SHA-256
+        cmd = [sys.executable if os.environ.get("SCAN_USE_VENV") else "python3", os.path.join(SCANNER, "scan.py"), *args]
         p = subprocess.run(cmd, cwd=SCANNER, capture_output=True, text=True, timeout=SCAN_TIMEOUT)
         if p.stderr:   # hardening: stderr stays in the server log, never in the public scan state
             try: print("scan.py stderr:", p.stderr[-2000:], flush=True)
@@ -1056,7 +1058,7 @@ def _run_scan(args):
     except subprocess.TimeoutExpired:
         _scan.update(returncode=None, error=f"timed out after {SCAN_TIMEOUT}s")
     except Exception as e:
-        _scan.update(returncode=None, error=type(e).__name__)
+        _scan.update(returncode=None, error="scanner integrity check failed" if type(e).__name__ == "ScanPinError" else type(e).__name__)
     finally:
         _scan.update(running=False, finished=datetime.now(MYT).isoformat(timespec="seconds"), duration_s=round(time.time() - t0, 1))
         _lock.release()

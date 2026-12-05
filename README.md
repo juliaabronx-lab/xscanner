@@ -25,3 +25,9 @@ Outside keep-awake, if you stay on the free plan:
 - The paid Render Starter plan does not sleep. That is a hosting change, not something this code turns on.
 
 `SELF_PING=0` disables the in-process ping. `PULSE=0` disables the Pulse worker. `PRICEHIST=0` disables the once-a-minute price snapshot thread.
+
+## Security notes
+
+- Report vulnerabilities privately: <https://github.com/juliaabronx-lab/xscanner/security/advisories/new> (see `SECURITY.md`).
+- `scan.py` is pinned: `scanpin.py` holds the expected SHA-256 and the app only executes a `scan.py` that matches it (the committed `deploy/data/scan.py`, or one offered via `SCANNER_DIR` only if its hash matches). On a mismatch it fails closed and logs the short hash. After an intentional change, run `python3 scanpin.py` and update `EXPECTED_SHA256` in a reviewed commit.
+- `deploy/push-snapshot.sh` prints the Render service id from the `RENDER_SERVICE_ID` environment variable; no service id is stored in the repo.

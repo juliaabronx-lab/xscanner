@@ -14,6 +14,12 @@ from collections import Counter, defaultdict
 WORK = os.path.abspath(sys.argv[1])
 sys.argv = [os.path.join(WORK, "scan.py")] + sys.argv[2:]
 sys.path.insert(0, WORK)
+sys.path.insert(1, os.path.dirname(os.path.abspath(__file__)))
+import scanpin  # noqa: E402
+try:
+    scanpin.read_verified(os.path.join(WORK, "scan.py"))   # fail closed: never import a scan.py that fails its SHA-256 pin
+except scanpin.ScanPinError as _e:
+    print("scan_runner:", _e, file=sys.stderr); sys.exit(3)
 import scan  # noqa: E402  (scan.py copied into WORK; reads config.json / x_raw.json from there)
 
 _sems = defaultdict(lambda: threading.Semaphore(3))

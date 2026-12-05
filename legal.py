@@ -68,7 +68,7 @@ and token logos are shown from their public image hosts. Those services can see 
 <li><b>Sign out everywhere:</b> from the account menu, or change your password, to end every other session.</li></ul>
 <h2>Retention and security</h2><p>Account data is kept until you delete it. Passwords are hashed with argon2id; traffic is HTTPS only (HSTS);
 sign-in is rate-limited against guessing. No system is perfectly secure, so use a unique password.</p>
-<h2>Contact</h2><p>Questions or a security report: open an issue on the project's GitHub page or contact the site operator.</p>"""
+<h2>Contact</h2><p>Questions: contact the site operator. Security reports: please use the project's <a href="https://github.com/juliaabronx-lab/xscanner/security/advisories/new" rel="noopener noreferrer">private vulnerability reporting</a> on GitHub, not a public issue.</p>"""
 
 DISCLAIMER = f"""<h1>Risk disclaimer</h1><p class="muted">Last updated {UPDATED}</p>
 <div class="box"><b>Memecoins are extremely risky.</b> Most new tokens go to zero. Rug pulls, honeypots, bundled supply, fake volume and
@@ -89,10 +89,10 @@ def error_page(status: int) -> HTMLResponse:
     return page(t, f'<h1>{t}</h1><p>{msg}</p><p><a href="/">← Back to the scanner</a> · <a href="/pulse">Pulse</a></p>', status)
 
 
-SECURITY_TXT = """Contact: https://github.com/juliaabronx-lab/xscanner/issues
+SECURITY_TXT = """Contact: https://github.com/juliaabronx-lab/xscanner/security/advisories/new
 Expires: 2027-11-28T00:00:00.000Z
 Preferred-Languages: en
-Policy: https://xscanner-c8jo.onrender.com/terms
+Policy: https://github.com/juliaabronx-lab/xscanner/blob/main/SECURITY.md
 """
 
 

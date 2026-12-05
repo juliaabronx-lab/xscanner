@@ -3,10 +3,10 @@
 # Allow-list only: never copies .ssh, keys, tokens, .venv, logs, pid files, bin/, screenshots or wallet files.
 # Reads /workspace/scanner and /workspace/paper read-only.
 set -euo pipefail
-SRC=/workspace/platform
+SRC=/workspace/platform   # NOTE: scanpin.py (SHA-256 pin for scan.py) must exist here too; bundling it is required
 OUT=${OUT:-/workspace/xscanner-deploy}
 mkdir -p "$OUT/static/vendor" "$OUT/data/img" "$OUT/deploy/data"
-cp -p "$SRC"/{app.py,auth.py,bundle.py,confidence.py,story.py,pricehist.py,seo.py,accounts.py,pulse.py,trader.py,tokenpage.py,sol_rpc.py,net.py,live.py,scan_runner.py,lookup.py,chart.py,images.py,xfeed_ingest.py,papertrade.py,paperbook.py,pace.py,trades_tape.py,safety.py,legal.py,render.yaml,requirements.txt} "$OUT/"
+cp -p "$SRC"/{app.py,auth.py,bundle.py,confidence.py,story.py,pricehist.py,seo.py,accounts.py,pulse.py,trader.py,tokenpage.py,sol_rpc.py,net.py,live.py,scan_runner.py,lookup.py,chart.py,images.py,xfeed_ingest.py,papertrade.py,paperbook.py,pace.py,trades_tape.py,safety.py,legal.py,scanpin.py,render.yaml,requirements.txt} "$OUT/"
 # guard: every local module the app imports must be in the bundle (a missing one crashes the deploy at start-up)
 python3 - "$SRC" "$OUT" <<'PY' || { echo "ABORT: a local module imported by the app is missing from the bundle"; exit 1; }
 import ast, os, sys
@@ -28,6 +28,13 @@ cp -p "$SRC"/data/img/*.webp "$OUT/data/img/" 2>/dev/null || true
 for f in report.json dashboard_data.json scan.py config.json x_raw.json; do
   cp -p "/workspace/scanner/$f" "$OUT/deploy/data/" 2>/dev/null || echo "warn: missing scanner/$f"
 done
+# scan.py is pinned by SHA-256 in scanpin.py (the app refuses to run a different one). Warn if this snapshot differs.
+python3 - "$OUT/deploy/data/scan.py" "$OUT/scanpin.py" <<'PY' || true
+import hashlib, re, sys
+h = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
+pin = re.search(r'EXPECTED_SHA256 = "([0-9a-f]{64})"', open(sys.argv[2]).read())
+if not pin or pin.group(1) != h: print("WARNING: bundled scan.py sha256 is %s but scanpin.py EXPECTED_SHA256 differs; update the pin in a reviewed commit or lookups/live scans will fail closed" % h)
+PY
 cp /workspace/paper/ledger.json "$OUT/deploy/data/ledger.json" 2>/dev/null || echo "warn: missing ledger"
 date -Iseconds > "$OUT/deploy/data/SNAPSHOT_TIME"
 cp -p "$SRC"/deploy/{build-bundle.sh,push-snapshot.sh,github-create-and-push.sh} "$OUT/deploy/"   # deploy scripts
