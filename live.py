@@ -12,6 +12,7 @@ Read-only toward the outside world: GET requests only. No wallets, keys, signing
 """
 import json, os, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 import safety as _safe_net
+import scanpin
 from datetime import datetime, timezone, timedelta
 
 MYT = timezone(timedelta(hours=8))
@@ -88,9 +89,18 @@ def prepare(snapshot_dir, xfeed_path):
     """Create work/serve dirs seeded from the bundled snapshot. Returns (serve_dir, xfeed_path_to_serve)."""
     os.makedirs(WORK, exist_ok=True); os.makedirs(SERVE, exist_ok=True)
     status["published_epoch"] = time.time()   # the bundled snapshot counts as freshly published at startup
-    for f in ("scan.py", "config.json", "x_raw.json"):
+    for f in ("config.json", "x_raw.json"):
         src = os.path.join(snapshot_dir, f)
         if os.path.exists(src): shutil.copy2(src, os.path.join(WORK, f))
+    # scan.py is executed by scan_runner: only a copy whose SHA-256 matches the committed pin is installed (fail closed)
+    wscan = os.path.join(WORK, "scan.py")
+    try:
+        _p, _src = scanpin.locate(snapshot_dir)
+        with open(wscan, "wb") as _f: _f.write(_src)
+    except (scanpin.ScanPinError, OSError):
+        try: os.remove(wscan)
+        except OSError: pass
+        print("live: scan.py failed its integrity check; live scans are disabled until it is fixed", flush=True)
     try:
         status["snapshot_time"] = status["bundle_snapshot_time"] = open(os.path.join(snapshot_dir, "SNAPSHOT_TIME")).read().strip()
     except Exception:

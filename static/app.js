@@ -59,9 +59,9 @@ async function loadFeed(){
   $('#feedCount').textContent=`${d.count} of ${d.total} coins`;
   $$('#feed th').forEach(th=>{th.classList.toggle('sorted',th.dataset.s===sort.k);th.textContent=th.textContent.replace(/ [▲▼]$/,'')+(th.dataset.s===sort.k?(sort.desc?' ▼':' ▲'):'')});
   $('#feed tbody').innerHTML=d.coins.length?d.coins.map(c=>`<tr data-m="${esc(c.mint)}">
-    <td><span class="score ${tierCls(c.score)}">${c.score??'—'}</span></td>
+    <td><span class="score ${tierCls(c.score)}">${esc(c.score??'—')}</span></td>
     <td class="sym">${tokImg(c.mint,c.symbol,'tava')}<b>$${esc(c.symbol)}</b> ${c.pump?'<span class="pill pur">pump</span>':''}<small>${esc(c.name)}</small></td>
-    <td><span class="pill ${c.tier==='look'?'grn':c.tier==='watch'?'amb':'red'}">${c.status||c.tier}</span></td>
+    <td><span class="pill ${c.tier==='look'?'grn':c.tier==='watch'?'amb':'red'}">${esc(c.status||c.tier)}</span></td>
     <td>${usd(c.mcap)}</td><td>${usd(c.liq)}</td><td>${usd(c.vol24)}</td><td>${pct(c.pc1)}</td><td>${pct(c.pc24)}</td>
     <td>${ageTxt(c.age_h)}</td>
     <td>${c.paid_share!=null?`<span class="${c.paid_shilled?'dn':''}">${Math.round(c.paid_share*100)}%</span>`:'—'}</td>
@@ -103,7 +103,7 @@ function cardHTML(c){
   const fl=c.flags||[];
   const chips=fl.slice(0,3).map(f=>`<span class="pill ${flagCls(f)}" title="${esc(f)}">${esc(f.length>22?f.slice(0,22)+'…':f)}</span>`).join('')+(fl.length>3?`<span class="pill">+${fl.length-3}</span>`:'');
   return `<article class="tcard ${c.status==='blocked'?'blocked':''}" data-m="${esc(c.mint)}" tabindex="0">
-    <div class="tthumb">${tokImg(c.mint,c.symbol)}<span class="score ${tierCls(c.score)} tbadge" title="Score ${c.score}/100">${c.score??'—'}</span>${c.pump?'<span class="pill pur tpump">pump</span>':''}</div>
+    <div class="tthumb">${tokImg(c.mint,c.symbol)}<span class="score ${tierCls(c.score)} tbadge" title="Score ${esc(c.score)}/100">${esc(c.score??'—')}</span>${c.pump?'<span class="pill pur tpump">pump</span>':''}</div>
     <div class="tbody"><div class="tname" title="${esc(c.name)}">${esc(c.name||c.symbol)}</div>
     <div class="trow"><b class="ttick">$${esc(c.symbol)}</b><span class="tca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" title="Copy CA" aria-label="Copy contract address">⧉</button></span></div>
     <div class="tmc"><span class="muted">MC</span> <b data-n="mcap">${usd(c.mcap)}</b> <span class="muted">· Liq</span> ${usd(c.liq)}</div>
@@ -140,15 +140,15 @@ function bundleHTML(c){
   const word={flagged:b.reason&&b.reason.startsWith('Concentrated')?'CONCENTRATED':'BUNDLE',elevated:'Bundle risk',unavailable:'Check unavailable',ok:'Passed'}[b.status]||b.status;
   const f=b.fund&&b.fund.resolved?`${b.fund.largest} of ${b.fund.resolved} checked top holders share one creator wallet`:'RPC funding check not available';
   return `<h3>Bundle / insider check <span class="pill ${lvl}">${esc(word)}</span></h3><p class="muted" style="margin:4px 0">${esc(b.reason||'')}${b.status==='unavailable'?' — missing data is never counted as safe.':''}</p>
-   <div class="kv"><div><span>${esc(clusterLabel(b))}</span>${b.linked_wallets??'—'}${b.basis&&b.linked_wallets?` <small class="muted">(${esc(b.basis)})</small>`:''}</div><div><span>Share held by cluster</span>${b.share_pct!=null?b.share_pct+'%':(b.linked_wallets?'<span title="RugCheck reports more than 100% of supply for these wallets, so the share is not credible">unknown</span>':'—')}</div><div><span>Insider networks</span>${b.networks??'—'}</div>
-   <div><span>Top 10 (ex-pool)</span>${b.top10_ex_lp!=null&&b.status!=='unavailable'?b.top10_ex_lp+'%':'—'}</div><div><span>Insider top holders</span>${b.insider_top_holders??'—'}</div><div><span>On-chain funding</span><small>${esc(f)}</small></div></div>`;
+   <div class="kv"><div><span>${esc(clusterLabel(b))}</span>${esc(b.linked_wallets??'—')}${b.basis&&b.linked_wallets?` <small class="muted">(${esc(b.basis)})</small>`:''}</div><div><span>Share held by cluster</span>${b.share_pct!=null?esc(b.share_pct)+'%':(b.linked_wallets?'<span title="RugCheck reports more than 100% of supply for these wallets, so the share is not credible">unknown</span>':'—')}</div><div><span>Insider networks</span>${esc(b.networks??'—')}</div>
+   <div><span>Top 10 (ex-pool)</span>${b.top10_ex_lp!=null&&b.status!=='unavailable'?esc(b.top10_ex_lp)+'%':'—'}</div><div><span>Insider top holders</span>${esc(b.insider_top_holders??'—')}</div><div><span>On-chain funding</span><small>${esc(f)}</small></div></div>`;
 }
 function confHTML(c){
   const d=c.data_confidence; if(!d)return '';
   const lvl=d.level==='high'?'grn':d.level==='medium'?'amb':'red';
   const fmt=v=>typeof v==='boolean'?(v?'set':'none'):typeof v==='number'?(Math.abs(v)>=1000?Math.round(v).toLocaleString():+v.toPrecision(4)):esc(v);
-  const rows=Object.values(d.fields||{}).map(f=>`<tr><td>${esc(f.label)}</td><td><span class="pill ${f.status==='agree'?'grn':f.status==='single'?'':'amb'}">${f.status==='agree'?'sources agree':f.status}</span></td><td class="muted" style="font-size:11px">${Object.entries(f.values||{}).map(([k,v])=>esc(k)+' '+fmt(v)).join(' · ')||'no source'}</td></tr>`).join('');
-  return `<h3>Data confidence <span class="pill ${lvl}">${esc(d.label)} · ${d.score}/100</span></h3>
+  const rows=Object.values(d.fields||{}).map(f=>`<tr><td>${esc(f.label)}</td><td><span class="pill ${f.status==='agree'?'grn':f.status==='single'?'':'amb'}">${esc(f.status==='agree'?'sources agree':f.status)}</span></td><td class="muted" style="font-size:11px">${Object.entries(f.values||{}).map(([k,v])=>esc(k)+' '+fmt(v)).join(' · ')||'no source'}</td></tr>`).join('');
+  return `<h3>Data confidence <span class="pill ${lvl}">${esc(d.label)} · ${esc(d.score)}/100</span></h3>
    ${(()=>{const pw={...(d.warnings||{}),...(d.problems||{})};return Object.keys(pw).length?`<p class="amb-note" style="margin:4px 0;color:#f5a524">⚠ ${Object.entries(pw).map(([k,v])=>'<b>'+esc(k)+'</b>: '+esc(v)).join(' · ')}</p>`:''})()}
    <p class="muted" style="margin:4px 0">${d.uncertain&&d.uncertain.length?'Shaky: '+esc(d.uncertain.join(', '))+'.':'Key fields agree across sources.'} Sources: ${esc((d.sources||[]).join(', ')||'none yet')}.</p>
    <table class="conf"><tbody>${rows}</tbody></table>`;
@@ -158,10 +158,10 @@ async function openCoin(mint,pre){
   const c=pre||await api('/api/coins/'+encodeURIComponent(mint)); const lk=c.lookup||null; const rc=c.rugcheck||{},x=c.x||{},p=c.parts||{};
   const tierWord=c.score>=65?'Worth a look':c.score>=50?'Watch':'Skip';
   const part=(l,v,m)=>`<div style="margin:6px 0"><div class="hrow"><span class="muted">${l}</span><span>${v??0} / ${m}</span></div><div class="bar"><i style="width:${(v||0)/m*100}%"></i></div></div>`;
-  $('#dBody').innerHTML=`<div class="dhead">${tokImg(c.mint,c.symbol,'dimg')}<div style="min-width:0"><div class="hrow"><h2 style="margin:0">$${esc(c.symbol)} <span class="score ${tierCls(c.score)}">${c.score}</span> <small class="muted" style="font-size:13px" id="dVerdict">${esc(c.verdict||(c.status==='blocked'?'Blocked (hard flag)':tierWord))}</small></h2></div>
+  $('#dBody').innerHTML=`<div class="dhead">${tokImg(c.mint,c.symbol,'dimg')}<div style="min-width:0"><div class="hrow"><h2 style="margin:0">$${esc(c.symbol)} <span class="score ${tierCls(c.score)}">${esc(c.score)}</span> <small class="muted" style="font-size:13px" id="dVerdict">${esc(c.verdict||(c.status==='blocked'?'Blocked (hard flag)':tierWord))}</small></h2></div>
    <div class="muted">${esc(c.name)} · ${esc(c.dex)} ${c.pump?'· pump.fun':''}</div>
    <div class="tca dca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" onclick="copyCa(this.dataset.cp,this)" title="Copy CA">⧉ Copy CA</button></div></div></div>
-   ${lk?`<div class="lkbadge ${lk.source==='live'?'live':'rep'}">${lk.source==='live'?'● Live scan':'● From latest report'}${lk.cached?` · cached ${lk.cache_age_s}s ago`:''}${lk.partial?' · partial (RugCheck was slow; re-scored on the next view)':''}${lk.scored_at?' · scored '+new Date(lk.scored_at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':''}${lk.source==='live'&&!lk.x_available?' · X / paid-shill data unavailable':''}</div>`:''}
+   ${lk?`<div class="lkbadge ${lk.source==='live'?'live':'rep'}">${lk.source==='live'?'● Live scan':'● From latest report'}${lk.cached?` · cached ${esc(lk.cache_age_s)}s ago`:''}${lk.partial?' · partial (RugCheck was slow; re-scored on the next view)':''}${lk.scored_at?' · scored '+new Date(lk.scored_at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':''}${lk.source==='live'&&!lk.x_available?' · X / paid-shill data unavailable':''}</div>`:''}
    ${lk?.copy_of?`<div class="lkbadge warn">Looks like a copycat of $${esc(lk.copy_of.symbol)} (${usd(lk.copy_of.mcap)} mcap)</div>`:''}
    ${chartBlockHTML()}
    <h3 style="margin-top:12px">The story</h3><p class="story">${esc(c.story||'No story available yet for this coin.')}</p>
@@ -169,18 +169,18 @@ async function openCoin(mint,pre){
    ${part('X narrative',p.x,40)}${part('Market',p.market,35)}${part('Safety',p.safety,25)}
    ${bundleHTML(c)}${confHTML(c)}
    <div class="kv"><div><span>MCap</span>${usd(c.mcap)}</div><div><span>Liquidity</span>${usd(c.liq)}</div><div><span>Vol 24h</span>${usd(c.vol24)}</div>
-   <div><span>5m / 1h / 24h</span>${pct(c.pc5)} ${pct(c.pc1)} ${pct(c.pc24)}</div><div><span>Buys/sells 5m</span>${c.buys5??'—'} / ${c.sells5??'—'}</div><div><span>Buys/sells 1h</span>${c.buys1h??'—'} / ${c.sells1h??'—'}</div>
-   <div><span>Age</span>${ageTxt(c.age_h)}</div><div><span>Fees est (SOL)</span>${c.fees_est??'—'}</div><div><span>Boosts · copycats</span>${c.boosts??0} · ${c.copycats??0}</div></div>
+   <div><span>5m / 1h / 24h</span>${pct(c.pc5)} ${pct(c.pc1)} ${pct(c.pc24)}</div><div><span>Buys/sells 5m</span>${esc(c.buys5??'—')} / ${esc(c.sells5??'—')}</div><div><span>Buys/sells 1h</span>${esc(c.buys1h??'—')} / ${esc(c.sells1h??'—')}</div>
+   <div><span>Age</span>${ageTxt(c.age_h)}</div><div><span>Fees est (SOL)</span>${esc(c.fees_est??'—')}</div><div><span>Boosts · copycats</span>${esc(c.boosts??0)} · ${esc(c.copycats??0)}</div></div>
    <h3>Risk radar</h3>${radarSVG(c.risk,240)}
    <h3>Flags</h3><div class="flaglist">${(c.flags||[]).map(f=>`<div><span class="pill ${flagCls(f)}">●</span>${esc(f)}</div>`).join('')||'<div class="muted">none</div>'}</div>
-   <h3 style="margin-top:14px">X</h3><div class="kv"><div><span>Mentions</span>${x.mentions??'—'}</div><div><span>Organic / paid accts</span>${x.organic_authors??'—'} / ${x.shill_authors??'—'}</div><div><span>Paid share</span>${x.shill_share!=null?Math.round(x.shill_share*100)+'%':'—'}</div>
-   <div><span>Velocity now / avg</span>${c.vel?.last??'—'} / ${c.vel?.prev_avg??'—'}</div><div><span>Organic followers</span>${x.organic_followers??'—'}</div><div><span>Phishing posts</span>${x.phishing??'—'}</div></div>
-   ${x.shill_reasons&&Object.keys(x.shill_reasons).length?`<div>${Object.entries(x.shill_reasons).map(([k,v])=>`<span class="pill red">${esc(k)}: ${v}</span>`).join('')}</div>`:''}
+   <h3 style="margin-top:14px">X</h3><div class="kv"><div><span>Mentions</span>${esc(x.mentions??'—')}</div><div><span>Organic / paid accts</span>${esc(x.organic_authors??'—')} / ${esc(x.shill_authors??'—')}</div><div><span>Paid share</span>${x.shill_share!=null?Math.round(x.shill_share*100)+'%':'—'}</div>
+   <div><span>Velocity now / avg</span>${esc(c.vel?.last??'—')} / ${esc(c.vel?.prev_avg??'—')}</div><div><span>Organic followers</span>${esc(x.organic_followers??'—')}</div><div><span>Phishing posts</span>${esc(x.phishing??'—')}</div></div>
+   ${x.shill_reasons&&Object.keys(x.shill_reasons).length?`<div>${Object.entries(x.shill_reasons).map(([k,v])=>`<span class="pill red">${esc(k)}: ${esc(v)}</span>`).join('')}</div>`:''}
    ${(x.shill_accts||c.paid_accounts||[]).length?`<p class="muted">Paid accounts: ${(x.shill_accts||c.paid_accounts).slice(0,12).map(a=>'@'+esc(typeof a==='string'?a:a.username||JSON.stringify(a))).join(', ')}</p>`:''}
    ${c.narrative?`<h3>Hourly X mentions</h3>${spark(c.narrative.series)}`:''}
    <p style="margin:10px 0"><a class="primary" style="display:inline-block;text-decoration:none" href="/token/${esc(c.mint)}" data-m="${esc(c.mint)}" onclick="if(window.openToken){closeDrawer();openToken(this.dataset.m);return false}">Open trader page →</a></p>
-   <h3 style="margin-top:14px">RugCheck</h3><div class="kv"><div><span>Score</span>${rc.score??'—'}</div><div><span>Top10 / top1</span>${rc.top10??'—'}% / ${rc.top1??'—'}%</div><div><span>Holders</span>${rc.holders??'—'}</div>
-   <div><span>RugCheck bundle</span>${rc.bundle_pct??'—'}% (${rc.bundle_wallets??'—'} wallets)</div><div><span>Insider networks</span>${rc.insider_networks??'—'}</div><div><span>Creator rugged</span>${rc.creator_rugged??'—'}</div>
+   <h3 style="margin-top:14px">RugCheck</h3><div class="kv"><div><span>Score</span>${esc(rc.score??'—')}</div><div><span>Top10 / top1</span>${esc(rc.top10??'—')}% / ${esc(rc.top1??'—')}%</div><div><span>Holders</span>${esc(rc.holders??'—')}</div>
+   <div><span>RugCheck bundle</span>${esc(rc.bundle_pct??'—')}% (${esc(rc.bundle_wallets??'—')} wallets)</div><div><span>Insider networks</span>${esc(rc.insider_networks??'—')}</div><div><span>Creator rugged</span>${esc(rc.creator_rugged??'—')}</div>
    <div><span>Mint auth</span>${rc.mint_auth?'ON':'off'}</div><div><span>Freeze auth</span>${rc.freeze_auth?'ON':'off'}</div><div><span>Launchpad</span>${esc(rc.launchpad??'—')}</div></div>
    ${(rc.risks||[]).length?`<div>${rc.risks.map(r=>`<span class="pill amb">${esc(typeof r==='string'?r:r.name||JSON.stringify(r))}</span>`).join('')}</div>`:''}
    <h3 style="margin-top:14px">Links</h3><p>${c.url&&/^https:\/\//i.test(c.url)?`<a href="${esc(c.url)}" target="_blank" rel="noopener">DexScreener</a> · `:''}<a href="https://rugcheck.xyz/tokens/${esc(c.mint)}" target="_blank" rel="noopener">RugCheck</a>${(c.organic_examples||[]).map((u,i)=>` · <a href="${esc(u)}" target="_blank" rel="noopener">organic post ${i+1}</a>`).join('')}</p>
@@ -216,14 +216,14 @@ async function loadNarr(){
 
 async function loadRisk(){
   riskData=await api('/api/risk'); const d=riskData,keys=d.axes;
-  $('#radarSel').innerHTML=d.coins.map(c=>`<option value="${esc(c.mint)}">$${esc(c.symbol)} (${c.score})</option>`).join('');
+  $('#radarSel').innerHTML=d.coins.map(c=>`<option value="${esc(c.mint)}">$${esc(c.symbol)} (${esc(c.score)})</option>`).join('');
   drawRadar();
   const mx=Math.max(1,d.coins.length);
   $('#flagBars').innerHTML=keys.map(k=>`<div style="margin:9px 0"><div class="hrow"><span>${AXES[k]}</span><span class="muted">${d.flag_counts[k]} / ${d.coins.length}</span></div><div class="bar"><i style="width:${d.flag_counts[k]/mx*100}%;background:linear-gradient(90deg,#ffb547,#ff5c7a)"></i></div></div>`).join('');
   const col=v=>`background:rgba(255,92,122,${.08+v*.75});color:${v>.5?'#fff':'#e6e9f2'}`;
   $('#heat').className='heat';
   $('#heat').innerHTML=`<thead><tr><th>Coin</th><th>Score</th>${keys.map(k=>`<th>${AXES[k]}</th>`).join('')}</tr></thead><tbody>`+
-    d.coins.map(c=>`<tr data-m="${esc(c.mint)}"><td><b>$${esc(c.symbol)}</b></td><td><span class="score ${tierCls(c.score)}">${c.score}</span></td>${keys.map(k=>`<td class="c" style="${col(c.risk[k])}">${Math.round(c.risk[k]*100)}</td>`).join('')}</tr>`).join('')+'</tbody>';
+    d.coins.map(c=>`<tr data-m="${esc(c.mint)}"><td><b>$${esc(c.symbol)}</b></td><td><span class="score ${tierCls(c.score)}">${esc(c.score)}</span></td>${keys.map(k=>`<td class="c" style="${col(c.risk[k])}">${Math.round(c.risk[k]*100)}</td>`).join('')}</tr>`).join('')+'</tbody>';
   $$('#heat tbody tr').forEach(tr=>tr.onclick=()=>openCoin(tr.dataset.m));
 }
 function drawRadar(){const c=riskData?.coins.find(c=>c.mint===$('#radarSel').value);if(!c){$('#radar').innerHTML='<div class="muted">No coins.</div>';return}
@@ -298,7 +298,7 @@ $('#scanBtn').onclick=async()=>{
   if(!r.started){banner('A scan is already running.','');}
   else banner('Scan started — DexScreener + RugCheck refresh, reusing the last X data…','');
   let s; do{await new Promise(r=>setTimeout(r,1500)); s=await pollScan()}while(s.running);
-  banner(s.error?`Scan failed: ${esc(s.error)}<pre>${esc(s.output)}</pre>`:`Scan finished in ${s.duration_s}s. Data reloaded.`, s.error?'err':'ok');
+  banner(s.error?`Scan failed: ${esc(s.error)}<pre>${esc(s.output)}</pre>`:`Scan finished in ${esc(s.duration_s)}s. Data reloaded.`, s.error?'err':'ok');
   refresh();
 };
 
@@ -361,8 +361,8 @@ async function runLookup(raw){
     }
     if(!ok){sMsg('DexScreener is busy right now. Please try the scan again in a moment.','warn');return}
     const lk=j.lookup||{};
-    sMsg(tokImg(mint,j.symbol,'savatar')+(lk.source==='live'?`<b>$${esc(j.symbol)}</b> scored <b>${j.score}</b>/100 in a live scan${lk.cached?' (cached)':''}${lk.stale?' (a moment ago)':''}. ${lk.x_available?'':'X / paid-shill data isn\'t available for live lookups.'}`
-      :`<b>$${esc(j.symbol)}</b> is already in the latest scan report (score ${j.score}).`),'ok');
+    sMsg(tokImg(mint,j.symbol,'savatar')+(lk.source==='live'?`<b>$${esc(j.symbol)}</b> scored <b>${esc(j.score)}</b>/100 in a live scan${lk.cached?' (cached)':''}${lk.stale?' (a moment ago)':''}. ${lk.x_available?'':'X / paid-shill data isn\'t available for live lookups.'}`
+      :`<b>$${esc(j.symbol)}</b> is already in the latest scan report (score ${esc(j.score)}).`),'ok');
     openCoin(mint,j);
   }catch(e){sMsg('Network error — try again.','err')}
   finally{btn.disabled=false;btn.textContent='Scan CA'}

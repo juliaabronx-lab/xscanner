@@ -439,7 +439,7 @@ function fillBook(){
       <td class="pb-mini"><button type="button" data-sellnow="${esc(p.mint)}" data-pct="25">25%</button><button type="button" data-sellnow="${esc(p.mint)}" data-pct="50">50%</button><button type="button" data-sellnow="${esc(p.mint)}" data-pct="100">100%</button><button type="button" class="linkbtn" data-sharepos="${esc(p.mint)}">Card</button></td></tr>`}).join('')+`</tbody></table></div>`
     :'<p class="muted">No open paper positions. Open a token and use the Paper trade panel.</p>';
   const orders=a.orders||[];
-  document.getElementById('bkOrd').innerHTML=orders.length?orders.map(o=>`<div class="pb-ord"><span><a href="/token/${esc(o.mint)}" data-tok="${esc(o.mint)}">$${esc(o.symbol||'?')}</a> ${o.side} @ ${pxTxt(o.limit_px)} · ${o.side==='buy'?solTxt(o.sol):fmtQty(o.qty)} · ${when(o.created_at)}${o.last_error?`<br><small class="dn">${esc(o.last_error)}</small>`:''}</span><button type="button" class="linkbtn" data-cancel="${esc(o.id)}">Cancel</button></div>`).join('')
+  document.getElementById('bkOrd').innerHTML=orders.length?orders.map(o=>`<div class="pb-ord"><span><a href="/token/${esc(o.mint)}" data-tok="${esc(o.mint)}">$${esc(o.symbol||'?')}</a> ${esc(o.side)} @ ${pxTxt(o.limit_px)} · ${o.side==='buy'?solTxt(o.sol):fmtQty(o.qty)} · ${when(o.created_at)}${o.last_error?`<br><small class="dn">${esc(o.last_error)}</small>`:''}</span><button type="button" class="linkbtn" data-cancel="${esc(o.id)}">Cancel</button></div>`).join('')
     :'<p class="muted">No resting limits.</p>';
   paintCal();
   const trades=(a.trades||[]).slice().reverse().slice(0,80);
