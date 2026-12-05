@@ -22,6 +22,7 @@ if miss: print("missing from bundle:", ", ".join(sorted(miss))); sys.exit(1)
 PY
 rm -rf "$OUT/static" && mkdir -p "$OUT/static"
 cp -rp "$SRC"/static/. "$OUT/static/"   # whole front end (html/js/css/fonts/vendor); no secrets live in static/
+[ -f "$SRC/NOTICE" ] && cp -p "$SRC/NOTICE" "$OUT/NOTICE"   # third-party notices (TradingView Lightweight Charts, Apache-2.0); static/vendor/*LICENSE* ship with static/
 cp -p "$SRC"/data/{x_feed.json,xfeed_queries.json,img_cache.json} "$OUT/data/"
 cp -p "$SRC"/data/img/*.webp "$OUT/data/img/" 2>/dev/null || true
 # snapshot of Advisor's scanner (read-only copy). scan.py+config.json+x_raw.json let the CA lookup score coins.
