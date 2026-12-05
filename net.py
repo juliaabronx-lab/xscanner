@@ -8,6 +8,7 @@ After HTTP 429 or 503 the host is cooled down; we do not retry it in a loop.
 Read-only. No keys, signing, or trading.
 """
 import json, threading, time, urllib.request
+import safety as _safe_net
 from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
@@ -136,8 +137,8 @@ def _fetch(url, timeout, headers):
     stats["fetches"] += 1
     req = Request(url, headers=headers or {"Accept": "application/json", "User-Agent": "xScanner"})
     try:
-        # Attribute lookup, not a name bound at import, so pace.install() is in the path.
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        # urllib.request.urlopen is looked up at call time inside safety.urlopen, so pace.install() stays in the path.
+        with _safe_net.urlopen(req, timeout=timeout) as r:
             raw = r.read()
             code = getattr(r, "status", 200) or 200
     except HTTPError as e:

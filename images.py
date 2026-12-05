@@ -13,7 +13,7 @@ Both servers (8787/8788) share the files; writes are atomic. Upstream calls are 
 Failed lookups are negative-cached only when every source answered with no image (not on 429/errors);
 NEG_TTL is 30 minutes. Placeholder URLs such as missing.png are ignored.
 """
-import hashlib, io, ipaddress, json, os, re, socket, threading, time, urllib.error, urllib.parse, urllib.request
+import hashlib, http.client, io, ipaddress, json, os, re, socket, threading, time, urllib.error, urllib.parse, urllib.request
 from collections import deque
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +27,10 @@ META_N, META_WIN = 20, 60   # metadata (DexScreener/GT/pump/RugCheck) calls per 
 DL_N = 40                   # image downloads per minute per process
 MAX_BYTES = 4 * 1024 * 1024
 SIZE = 256
+MAX_PIXELS = 16_000_000     # refuse to decode anything bigger (decompression bombs)
+PIL_FORMATS = ["PNG", "JPEG", "GIF", "WEBP", "BMP", "MPO"]
+NEG_MAX = 4000              # at most this many "no image" entries are kept in the persisted map
+INFLIGHT_MAX = 2000
 GT_BACKOFF_S = 600          # skip GeckoTerminal for 10 min after a 429
 
 os.makedirs(IMG_DIR, exist_ok=True)
@@ -63,6 +67,9 @@ def _load():
 def _save_entry(mint, entry):
     with _lock:
         d = dict(_load()); d[mint] = entry
+        neg = [k for k, v in d.items() if isinstance(v, dict) and not v.get("url")]
+        if len(neg) > NEG_MAX:                  # bounded negative cache: drop the oldest "no image" rows
+            for k in sorted(neg, key=lambda k: d[k].get("ts", 0))[:len(neg) - NEG_MAX]: d.pop(k, None)
         tmp = f"{CACHE_PATH}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(d, f, indent=0, sort_keys=True)
         os.replace(tmp, CACHE_PATH)
@@ -80,6 +87,27 @@ def has_file(mint): return os.path.exists(file_path(mint))
 
 # ---------------------------------------------------------------- HTTP helpers
 _EGRESS_NET = ipaddress.ip_network("198.18.0.0/15")
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")
+_SIX_TO_4 = ipaddress.ip_network("2002::/16")
+_TEREDO = ipaddress.ip_network("2001::/32")
+
+
+def _public_ip(ip):
+    """True only for a globally routable address. IPv6 forms that wrap an IPv4 address (v4-mapped, NAT64, 6to4, Teredo,
+    IPv4-compatible) are judged by the address inside them, so ::ffff:127.0.0.1 or 64:ff9b::7f00:1 are not 'public'."""
+    try:
+        ip = ipaddress.ip_address(ip) if not isinstance(ip, (ipaddress.IPv4Address, ipaddress.IPv6Address)) else ip
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None: return _public_ip(ip.ipv4_mapped)
+        if ip in _NAT64: return _public_ip(ipaddress.IPv4Address(ip.packed[-4:]))
+        if ip in _NAT64_LOCAL or ip in _TEREDO: return False
+        if ip in _SIX_TO_4: return _public_ip(ipaddress.IPv4Address(ip.packed[2:6]))
+        if ip.packed[:12] == b"\x00" * 12: return False          # IPv4-compatible ::a.b.c.d (and ::, ::1)
+    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
+                or ip.is_unspecified or getattr(ip, "is_site_local", False)) and ip.is_global
 
 
 def _is_ip_literal(h):
@@ -98,7 +126,7 @@ def _safe_url(u):
         for info in socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == "https" else 80)):
             ip = ipaddress.ip_address(info[4][0])
             if ip in _EGRESS_NET and not _is_ip_literal(p.hostname): continue   # box egress fake-DNS range
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast: return None
+            if not _public_ip(ip): return None
     except Exception:
         return None
     return u
@@ -110,7 +138,40 @@ class _SafeRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_opener = urllib.request.build_opener(_SafeRedirect)
+_PROXIED = any(os.environ.get(k) for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"))
+
+
+def _check_peer(conn):
+    """Connected-peer re-check (DNS answers can change between the lookup in _safe_url and the connect). Skipped behind a proxy."""
+    if _PROXIED or getattr(conn, "_tunnel_host", None): return
+    try: ip = ipaddress.ip_address(conn.sock.getpeername()[0])
+    except Exception: return
+    if ip in _EGRESS_NET and not _is_ip_literal(conn.host): return        # box egress fake-DNS range
+    if not _public_ip(ip):
+        try: conn.sock.close()
+        except Exception: pass
+        raise OSError("blocked peer address")
+
+
+class _GuardHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        super().connect(); _check_peer(self)
+
+
+class _GuardHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self):
+        super().connect(); _check_peer(self)
+
+
+class _HTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req): return self.do_open(_GuardHTTPConnection, req)
+
+
+class _HTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req): return self.do_open(_GuardHTTPSConnection, req, context=self._context)
+
+
+_opener = urllib.request.build_opener(_SafeRedirect, _HTTPHandler, _HTTPSHandler)
 
 
 def _get(url, timeout=8, limit=MAX_BYTES, accept="application/json"):
@@ -277,7 +338,8 @@ def _download1(url):
     if not _budget(_dl_q, DL_N): raise RuntimeError("budget")
     data, ct = _get(u, timeout=12, accept="image/*")
     from PIL import Image
-    im = Image.open(io.BytesIO(data))
+    im = Image.open(io.BytesIO(data), formats=PIL_FORMATS)       # header only; unknown / exotic formats are refused
+    if im.width * im.height > MAX_PIXELS: raise ValueError("image too large (pixels)")
     im.seek(0)
     im = im.convert("RGBA")
     w, h = im.size; s = min(w, h)
@@ -305,7 +367,10 @@ def resolve(mint, sym=None, ds_hint=None, gt_hint=None):
     if has_file(mint): return entry(mint) or {"src": "file"}
     e = entry(mint)
     if e and not e.get("url") and time.time() - e.get("ts", 0) < NEG_TTL: return None
-    with _inflight_lock: lk = _inflight.setdefault(mint, threading.Lock())
+    with _inflight_lock:
+        if len(_inflight) > INFLIGHT_MAX:       # bounded: forget locks nobody holds
+            for k in [k for k, v in _inflight.items() if not v.locked()][:INFLIGHT_MAX // 2]: _inflight.pop(k, None)
+        lk = _inflight.setdefault(mint, threading.Lock())
     with lk:
         if has_file(mint): return entry(mint)
         cands, incomplete, dl_fail = [], False, False
@@ -385,7 +450,7 @@ PALETTE = ["#9b6bff", "#14f195", "#ff5c7a", "#ffb547", "#2ee59d", "#4da3ff", "#f
 
 def avatar_svg(mint, sym=None):
     sym = re.sub(r"[^A-Za-z0-9]", "", (sym or (entry(mint) or {}).get("sym") or mint or "?"))[:2].upper() or "?"
-    h = int(hashlib.sha1((mint or "").encode()).hexdigest(), 16)
+    h = int(hashlib.sha1((mint or "").encode(), usedforsecurity=False).hexdigest(), 16)
     a, b = PALETTE[h % len(PALETTE)], PALETTE[(h // 7) % len(PALETTE)]
     if a == b: b = "#1b1430"
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'

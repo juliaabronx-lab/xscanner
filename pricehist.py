@@ -13,6 +13,7 @@ History is persisted to disk (LIVE_DIR) and seeded from deploy/data/seed_caches.
 the charts. Never blocks a request: everything here is in-memory; the only network calls run on the tracker thread.
 """
 import json, os, re, threading, time, urllib.error, urllib.request
+import safety as _safe_net
 
 LIVE_DIR = os.environ.get("LIVE_DIR", "/tmp/xscanner-live")
 STORE = os.environ.get("PRICEHIST_CACHE", os.path.join(LIVE_DIR, "pricehist.json"))
@@ -152,7 +153,7 @@ def _jup_prices(mints, timeout=8):
     out = {}
     for i in range(0, len(mints), 50):
         url = JUP + ",".join(mints[i:i + 50])
-        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+        with _safe_net.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
             d = json.loads(r.read().decode())
         for m, v in (d or {}).items():
             p = _num((v or {}).get("usdPrice")) if isinstance(v, dict) else None

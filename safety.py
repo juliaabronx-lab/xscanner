@@ -5,11 +5,18 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
+import math
 import os
 import re
+import socket
 import threading
 import time
+import urllib.parse
+import urllib.request
 from typing import Optional
+
+_log = logging.getLogger("xscanner.safety")
 
 # ------------------------------------------------------------------------------------------------ client IP
 
@@ -43,6 +50,89 @@ def ip_from(headers, peer: Optional[str]) -> tuple[str, str]:
         ip = _valid_ip(headers.get("cf-connecting-ip") or "")
         if ip: return ip, "cf"
     return (peer or "unknown"), "peer"
+
+
+def client_key(headers, peer: Optional[str]) -> str:
+    """Bucket key for throttles that must not be dodged by forging headers.
+
+    Behind Cloudflare (CF-Connecting-IP is trusted) each visitor gets their own bucket. Anything else that carries an
+    X-Forwarded-For header but no trusted CF address is one shared bucket, so rotating XFF values never buys a fresh quota.
+    A direct peer (no proxy headers) is keyed by its socket address."""
+    ip, src = ip_from(headers, peer)
+    if src == "cf": return ip
+    if (headers.get("x-forwarded-for") or headers.get("forwarded") or "").strip(): return "xff-shared"
+    return ip
+
+
+def env_flag(name: str, default: bool) -> bool:
+    """Boolean env var. Unset/empty -> default. Only 0/false/no/off turn a default-on flag off."""
+    v = _env(name).lower()
+    if not v: return default
+    if default: return v not in ("0", "false", "no", "off")
+    return v in ("1", "true", "yes", "on")
+
+
+def public_readonly() -> bool:
+    """PUBLIC_READONLY is ON unless explicitly set to 0/false/no/off."""
+    return env_flag("PUBLIC_READONLY", True)
+
+
+def cross_site(headers, host: Optional[str] = None) -> bool:
+    """True when the browser says this request was started by another site (Sec-Fetch-Site cross-site / same-site) or the
+    Origin header names a different host. Requests with neither header (curl, the agent box) are not cross-site."""
+    sfs = (headers.get("sec-fetch-site") or "").strip().lower()
+    if sfs in ("cross-site", "same-site"): return True
+    origin = (headers.get("origin") or "").strip()
+    if origin and origin.lower() != "null":
+        try: oh = urllib.parse.urlparse(origin).netloc.lower()
+        except Exception: return True
+        h = (host or headers.get("host") or "").strip().lower()
+        return bool(oh) and bool(h) and oh != h
+    if origin.lower() == "null": return True
+    return False
+
+
+def valid_px(v) -> Optional[float]:
+    """A caller-supplied price hint: finite and 0 < px < 1e12, else None (ignored)."""
+    try: x = float(v)
+    except (TypeError, ValueError): return None
+    return x if math.isfinite(x) and 0 < x < 1e12 else None
+
+
+def to_int(v, default: int = 0, lo: int = 0, hi: int = 10**12) -> int:
+    """Coerce an ingested metric to a bounded int (bool, NaN, inf, strings -> default)."""
+    if isinstance(v, bool): return default
+    try: x = float(v)
+    except (TypeError, ValueError): return default
+    if not math.isfinite(x): return default
+    return max(lo, min(hi, int(x)))
+
+
+_X_HOSTS = ("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")
+
+
+def x_url(v, n: int = 300):
+    """Only https links on x.com / twitter.com survive (ingested post / profile URLs)."""
+    u = clean_url(v, n)
+    if not u: return None
+    try: p = urllib.parse.urlparse(u)
+    except Exception: return None
+    if p.scheme.lower() != "https" or (p.hostname or "").lower() not in _X_HOSTS or p.username or p.password: return None
+    return u
+
+
+_PATH_RE = re.compile(r"(?:[A-Za-z]:)?(?:/[A-Za-z0-9_.@+~-]+){2,}")
+
+
+def scrub(text, n: int = 160) -> str:
+    """Public error text: host file paths replaced by their basename, then capped."""
+    t = str(text or "")
+    t = _PATH_RE.sub(lambda m: m.group(0).rsplit("/", 1)[-1], t)
+    return t[:n]
+
+
+def err_name(e) -> str:
+    return type(e).__name__
 
 
 def scope_headers(scope) -> dict:
@@ -275,3 +365,140 @@ class RateLimit:
                               [(b"retry-after", str(wait).encode())])
             await send(a); await send(b); return
         return await self.app(scope, receive, send)
+
+
+# ------------------------------------------------------------------------------------------------ wrong-token throttle
+
+_BAD_TOKEN = Buckets()
+
+
+def bad_token_throttled(key: str, per_min: float = 10.0) -> tuple[bool, int]:
+    """Call once per FAILED token check. -> (allowed, retry_after_s). The 11th wrong token in a minute from one client is a 429.
+    Correct tokens never touch this, so the hourly push from the agent box cannot trip it."""
+    return _BAD_TOKEN.take(("bad-token", key), per_min, per_min)
+
+
+def bad_token_peek(key: str) -> bool:
+    """True when this client is already over the wrong-token limit (checked before comparing, without spending a slot)."""
+    with _BAD_TOKEN._lock:
+        tok, last = _BAD_TOKEN._b.get(("bad-token", key), (10.0, time.monotonic()))
+    return min(10.0, tok + (time.monotonic() - last) * 10.0 / 60.0) < 1.0
+
+
+# ------------------------------------------------------------------------------------------------ outbound allowlist (report-only by default)
+
+OUTBOUND_HOSTS = frozenset({
+    "api.coinbase.com", "api.coingecko.com", "api.dexpaprika.com", "api.dexscreener.com", "api.geckoterminal.com",
+    "api.kraken.com", "api.mainnet-beta.solana.com", "api.pwnedpasswords.com", "api.rugcheck.xyz", "api.x.com",
+    "data-api.binance.vision", "datapi.jup.ag", "frontend-api-v3.pump.fun", "lite-api.jup.ag",
+    "solana-rpc.publicnode.com",
+    # raw copy of the last X push (LIVE_PUSH_URL default host); the env origin is added too
+    "raw.githubusercontent.com",
+})
+_OUT_ENV = ("RENDER_EXTERNAL_URL", "SOLANA_RPC_URL", "LIVE_PUSH_URL")
+_would_block_seen: dict = {}
+_would_block_lock = threading.Lock()
+WOULD_BLOCK_LOG_EVERY_S = 300.0
+would_block_count = {"n": 0}
+
+
+def outbound_enforce() -> bool:
+    return env_flag("OUTBOUND_ENFORCE", False)
+
+
+def _origin_host(url: str) -> Optional[str]:
+    try:
+        u = urllib.parse.urlparse((url or "").strip())
+        return (u.hostname or "").lower() or None
+    except Exception:
+        return None
+
+
+def allowed_hosts() -> set:
+    hs = set(OUTBOUND_HOSTS)
+    for name in _OUT_ENV:
+        h = _origin_host(_env(name))
+        if h: hs.add(h)
+    extra = _env("OUTBOUND_HOSTS_EXTRA")
+    for h in extra.split(","):
+        h = h.strip().lower()
+        if h: hs.add(h)
+    return hs
+
+
+class OutboundBlocked(OSError):
+    pass
+
+
+def check_outbound(url: str) -> Optional[str]:
+    """None when the URL passes the rules, else a short reason ('scheme', 'credentials', 'host=<h>')."""
+    try:
+        p = urllib.parse.urlparse(url)
+    except Exception:
+        return "unparsable"
+    if p.scheme.lower() != "https": return "scheme=%s" % (p.scheme or "none")
+    if p.username or p.password: return "credentials-in-url"
+    h = (p.hostname or "").lower()
+    if not h: return "no-host"
+    if h not in allowed_hosts(): return "host=%s" % h
+    return None
+
+
+def _note_would_block(reason: str, url: str):
+    host = _origin_host(url) or "?"
+    now = time.monotonic()
+    key = reason if reason.startswith("host=") else reason + ":" + host
+    with _would_block_lock:
+        would_block_count["n"] += 1
+        last = _would_block_seen.get(key, 0.0)
+        if now - last < WOULD_BLOCK_LOG_EVERY_S: return
+        _would_block_seen[key] = now
+        if len(_would_block_seen) > 200: _would_block_seen.clear()
+    _log.warning("outbound-would-block %s (reason=%s)", "host=" + host, reason)
+    try: print("outbound-would-block host=%s reason=%s" % (host, reason), flush=True)
+    except Exception: pass
+
+
+class _OriginRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirects: re-check the target, and drop Authorization / X-Ingest-Token / cookies when the origin changes."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        why = check_outbound(newurl)
+        if why:
+            if outbound_enforce(): raise OutboundBlocked("outbound redirect blocked: " + why)
+            _note_would_block(why, newurl)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            a, b = urllib.parse.urlparse(req.full_url), urllib.parse.urlparse(newurl)
+            if (a.scheme, a.hostname, a.port) != (b.scheme, b.hostname, b.port):
+                for h in list(new.headers):
+                    if h.lower() in ("authorization", "cookie", "x-ingest-token", "x-api-key"): new.headers.pop(h, None)
+                for h in list(new.unredirected_hdrs):
+                    if h.lower() in ("authorization", "cookie", "x-ingest-token", "x-api-key"): new.unredirected_hdrs.pop(h, None)
+        return new
+
+
+_opener = urllib.request.build_opener(_OriginRedirect)
+
+
+def urlopen(url, data=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, *args, **kwargs):
+    """Drop-in for urllib.request.urlopen with the outbound rules (report-only unless OUTBOUND_ENFORCE=1).
+
+    The request goes through `urllib.request.urlopen`, looked up at CALL time, so pace.install() (which replaces that
+    attribute) stays in the path. The origin-checking redirect handler is installed on a private opener, never globally."""
+    u = url.full_url if isinstance(url, urllib.request.Request) else str(url)
+    why = check_outbound(u)
+    if why:
+        if outbound_enforce(): raise OutboundBlocked("outbound blocked: " + why)
+        _note_would_block(why, u)
+    fn = urllib.request.urlopen
+    if fn is _STD_URLOPEN and not args and not kwargs:
+        # pace is not installed (tests, scripts): use the redirect-checking opener
+        return _opener.open(url, data, timeout)
+    if data is None and timeout is socket._GLOBAL_DEFAULT_TIMEOUT:
+        return fn(url, *args, **kwargs)
+    if data is None:
+        return fn(url, *args, timeout=timeout, **kwargs)
+    return fn(url, data, timeout, *args, **kwargs)
+
+
+_STD_URLOPEN = urllib.request.urlopen

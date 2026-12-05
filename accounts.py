@@ -13,6 +13,7 @@ No wallets, keys, signing or trading.
 from __future__ import annotations
 
 import json
+import safety as _safe_net
 import logging
 import os
 import re
@@ -240,11 +241,11 @@ def pwned_count(pw: str) -> int:
     """How often the password appears in known breaches. Fails open (0) on any network problem so sign-up never breaks."""
     if not pwned_check_on() or not pw: return 0
     import hashlib, urllib.request
-    h = hashlib.sha1(pw.encode("utf-8")).hexdigest().upper()
+    h = hashlib.sha1(pw.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     try:
         req = urllib.request.Request("https://api.pwnedpasswords.com/range/" + h[:5],
                                      headers={"User-Agent": "xScanner-signup-check", "Add-Padding": "true"})
-        with urllib.request.urlopen(req, timeout=2.5) as r:
+        with _safe_net.urlopen(req, timeout=2.5) as r:
             body = r.read(2_000_000).decode("utf-8", "replace")
     except Exception:
         return 0

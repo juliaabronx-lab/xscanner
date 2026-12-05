@@ -60,7 +60,18 @@ def load_any_json(path):
     return obj
 
 
+def _int_or_none(v):
+    import safety
+    return None if v is None else safety.to_int(v)
+
+
+def _handle(h):
+    h = str(h or "")
+    return h if re.fullmatch(r"[A-Za-z0-9_]{1,15}", h) else ""
+
+
 def normalise_api(resp, topic, fetched):
+    import safety
     users = {u.get("id"): u for u in ((resp.get("includes") or {}).get("users") or []) if isinstance(u, dict)}
     out = []
     for p in resp.get("data") or []:
@@ -69,20 +80,20 @@ def normalise_api(resp, topic, fetched):
         u = users.get(p.get("author_id")) or {}
         pm = p.get("public_metrics") or {}
         um = u.get("public_metrics") or {}
-        handle = u.get("username") or ""
-        if not handle and p.get("url"):
+        handle = _handle(u.get("username"))
+        if not handle and isinstance(p.get("url"), str):
             m = re.search(r"x\.com/([^/]+)/status", p["url"])
-            handle = m.group(1) if m else ""
+            handle = _handle(m.group(1)) if m else ""
         text = html.unescape(p.get("note_tweet", {}).get("text") if isinstance(p.get("note_tweet"), dict) else p.get("text") or "")
         refs = [r.get("type") for r in (p.get("referenced_tweets") or []) if isinstance(r, dict)]
         out.append({
             "topic": topic, "id": str(p["id"]), "author": u.get("name") or handle, "handle": handle,
-            "verified": bool(u.get("verified")), "followers": um.get("followers_count"),
+            "verified": bool(u.get("verified")), "followers": _int_or_none(um.get("followers_count")),
             "text": text, "created_at": p.get("created_at"), "lang": p.get("lang"),
-            "metrics": {"likes": pm.get("like_count", 0), "reposts": pm.get("retweet_count", 0),
-                        "replies": pm.get("reply_count", 0), "quotes": pm.get("quote_count", 0),
-                        "views": pm.get("impression_count"), "bookmarks": pm.get("bookmark_count", 0)},
-            "url": p.get("url") or (f"https://x.com/{handle or 'i'}/status/{p['id']}"),
+            "metrics": {"likes": safety.to_int(pm.get("like_count", 0)), "reposts": safety.to_int(pm.get("retweet_count", 0)),
+                        "replies": safety.to_int(pm.get("reply_count", 0)), "quotes": safety.to_int(pm.get("quote_count", 0)),
+                        "views": _int_or_none(pm.get("impression_count")), "bookmarks": safety.to_int(pm.get("bookmark_count", 0))},
+            "url": safety.x_url(p.get("url")) or (f"https://x.com/{handle or 'i'}/status/{re.sub(r'[^0-9]', '', str(p['id'])) or 'i'}"),
             "cas": find_cas(text), "ref": refs[0] if refs else None, "fetched_at": fetched,
         })
     return out

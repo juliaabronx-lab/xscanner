@@ -17,6 +17,7 @@ Last-good candles are persisted to disk and seeded from deploy/data/seed_caches.
 a chart for every coin.
 """
 import json, os, re, threading, time, urllib.request, urllib.error
+import safety as _safe_net
 from collections import deque
 
 import pricehist as ph
@@ -155,7 +156,7 @@ def _gt_call(pool, tf, token):
     req = urllib.request.Request(url, headers={**UA, "Accept": "application/json;version=20230302"})
     _calls.append(time.time()); _g["last_call"] = time.time()
     try:
-        with urllib.request.urlopen(req, timeout=12) as r:
+        with _safe_net.urlopen(req, timeout=12) as r:
             d = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         if e.code == 404: raise ChartError(404, "GeckoTerminal has no chart for this pool yet.")
@@ -190,7 +191,7 @@ def _jup_call(pool, tf, token):
            f"&candles={LIMIT}&type=price")
     _jcalls.append(time.time()); _g["jup_last"] = time.time()
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "User-Agent": "Mozilla/5.0 (xScanner read-only)"}), timeout=10) as r:
+        with _safe_net.urlopen(urllib.request.Request(url, headers={**UA, "User-Agent": "Mozilla/5.0 (xScanner read-only)"}), timeout=10) as r:
             d = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         if e.code == 429:
@@ -348,7 +349,9 @@ def _annotate(d):
 def _best_cached(pool, tf, token, now):
     with _lock:
         best = None
-        for k in [(pool, tf, token), (pool, tf, None)] + [k for k in _cache if k[1] == tf and (k[0] == pool or (token and k[2] == token))]:
+        # hardening: a candle set is only reused for the same pool when it was stored for the same token (or with no token), so a caller who pairs a pool with a junk token cannot plant candles that other viewers fall back to.
+        ok_tok = {token, None}
+        for k in [(pool, tf, token), (pool, tf, None)] + [k for k in _cache if k[1] == tf and ((k[0] == pool and k[2] in ok_tok) or (token and k[2] == token))]:
             e = _cache.get(k)
             if e and now - e[0] < STALE_MAX and e[1].get("candles") and (best is None or e[0] > best[0]): best = e
         return best
@@ -417,6 +420,12 @@ def _get_ohlcv(pool, tf, token=None):
         raise ChartError(400, "Invalid pool address.")
     if token and not B58_RE.match(token):
         token = None
+    # hardening: only watch a caller-supplied mint when we do not already know this pool's mint, or when it matches.
+    # A valid-but-wrong mint must not be registered against the pool (pool_mint / snapshot fallback would then serve it).
+    if token:
+        known = ph.pool_mint(pool)
+        if known and known != token:
+            token = None
     if tf in SUB_TF:
         return _subminute(pool, tf, token)
     if tf not in TF:

@@ -12,6 +12,7 @@ trades (t, k, usd, px, amt, w, sig, anom, tok), traders, n_seen, span_s,
 fetched_at, note, stale, stale_reason. `source` is extra and safe to ignore.
 """
 import json, os, threading, time, urllib.request
+import safety as _safe_net
 
 FRESH_S = 8.0
 SWR_S = 90.0
@@ -41,15 +42,82 @@ NOTE_RPC = ("Recent swaps read from the Solana RPC (getSignaturesForAddress + ge
             "because GeckoTerminal was unavailable. Top traders are summed from those swaps only: not full on-chain PnL.")
 
 _lock = threading.Lock()
-_cache = {}          # pool -> {ts, payload, retry_at}
-_flights = {}        # pool -> (Event, box)
-_kicked = set()      # pools with a stale-while-revalidate refresh already started
-_sticky = set()      # fix27: pools already served as stale; they stay stale until a complete GeckoTerminal page lands
+
+class _PoolMap(dict):
+    """Maps keyed by _k(pool, token). A bare pool key resolves when that pool has exactly one entry, so
+    existing tests (and a tokenless last-good file) still work, while two different tokens never share a slot."""
+    def _resolve(self, k):
+        if dict.__contains__(self, k):
+            return k
+        if not isinstance(k, str):
+            return None
+        if "|" not in k:
+            hits = [key for key in self if key == k or (isinstance(key, str) and key.startswith(k + "|"))]
+            if len(hits) == 1:
+                return hits[0]
+        else:
+            bare = k.split("|", 1)[0]
+            if dict.__contains__(self, bare):
+                return bare
+        return None
+    def __getitem__(self, k):
+        r = self._resolve(k)
+        if r is None:
+            raise KeyError(k)
+        return dict.__getitem__(self, r)
+    def __contains__(self, k):
+        return self._resolve(k) is not None
+    def get(self, k, default=None):
+        r = self._resolve(k)
+        return dict.__getitem__(self, r) if r is not None else default
+    def setdefault(self, k, default=None):
+        r = self._resolve(k)
+        if r is not None:
+            return dict.__getitem__(self, r)
+        return dict.setdefault(self, k, default)
+    def pop(self, k, *a):
+        r = self._resolve(k)
+        if r is None:
+            if a:
+                return a[0]
+            raise KeyError(k)
+        return dict.pop(self, r)
+
+
+class _PoolSet(set):
+    def _hits(self, k):
+        if set.__contains__(self, k):
+            return [k]
+        if not isinstance(k, str):
+            return []
+        if "|" not in k:
+            return [x for x in self if x == k or (isinstance(x, str) and x.startswith(k + "|"))]
+        bare = k.split("|", 1)[0]
+        return [bare] if set.__contains__(self, bare) else []
+    def __contains__(self, k):
+        return bool(self._hits(k))
+    def discard(self, k):
+        for x in self._hits(k):
+            set.discard(self, x)
+    def add(self, k):
+        set.add(self, k)
+
+
+_cache = _PoolMap()          # _k(pool, token) -> {ts, payload, retry_at}
+_flights = _PoolMap()        # _k(pool, token) -> (Event, box)
+_kicked = _PoolSet()      # keys with a stale-while-revalidate refresh already started
+_sticky = _PoolSet()      # fix27: already served as stale; stays stale until a complete GeckoTerminal page lands
 _sol = {"t": 0.0, "usd": None}
-_seen = {}           # pool -> {signature: row or None}; None = looked at, not a priced swap
+_seen = _PoolMap()           # _k(pool, token) -> {signature: row or None}; None = looked at, not a swap
 _vault = {}          # fix22: pool -> the pool's token vault account (swaps always touch it; bot probes of the pool do not)
-_persisted = {}      # fix22: pool -> {"ts", "rows"}: last-good rows, kept on disk so a restart does not blank the tape
+_persisted = _PoolMap()      # fix22: _k(pool, token) -> {"ts", "rows"}: last-good rows, kept on disk
 _disk = {"loaded": False, "saved": 0.0}
+
+
+def _k(pool, token=None):
+    """Cache key. Everything a caller's `token` can shape (parsed swaps, the stale / last-good state, the persisted rows) is keyed
+    by (pool, token), so one visitor's token cannot change what another visitor's tape shows. A tokenless call is keyed by the pool."""
+    return "%s|%s" % (pool, token) if token else pool
 
 
 def reset():
@@ -125,7 +193,7 @@ def _write_disk(snap):
         pass
 
 
-def _remember(pool, payload, now):
+def _remember(pool, payload, now, token=None):
     """Keep the last good rows in memory. Returns a snapshot to write, or None.
 
     Caller must hold `_lock`. The file write is done after the lock is released.
@@ -133,7 +201,7 @@ def _remember(pool, payload, now):
     rows = [r for r in (payload.get("trades") or []) if not r.get("hist")][:40]
     if not rows or payload.get("stale"):
         return None
-    _persisted[pool] = {"ts": now, "rows": rows, "vault": _vault.get(pool)}
+    _persisted[_k(pool, token)] = {"ts": now, "rows": rows, "vault": _vault.get(pool)}
     if len(_persisted) > 150:
         for k in sorted(_persisted, key=lambda k: _persisted[k].get("ts", 0))[:30]:
             _persisted.pop(k, None)
@@ -153,7 +221,7 @@ def export(max_pools=60):
 def _last_good(pool, token):
     """Persisted rows for the pool, re-checked against the live price, labelled stale. None when too old / absent."""
     _load_disk()
-    v = _persisted.get(pool)
+    v = _persisted.get(_k(pool, token)) or _persisted.get(pool)
     if not v or time.time() - v.get("ts", 0) > PERSIST_AGE_S:
         return None
     out = _assemble(list(v["rows"]), "Last trades we read for this pool (live sources were busy).", "cache")
@@ -470,7 +538,7 @@ def _default_sol_usd():
         req = urllib.request.Request(
             "https://lite-api.jup.ag/price/v3?ids=" + WSOL,
             headers={"Accept": "application/json", "User-Agent": "xScanner read-only"})
-        with urllib.request.urlopen(req, timeout=4) as r:
+        with _safe_net.urlopen(req, timeout=4) as r:
             import json
             d = json.loads(r.read().decode())
         px = float((d.get(WSOL) or {}).get("usdPrice") or 0)
@@ -518,8 +586,9 @@ def _rpc_tape(pool, token, rpc, sol_usd, ref_px=None, budget=None):
     sigs = rpc("getSignaturesForAddress", [addr, {"limit": SIG_LIMIT}]) or []
     if not isinstance(sigs, list):
         return None
+    sk = _k(pool, token)
     with _lock:
-        seen = _seen.setdefault(pool, {})
+        seen = _seen.setdefault(sk, {})
         have = set(seen)
     limit = TX_FIRST if not have else TX_LIMIT
     todo = [s["signature"] for s in sigs
@@ -545,7 +614,7 @@ def _rpc_tape(pool, token, rpc, sol_usd, ref_px=None, budget=None):
             return
         if row is not False:
             with _lock:
-                _seen.setdefault(pool, {})[sig] = row
+                _seen.setdefault(sk, {})[sig] = row
 
     if len(todo) > 2:
         from concurrent.futures import ThreadPoolExecutor, wait as _wait
@@ -560,19 +629,20 @@ def _rpc_tape(pool, token, rpc, sol_usd, ref_px=None, budget=None):
             record_f = one(sig)
             if record_f[1] is not False:
                 with _lock:
-                    _seen.setdefault(pool, {})[sig] = record_f[1]
+                    _seen.setdefault(sk, {})[sig] = record_f[1]
     return _assemble_seen(pool, token, sigs, ref_px)
 
 
 def _assemble_seen(pool, token, sigs=None, ref_px=None):
+    sk = _k(pool, token)
     with _lock:
-        seen = dict(_seen.get(pool) or {})
+        seen = dict(_seen.get(sk) or {})
     rows = sorted((r for r in seen.values() if r), key=lambda r: -int(r["t"]))[:KEEP_ROWS]
     if sigs is not None:
         keep = {r["sig"] for r in rows} | {s.get("signature") for s in sigs if isinstance(s, dict)}
         with _lock:
-            if pool in _seen:
-                _seen[pool] = {k: v for k, v in _seen[pool].items() if k in keep}
+            if sk in _seen:
+                _seen[sk] = {k: v for k, v in _seen[sk].items() if k in keep}
             if len(_seen) > 300:
                 for k in list(_seen)[:100]: _seen.pop(k, None)
     if not rows:
@@ -765,11 +835,12 @@ def _stabilize_stale(prev, payload, pool=None):
     return payload
 
 
-def _store(pool, payload, now):
+def _store(pool, payload, now, token=None):
     """Never let a transient empty or short refresh erase a larger recent last-good tape."""
     snap = None
     with _lock:
-        prev = ((_cache.get(pool) or {}).get("payload") or {})
+        ck = _k(pool, token)
+        prev = ((_cache.get(ck) or {}).get("payload") or {})
         prev_rows = prev.get("trades") or []
         new_rows = (payload or {}).get("trades") or []
         if not new_rows and prev_rows:
@@ -785,12 +856,12 @@ def _store(pool, payload, now):
                 payload["cached"] = True
                 payload["available"] = True
                 payload["n_seen"] = max(payload.get("n_seen") or 0, len(merged), prev.get("n_seen") or 0)
-        payload = _stabilize_stale(prev, payload, pool)
+        payload = _stabilize_stale(prev, payload, ck)
         payload = _ensure_stale_reason(payload)
         fresh = bool(payload.get("available") and payload.get("trades") and not payload.get("stale"))
         retry = now + (FRESH_S if fresh or payload.get("trades") else NEGATIVE_S)
-        _cache[pool] = {"ts": now, "payload": payload, "retry_at": retry}
-        snap = _remember(pool, payload, now)
+        _cache[ck] = {"ts": now, "payload": payload, "retry_at": retry}
+        snap = _remember(pool, payload, now, token)
         if len(_cache) > 300:
             for k in sorted(_cache, key=lambda k: _cache[k]["ts"])[:100]:
                 _cache.pop(k, None)
@@ -809,22 +880,23 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
     """
     now = time.time()
     hit = None
+    ck = _k(pool, token)
     with _lock:
-        c = _cache.get(pool)
+        c = _cache.get(ck)
         old = c["payload"] if c and c["payload"].get("trades") else None
         if c and now - c["ts"] < FRESH_S:
             hit = c["payload"]
         elif allow_kick and c and old and now - c["ts"] < SWR_S:
-            if now >= c.get("retry_at", 0) and pool not in _kicked:
+            if now >= c.get("retry_at", 0) and ck not in _kicked:
                 c["retry_at"] = now + FRESH_S
                 _kick_locked(pool, token, gt, rpc, sol_usd)
             hit = {**c["payload"], "stale": True, "cached": True}
-            _sticky.add(pool)
+            _sticky.add(ck)
         else:
-            slot = _flights.get(pool)
+            slot = _flights.get(ck)
             if slot is None:
                 ev, box = threading.Event(), {}
-                _flights[pool] = (ev, box)
+                _flights[ck] = (ev, box)
                 leader = True
             else:
                 ev, box = slot
@@ -836,25 +908,26 @@ def trades(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True
             mark = _mark_user()
             try:
                 try:
-                    data = _load(pool, token, gt, rpc, sol_usd, ref_px=ref_px)
+                    # the shared copy never depends on the caller's px hint: it is applied on the way out (_fresh_out)
+                    data = _load(pool, token, gt, rpc, sol_usd, ref_px=None)
                 except Exception as e:
                     data = _unavailable("Trades tape unavailable right now (%s)." % type(e).__name__)
                 if not data.get("trades") and old:
                     data = {**old, "stale": True, "cached": True, "available": True,
                             "stale_reason": data.get("reason") or "refresh failed"}
-                data = _store(pool, data, time.time()) or data
+                data = _store(pool, data, time.time(), token) or data
                 box["data"] = data
             finally:
                 _unmark(mark)
                 with _lock:
-                    _flights.pop(pool, None)
+                    _flights.pop(ck, None)
                 ev.set()
         threading.Thread(target=work, name="trades-fill", daemon=True).start()
     # fix22: nobody waits longer than WAIT_S. The fill keeps running in the background and the next poll picks it up.
     ev.wait(WAIT_S)
     if "data" in box:
         return _fresh_out(box["data"], token, ref_px)
-    return peek(pool, token)
+    return peek(pool, token, ref_px=ref_px)
 
 
 def _fresh_out(payload, token, ref_px=None):
@@ -877,8 +950,8 @@ def peek(pool, token=None, ref_px=None):
     got = _lock.acquire(timeout=0.2)
     try:
         if got:
-            c = _cache.get(pool)
-            seen = dict(_seen.get(pool) or {})
+            c = _cache.get(_k(pool, token))
+            seen = dict(_seen.get(_k(pool, token)) or {})
     finally:
         if got:
             _lock.release()
@@ -928,9 +1001,10 @@ def serve(pool, token=None, *, gt=None, rpc=None, sol_usd=None, allow_kick=True,
 
 def _kick_locked(pool, token, gt, rpc, sol_usd):
     """Caller holds _lock. Start one refresh if nobody is already fetching."""
-    if pool in _flights or pool in _kicked:
+    ck = _k(pool, token)
+    if ck in _flights or ck in _kicked:
         return
-    _kicked.add(pool)
+    _kicked.add(ck)
 
     def run():
         mark = _mark_user()
@@ -941,6 +1015,6 @@ def _kick_locked(pool, token, gt, rpc, sol_usd):
         finally:
             _unmark(mark)
             with _lock:
-                _kicked.discard(pool)
+                _kicked.discard(ck)
 
     threading.Thread(target=run, name="trades-refresh", daemon=True).start()

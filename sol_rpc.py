@@ -7,6 +7,7 @@ degrade to "unavailable" instead of blocking. Methods used: getAccountInfo, getM
 getSignaturesForAddress, getTransaction. No signing, no sending, no wallets.
 """
 import json, os, threading, time, urllib.error, urllib.request
+import safety as _safe_net
 
 UA = {"User-Agent": "Mozilla/5.0 (xScanner read-only)", "Content-Type": "application/json", "Accept": "application/json"}
 GAP_S = float(os.environ.get("SOL_RPC_GAP_S", "0.12"))
@@ -46,7 +47,7 @@ def call(method, params, timeout=8, gap=None):
         if wait > 0: time.sleep(wait)
         try:
             req = urllib.request.Request(url, data=body, headers=UA, method="POST")
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with _safe_net.urlopen(req, timeout=timeout) as r:
                 d = json.loads(r.read().decode())
             stats["calls"] += 1
             if isinstance(d, dict) and d.get("error"):

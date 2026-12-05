@@ -92,7 +92,7 @@ def _get(src, url, headers, timeout=10, n_per_min=20):
     s["calls"].append(time.time())
     try:
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _safe.urlopen(req, timeout=timeout) as r:
             d = json.loads(r.read().decode())
         s["ok"] += 1; s["last_ok"] = int(time.time()); s["cool_n"] = 0
         return d

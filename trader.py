@@ -11,6 +11,7 @@ Everything is READ-ONLY (HTTP GET, public JSON-RPC reads). No wallet keys, no si
 Every upstream call is cached, budgeted and degrades to an honest "unavailable" instead of blocking.
 """
 import base64, hashlib, json, os, re, struct, threading, time, urllib.error, urllib.request
+import safety as _safe_net
 from collections import Counter, deque
 
 import sol_rpc as rpc
@@ -133,7 +134,7 @@ GT_BUDGET = 8          # token-page GeckoTerminal calls per minute (the Pulse wo
 
 def _fetch(url, headers=None, timeout=8):
     req = urllib.request.Request(url, headers=headers or UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with _safe_net.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
 
@@ -156,7 +157,7 @@ def _gt_get(path, timeout=8):
 
 
 # ---------------------------------------------------------------- live trades tape + top traders
-_trades_cache = {}      # pool -> (t, payload)
+_trades_cache = {}      # (pool, token) -> (t, payload): the rows are read in terms of `token`, so the key carries it
 TRADES_TTL = 8.0
 
 
@@ -202,7 +203,8 @@ def normalize_gt_trade(a, mint=None):
 def trades(pool, token=None):
     """Last trades of a pool (GeckoTerminal, up to 300 over 24 h) and top traders aggregated from them."""
     now = time.time()
-    c = _trades_cache.get(pool)
+    ck = (pool, token or "")
+    c = _trades_cache.get(ck)
     if c and now - c[0] < TRADES_TTL: return c[1]
     try:
         d = _gt_get("pools/%s/trades" % pool)
@@ -229,7 +231,7 @@ def trades(pool, token=None):
     out = {"available": True, "trades": rows[:80], "n_seen": len(rows), "traders": traders,
            "span_s": (rows[0]["t"] - rows[-1]["t"]) if len(rows) > 1 else 0, "fetched_at": int(now),
            "note": "Last trades GeckoTerminal reports for this pool (up to 300). Top traders are summed from those trades only: not full on-chain PnL."}
-    _trades_cache[pool] = (now, out)
+    _trades_cache[ck] = (now, out)
     if len(_trades_cache) > 300:
         for k in sorted(_trades_cache, key=lambda k: _trades_cache[k][0])[:100]: _trades_cache.pop(k, None)
     return out
@@ -614,7 +616,7 @@ def _tx_new_mints(tx):
     return [k["pubkey"] for k in keys if isinstance(k, dict) and k.get("signer") and str(k.get("pubkey", "")).endswith("pump")]
 
 
-def _dev_job(wallet, current_mint, max_sigs, max_tx):
+def _dev_job(wallet, current_mint, max_sigs, max_tx, key=None):
     t0 = time.time(); mints, seen_tx, err = {}, 0, None
     try:
         sigs = rpc.call("getSignaturesForAddress", [wallet, {"limit": max_sigs}], timeout=8) or []
@@ -655,22 +657,23 @@ def _dev_job(wallet, current_mint, max_sigs, max_tx):
            "error": err, "checked_at": int(time.time()),
            "note": "Built from this wallet's latest transactions (RPC) and current DexScreener data. Older launches may be missing; 'dead' = under $5K market cap and not migrated."}
     with _dev_lock:
-        _dev_jobs[wallet] = {"status": "done", "t": time.time(), "result": res}
+        _dev_jobs[key if key is not None else wallet] = {"status": "done", "t": time.time(), "result": res}
 
 
 def dev_history(wallet, current_mint=None):
     """Non-blocking: starts a background job (max one at a time) and returns {'status':'pending'} until it has a result."""
     if not MINT_RE.match(wallet or ""): return {"status": "error", "reason": "invalid wallet"}
+    dk = (wallet, current_mint or "") if current_mint else wallet     # result depends on current_mint: key it
     with _dev_lock:
-        j = _dev_jobs.get(wallet)
+        j = _dev_jobs.get(dk)
         if j and j["status"] == "done" and time.time() - j["t"] < DEV_TTL: return j["result"]
         if j and j["status"] == "running" and time.time() - j["t"] < 90: return {"status": "pending"}
         if sum(1 for x in _dev_jobs.values() if x["status"] == "running" and time.time() - x["t"] < 90) >= 2:
             return {"status": "pending", "queued": True}
-        _dev_jobs[wallet] = {"status": "running", "t": time.time()}
+        _dev_jobs[dk] = {"status": "running", "t": time.time()}
         if len(_dev_jobs) > 200:
             for k in sorted(_dev_jobs, key=lambda k: _dev_jobs[k]["t"])[:60]: _dev_jobs.pop(k, None)
-    threading.Thread(target=_dev_job, args=(wallet, current_mint, 80, 30), daemon=True, name="dev-hist").start()
+    threading.Thread(target=_dev_job, args=(wallet, current_mint, 80, 30, dk), daemon=True, name="dev-hist").start()
     return {"status": "pending"}
 
 

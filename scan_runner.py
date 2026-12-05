@@ -31,7 +31,7 @@ def _ttl(url):
 
 
 def _cache_path(url):
-    return os.path.join(CACHE, hashlib.sha1(url.encode()).hexdigest() + ".json")
+    return os.path.join(CACHE, hashlib.sha1(url.encode(), usedforsecurity=False).hexdigest() + ".json")
 
 
 def _cache_get(url, max_age):

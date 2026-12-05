@@ -11,6 +11,7 @@
 Read-only toward the outside world: GET requests only. No wallets, keys, signing, trading or posting.
 """
 import json, os, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import safety as _safe_net
 from datetime import datetime, timezone, timedelta
 
 MYT = timezone(timedelta(hours=8))
@@ -48,7 +49,7 @@ def _get(url, timeout=12, headers=None, tries=1):
     for i in range(tries):
         req = urllib.request.Request(url, headers={**UA, **(headers or {})})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with _safe_net.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
             if e.code != 429 or i == tries - 1: raise
@@ -402,10 +403,13 @@ def scan_once():
             status["scans_kept"] = status.get("scans_kept", 0) + 1
             status["last_error"] = reason[:400]
         if p.returncode != 0 or not os.path.exists(rep):
+            # hardening: scan.py's own output goes to the server log only, never into the public status
+            try: print("live scan failed: scan.py exit %s: %s" % (p.returncode, (p.stderr or p.stdout)[-600:]), flush=True)
+            except Exception: pass
             if prev_top:
-                _keep(f"scan.py exit {p.returncode}: {(p.stderr or p.stdout)[-200:]}; kept previous {prev_top}-coin list")
+                _keep(f"scan.py exit {p.returncode}; kept previous {prev_top}-coin list")
                 return
-            raise RuntimeError(f"scan.py exit {p.returncode}: {(p.stderr or p.stdout)[-300:]}")
+            raise RuntimeError(f"scan.py exit {p.returncode}")
         try: status["http"] = json.load(open(os.path.join(WORK, "http_stats.json")))
         except Exception: pass
         r = json.load(open(rep))  # validate before publishing; never replace good data with an empty scan
@@ -528,8 +532,23 @@ def start(xfeed_path, queries_path):
     threading.Thread(target=_loop, args=(xfeed_path, queries_path), daemon=True, name="xscanner-live").start()
 
 
+def _scrub_status(s):
+    """Public status shows error type names and short messages with host paths reduced to file basenames."""
+    import safety as _sf
+    for k in ("last_error",):
+        if isinstance(s.get(k), str): s[k] = _sf.scrub(s[k], 400)
+    x = s.get("x")
+    if isinstance(x, dict):
+        for k in ("last_error", "restore_error"):
+            if isinstance(x.get(k), str): x[k] = _sf.scrub(x[k], 300)
+    se = s.get("source_errors")
+    if isinstance(se, dict):
+        s["source_errors"] = {k: (_sf.scrub(v, 200) if isinstance(v, str) else v) for k, v in se.items()}
+    return s
+
+
 def public_status():
-    s = json.loads(json.dumps(status))
+    s = _scrub_status(json.loads(json.dumps(status)))
     if s["last_scan_epoch"]:
         s["age_s"] = int(time.time() - s["last_scan_epoch"])
     s["now_epoch"] = int(time.time())
@@ -561,6 +580,14 @@ def _clean_post(p):
             "in_reply_to_user_id", "lang", "note_tweet", "referenced_tweets", "_label")
     q = {k: p[k] for k in keep if k in p}
     q["id"] = str(q["id"]); q["text"] = (q.get("text") or "")[:4000]
+    import safety as _sf
+    if isinstance(q.get("public_metrics"), dict):       # counters are numbers, never free text
+        q["public_metrics"] = {k: _sf.to_int(v) for k, v in q["public_metrics"].items() if isinstance(k, str) and len(k) < 40}
+    elif "public_metrics" in q: q.pop("public_metrics")
+    if "url" in q:                                      # only x.com links are kept; the default x.com URL is rebuilt later
+        u = _sf.x_url(q.get("url"))
+        if u: q["url"] = u
+        else: q.pop("url")
     q.setdefault("_label", "push")
     return q
 
@@ -568,6 +595,10 @@ def _clean_post(p):
 def _clean_user(u):
     keep = ("id", "username", "name", "public_metrics", "created_at", "verified")
     q = {k: u[k] for k in keep if k in u}; q["id"] = str(q["id"])
+    import safety as _sf
+    if isinstance(q.get("public_metrics"), dict):
+        q["public_metrics"] = {k: _sf.to_int(v) for k, v in q["public_metrics"].items() if isinstance(k, str) and len(k) < 40}
+    elif "public_metrics" in q: q.pop("public_metrics")
     return q
 
 

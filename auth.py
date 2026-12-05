@@ -338,6 +338,9 @@ def install(app: FastAPI) -> None:
 
     @app.get("/logout", include_in_schema=False)
     async def logout(request: Request):
+        import safety as _sf
+        if _sf.cross_site(request.headers):       # another site (img tag, link, redirect) must not sign a visitor out
+            return RedirectResponse("/", status_code=302)
         try:
             request.session.clear()
         except AssertionError:

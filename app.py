@@ -7,6 +7,7 @@ DexScreener + RugCheck refresh, reusing the last x_raw.json; scan.py itself neve
 No wallets, keys, signing, trading or posting anywhere.
 """
 import asyncio, json, os, re, subprocess, sys, threading, time, urllib.parse
+import safety as _safe_net
 from datetime import datetime, timezone, timedelta
 from fastapi import FastAPI, HTTPException, Request
 import lookup as lk
@@ -32,7 +33,8 @@ SCANNER = os.environ.get("SCANNER_DIR", "/workspace/scanner")
 LEDGER = os.environ.get("LEDGER_PATH", "/workspace/paper/ledger.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCAN_TIMEOUT = int(os.environ.get("SCAN_TIMEOUT", "180"))
-PUBLIC_READONLY = os.environ.get("PUBLIC_READONLY", "").strip().lower() in ("1", "true", "yes", "on")
+# Hardening: ON unless explicitly set to 0/false/no/off (an unset or mistyped value no longer opens POST /api/scan).
+PUBLIC_READONLY = _safe_net.public_readonly()
 MYT = timezone(timedelta(hours=8))
 
 app = FastAPI(title="xScanner", docs_url="/api/docs")
@@ -74,7 +76,7 @@ app.add_middleware(safety.SecurityHeaders)
 
 def load(path, default):
     """Read JSON; return (data, meta). Missing/empty/corrupt -> default + error note."""
-    meta = {"path": path, "exists": os.path.exists(path), "error": None, "mtime": None}
+    meta = {"path": os.path.basename(path), "exists": os.path.exists(path), "error": None, "mtime": None}
     if not meta["exists"]:
         meta["error"] = "missing"; return default, meta
     try:
@@ -87,7 +89,7 @@ def load(path, default):
             meta["error"] = "unexpected type"; return default, meta
         return data, meta
     except Exception as e:  # half-written file during a scan, bad JSON, etc.
-        meta["error"] = f"{type(e).__name__}: {e}"; return default, meta
+        meta["error"] = type(e).__name__; return default, meta   # type name only: str(e) can carry a host path
 
 
 def num(v, d=None):
@@ -562,7 +564,7 @@ _BOOT = time.time()
 def health(request: Request):
     _, _, _, meta = build_state()
     _, lmeta = load(LEDGER, {})
-    return {"ok": True, "version": "fix27", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
+    return {"ok": True, "version": "fix28", "ip_source": safety.ip_from(request.headers, None)[1], "uptime_s": int(time.time() - _BOOT), "started_at": datetime.fromtimestamp(_BOOT, MYT).isoformat(timespec="seconds"), "readonly": True, "public_readonly": PUBLIC_READONLY, "keepalive": dict(_KEEP), "sources": {**meta, "ledger": lmeta}, "scan": scan_state_public()}
 
 
 @app.get("/api/summary")
@@ -1046,22 +1048,27 @@ def _run_scan(args):
     t0 = time.time()
     try:
         p = subprocess.run(cmd, cwd=SCANNER, capture_output=True, text=True, timeout=SCAN_TIMEOUT)
-        _scan.update(returncode=p.returncode, output=(p.stdout + ("\n" + p.stderr if p.stderr else ""))[-6000:],
+        if p.stderr:   # hardening: stderr stays in the server log, never in the public scan state
+            try: print("scan.py stderr:", p.stderr[-2000:], flush=True)
+            except Exception: pass
+        _scan.update(returncode=p.returncode, output=_safe_net.scrub(p.stdout, 6000),
                      error=None if p.returncode == 0 else f"exit code {p.returncode}")
     except subprocess.TimeoutExpired:
         _scan.update(returncode=None, error=f"timed out after {SCAN_TIMEOUT}s")
     except Exception as e:
-        _scan.update(returncode=None, error=f"{type(e).__name__}: {e}")
+        _scan.update(returncode=None, error=type(e).__name__)
     finally:
         _scan.update(running=False, finished=datetime.now(MYT).isoformat(timespec="seconds"), duration_s=round(time.time() - t0, 1))
         _lock.release()
 
 
 @app.post("/api/scan")
-def run_scan(top: int = 10, allow_non_pump: bool = False):
+def run_scan(request: Request, top: int = 10, allow_non_pump: bool = False):
     # Plain `scan.py` = DexScreener + RugCheck refresh reusing the last x_raw.json (scan.py never calls X;
     # the X stage is done separately by ingest.py with agent tools). We deliberately do NOT pass --no-x,
     # since that would discard the X narrative data rather than reuse it.
+    if _safe_net.cross_site(request.headers):    # even with PUBLIC_READONLY off, another site must not start a scan
+        raise HTTPException(status_code=403, detail="Cross-site scan requests are not allowed.")
     if PUBLIC_READONLY:
         raise HTTPException(status_code=403, detail="Public read-only mode: running a scan is disabled.")
     if not _lock.acquire(blocking=False):
@@ -1130,7 +1137,7 @@ def _keepalive_loop(url, every):
     while True:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "xScanner-keepalive/1.0"})
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with _safe_net.urlopen(req, timeout=30) as r:
                 _KEEP["last_status"] = r.status
         except Exception as e:
             _KEEP["last_status"] = type(e).__name__
@@ -1188,6 +1195,22 @@ async def _friendly_http_errors(request: Request, exc: _StarletteHTTPException):
     return await _default_http_handler(request, exc)
 
 
+def _check_ingest_token(request: Request, want: str):
+    """Constant-time compare. Wrong tokens are throttled per client (10 a minute, then 429); correct tokens are never counted,
+    so the hourly push from the agent box is unaffected."""
+    import hmac
+    key = safety.client_key(request.headers, request.client.host if request.client else None)
+    if safety.bad_token_peek(key):
+        raise HTTPException(429, "Too many wrong tokens. Try again in a minute.", headers={"Retry-After": "60"})
+    got = request.headers.get("x-ingest-token", "")
+    if hmac.compare_digest(got.encode(), want.encode()):
+        return
+    ok, wait = safety.bad_token_throttled(key)
+    if not ok:
+        raise HTTPException(429, "Too many wrong tokens. Try again in a minute.", headers={"Retry-After": str(wait)})
+    raise HTTPException(401, "bad ingest token")
+
+
 @app.get("/api/ingest/cache-export", include_in_schema=False)
 def cache_export(request: Request):
     """Box -> repo seed: bundle / confidence / OHLCV / price-snapshot caches (public market data only). Needs INGEST_TOKEN."""
@@ -1195,8 +1218,7 @@ def cache_export(request: Request):
     want = os.environ.get("INGEST_TOKEN", "").strip()
     if not want:
         raise HTTPException(404, "Not Found")
-    if not hmac.compare_digest(request.headers.get("x-ingest-token", "").encode(), want.encode()):
-        raise HTTPException(401, "bad ingest token")
+    _check_ingest_token(request, want)
     return {"exported_at": time.time(), "bundle": bd.export(), "confidence": cf.export(), "ohlcv": ch.export(),
             "pricehist": ph.export(),
             "supply": {m: [t, v] for m, (t, v) in list(trd._supply_cache.items())[-400:]},
@@ -1218,9 +1240,7 @@ async def ingest_x(request: Request):
     want = os.environ.get("INGEST_TOKEN", "").strip()
     if not want or not live.ENABLED:
         raise HTTPException(404, "Not Found")
-    got = request.headers.get("x-ingest-token", "")
-    if not hmac.compare_digest(got.encode(), want.encode()):
-        raise HTTPException(401, "bad ingest token")
+    _check_ingest_token(request, want)
     try:
         if int(request.headers.get("content-length") or 0) > INGEST_MAX_BYTES:
             raise HTTPException(413, "payload over 2 MB")
@@ -1490,7 +1510,7 @@ def _clean_token(d):
 
 
 @app.get("/api/trades/{pool}")
-def api_trades(pool: str, token: str = "", px: float = 0):
+def api_trades(pool: str, token: str = "", px: str = ""):
     """Live trades tape of a pool plus top traders summed from it.
 
     GeckoTerminal when it answers; a Solana RPC swap read when it is rate-limited.
@@ -1505,7 +1525,8 @@ def api_trades(pool: str, token: str = "", px: float = 0):
     server tick cache has not caught up.
     """
     pool = _valid_mint_or_400(pool)
-    ref_px = px if px and px > 0 else None
+    token = token.strip() if token and lk.valid_mint(token.strip()) else None   # junk token = no token (never keys a cache)
+    ref_px = safety.valid_px(px)          # finite and 0 < px < 1e12, else ignored
     try:
         data = trades_tape.serve(pool, token or None, ref_px=ref_px)
     except Exception:
@@ -1520,7 +1541,8 @@ def api_trades(pool: str, token: str = "", px: float = 0):
 def api_dev(wallet: str, mint: str = ""):
     """Other pump.fun tokens a dev wallet launched and how they ended. Runs in the background: poll until status is not 'pending'."""
     wallet = _valid_mint_or_400(wallet)
-    return JSONResponse(trd.dev_history(wallet, mint or None), headers=_NOSTORE)
+    mint = mint.strip() if mint and lk.valid_mint(mint.strip()) else None     # junk never keys the job cache
+    return JSONResponse(trd.dev_history(wallet, mint), headers=_NOSTORE)
 
 
 @app.get("/api/wallet/{addr}")
