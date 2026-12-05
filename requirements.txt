@@ -1,4 +1,4 @@
-fastapi==0.162.7
+fastapi==0.165.0
 uvicorn==0.54.0
 pillow==13.0.0
 authlib==1.9.6
