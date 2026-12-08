@@ -1,4 +1,6 @@
-"""xScanner "Forgot password": emailed one-time reset link. Inert (and hidden) until SMTP_USER and SMTP_APP_PASSWORD are set.
+"""xScanner "Forgot password": emailed one-time reset link. Inert (and hidden) until a mail sender is configured:
+  * HTTPS API (preferred, works on Render free): EMAIL_PROVIDER=brevo + EMAIL_API_KEY + EMAIL_FROM
+  * SMTP fallback (Render free blocks outbound 25/465/587): SMTP_USER + SMTP_APP_PASSWORD
 
 * POST /api/auth/forgot {email}: always the same generic 200 (no account enumeration). Everything account-specific (lookup, token,
   email) runs in a background task, so response time does not depend on whether the account exists.
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import json
 import os
 import re
 import secrets
@@ -57,8 +60,39 @@ def smtp_password() -> str:
     return re.sub(r"\s+", "", _env("SMTP_APP_PASSWORD"))      # Google shows app passwords in groups of four
 
 
+def from_name() -> str:
+    return _env("EMAIL_FROM_NAME") or _env("SMTP_FROM_NAME", "xScanner") or "xScanner"
+
+
+def api_provider() -> str:
+    return _env("EMAIL_PROVIDER").lower()
+
+
+def api_from() -> str:
+    return _env("EMAIL_FROM")
+
+
+def api_key() -> str:
+    return _env("EMAIL_API_KEY")
+
+
+def api_configured() -> bool:
+    return bool(api_provider() == "brevo" and api_key() and acc.EMAIL_RE.match(api_from()))
+
+
+def smtp_configured() -> bool:
+    return bool(smtp_user() and smtp_password())
+
+
+def provider() -> Optional[str]:
+    """Which sender is used: 'brevo' (HTTPS API, preferred), 'smtp', or None (reset disabled)."""
+    if api_configured(): return "brevo"
+    if smtp_configured(): return "smtp"
+    return None
+
+
 def configured() -> bool:
-    return bool(acc.local_enabled() and smtp_user() and smtp_password())
+    return bool(acc.local_enabled() and provider())
 
 
 def _port() -> int:
@@ -124,12 +158,11 @@ def consume_token(token: str) -> Optional[int]:
 
 # ------------------------------------------------------------------------------------------------ mail
 
-def build_message(to: str, username: str, link: str) -> EmailMessage:
-    name = _env("SMTP_FROM_NAME", "xScanner") or "xScanner"
-    m = EmailMessage()
-    m["Subject"] = "Reset your xScanner password"
-    m["From"] = formataddr((name, smtp_user()))
-    m["To"] = to
+SUBJECT = "Reset your xScanner password"
+
+
+def body_parts(username: str, link: str) -> tuple[str, str]:
+    """(plain text, html) body shared by every sender."""
     text = (f"Hi {username},\n\nSomeone asked to reset the password for your xScanner account. Open this link to choose a new one "
             f"(it works once and expires in 30 minutes):\n\n{link}\n\nIf you did not ask for this, ignore this email; your password "
             f"stays the same.\n\n-- xScanner\n")
@@ -139,6 +172,15 @@ def build_message(to: str, username: str, link: str) -> EmailMessage:
             f'color:#fff;text-decoration:none;font-weight:600">Reset password</a></p>'
             f"<p>Or paste this link into your browser:<br>{escape(link)}</p>"
             f"<p>If you did not ask for this, ignore this email; your password stays the same.</p><p>xScanner</p>")
+    return text, html
+
+
+def build_message(to: str, username: str, link: str) -> EmailMessage:
+    m = EmailMessage()
+    m["Subject"] = SUBJECT
+    m["From"] = formataddr((from_name(), smtp_user()))
+    m["To"] = to
+    text, html = body_parts(username, link)
     m.set_content(text)
     m.add_alternative(html, subtype="html")
     return m
@@ -156,6 +198,51 @@ def send_mail(msg: EmailMessage) -> None:
             s.login(smtp_user(), smtp_password()); s.send_message(msg)
 
 
+# ------------------------------------------------------------------------------------------------ HTTPS API sender (Brevo)
+
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+API_TIMEOUT = 8.0
+
+
+class MailError(Exception):
+    """Delivery failed. Carries only a short class/status, never the key, body, token or link."""
+
+
+def send_brevo(to: str, username: str, link: str) -> None:
+    """POST https://api.brevo.com/v3/smtp/email (HTTPS 443, works on Render's free plan). Success = HTTP 201."""
+    import urllib.error
+    import urllib.request
+    import safety
+    text, html = body_parts(username, link)
+    payload = {"sender": {"name": from_name()[:70], "email": api_from()}, "to": [{"email": to}], "subject": SUBJECT,
+               "textContent": text, "htmlContent": html}
+    req = urllib.request.Request(BREVO_URL, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                 headers={"api-key": api_key(), "accept": "application/json", "content-type": "application/json",
+                                          "User-Agent": "xScanner-reset/1"})
+    try:
+        with safety.urlopen(req, timeout=API_TIMEOUT) as r:          # goes through the report-only outbound allowlist
+            status = getattr(r, "status", None) or r.getcode()
+            r.read(65536)
+    except urllib.error.HTTPError as e:
+        raise MailError("http %s" % e.code) from None   # drop the context: lower-level errors could echo the request
+    except Exception as e:
+        raise MailError(type(e).__name__) from None   # drop the context: lower-level errors could echo the request
+    if not 200 <= int(status) < 300:
+        raise MailError("http %s" % status)
+
+
+def send_reset_email(to: str, username: str, link: str) -> str:
+    """Send through the preferred configured sender. -> provider name. Raises on failure."""
+    p = provider()
+    if p == "brevo":
+        send_brevo(to, username, link)
+    elif p == "smtp":
+        send_mail(build_message(to, username, link))
+    else:
+        raise MailError("not configured")
+    return p
+
+
 def _process_forgot(email: str, base: str) -> None:
     """Background: look the account up, store a token, email the link. Logs only the outcome class, never the token/link/address."""
     try:
@@ -163,8 +250,10 @@ def _process_forgot(email: str, base: str) -> None:
         if not row or row["disabled"] or not row["email"]:
             return
         token = create_token(row["id"])
-        send_mail(build_message(row["email"], row["username"], f"{base}/reset#token={token}"))
-        log.info("password reset email sent (user %s)", row["id"])
+        p = send_reset_email(row["email"], row["username"], f"{base}/reset#token={token}")
+        log.info("password reset email sent (user %s, via %s)", row["id"], p)
+    except MailError as e:
+        log.warning("password reset email failed: %s", e)                    # 'http 4xx' / exception class only
     except Exception as e:
         log.warning("password reset email failed: %s", type(e).__name__)     # class only; SMTP errors can echo the login name
 

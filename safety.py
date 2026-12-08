@@ -388,6 +388,7 @@ def bad_token_peek(key: str) -> bool:
 # ------------------------------------------------------------------------------------------------ outbound allowlist (report-only by default)
 
 OUTBOUND_HOSTS = frozenset({
+    "api.brevo.com",                                                             # password-reset emails over HTTPS (pwreset.py)
     "api.coinbase.com", "api.coingecko.com", "api.dexpaprika.com", "api.dexscreener.com", "api.geckoterminal.com",
     "api.kraken.com", "api.mainnet-beta.solana.com", "api.pwnedpasswords.com", "api.rugcheck.xyz", "api.x.com",
     "data-api.binance.vision", "datapi.jup.ag", "frontend-api-v3.pump.fun", "lite-api.jup.ag",

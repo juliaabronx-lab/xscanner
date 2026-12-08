@@ -2,7 +2,7 @@
 
 Run from the repo root:  python -m pytest -q tests/test_pwreset.py
 """
-import hashlib, logging, os, re, sys, tempfile, time, unittest
+import hashlib, json, logging, os, re, sys, tempfile, time, unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -248,3 +248,144 @@ class Smtp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ------------------------------------------------------------------------------------------------ HTTPS API sender (Brevo)
+
+import io, socket, urllib.error
+
+API_ENV = {"EMAIL_PROVIDER": "brevo", "EMAIL_API_KEY": "xkeysib-TESTKEY-not-real-0123456789", "EMAIL_FROM": "xscanner.noreply@gmail.com"}
+
+
+class FakeResp:
+    def __init__(self, status=201):
+        self.status = status
+
+    def getcode(self): return self.status
+    def read(self, n=-1): return b'{"messageId":"<x>"}'
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+class Brevo(unittest.TestCase):
+    def setUp(self):
+        os.environ["ACCOUNTS_DB"] = os.path.join(tempfile.mkdtemp(dir=_tmp), "a.db")
+        acc.reset_db(); acc.reset_limits()
+        for k in ("SMTP_USER", "SMTP_APP_PASSWORD", "EMAIL_PROVIDER", "EMAIL_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME", "SMTP_FROM_NAME"):
+            os.environ.pop(k, None)
+        self.calls = []
+        self.app = make_app()
+
+    def tearDown(self):
+        for k in ("SMTP_USER", "SMTP_APP_PASSWORD", "EMAIL_PROVIDER", "EMAIL_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME"):
+            os.environ.pop(k, None)
+        acc.reset_db()
+
+    def fake_urlopen(self, result=None, exc=None):
+        def f(req, timeout=None, *a, **k):
+            self.calls.append((req, timeout))
+            if exc: raise exc
+            return result or FakeResp()
+        return mock.patch("safety.urlopen", side_effect=f)
+
+    def signup(self):
+        c = Cl(self.app); r = c.post("/api/auth/signup", {"username": "alice_1", "password": PW, "email": "Alice@Example.com"}); self.assertEqual(r.status_code, 200, r.text)
+
+    # ---- enabled / disabled logic
+    def test_enabled_logic(self):
+        self.assertIsNone(pwreset.provider()); self.assertFalse(pwreset.configured())
+        with mock.patch.dict(os.environ, API_ENV):
+            self.assertEqual(pwreset.provider(), "brevo"); self.assertTrue(pwreset.configured())
+        with mock.patch.dict(os.environ, SMTP_ENV):
+            self.assertEqual(pwreset.provider(), "smtp")
+        with mock.patch.dict(os.environ, dict(API_ENV, **SMTP_ENV)):
+            self.assertEqual(pwreset.provider(), "brevo")                                  # API wins over SMTP
+        for partial in ({"EMAIL_PROVIDER": "brevo"}, {"EMAIL_PROVIDER": "brevo", "EMAIL_API_KEY": "k"},
+                        {"EMAIL_API_KEY": "k", "EMAIL_FROM": "a@b.io"},                           # provider missing
+                        {"EMAIL_PROVIDER": "mailjet", "EMAIL_API_KEY": "k", "EMAIL_FROM": "a@b.io"},   # unsupported provider
+                        {"EMAIL_PROVIDER": "brevo", "EMAIL_API_KEY": "k", "EMAIL_FROM": "not-an-email"}):
+            with mock.patch.dict(os.environ, partial):
+                self.assertIsNone(pwreset.provider(), partial)
+
+    def test_api_only_shows_link_and_page(self):
+        with mock.patch.dict(os.environ, API_ENV):
+            app = make_app(with_auth=True); c = Cl(app)
+            self.assertTrue(c.boot()["reset"])
+            self.assertIn("Forgot password?", c.c.get("/login").text)
+            self.assertEqual(c.c.get("/reset").status_code, 200)
+
+    def test_nothing_configured_is_503(self):
+        c = Cl(self.app)
+        self.assertFalse(c.boot()["reset"])
+        self.assertEqual(c.post("/api/auth/forgot", {"email": "a@b.io"}).status_code, 503)
+
+    # ---- HTTP call
+    def test_success_request_shape(self):
+        with mock.patch.dict(os.environ, dict(API_ENV, EMAIL_FROM_NAME="xScanner")), self.fake_urlopen():
+            pwreset.send_reset_email("alice@example.com", "alice_1", "https://x.example/reset#token=TOK123")
+        req, timeout = self.calls[0]
+        self.assertEqual(req.full_url, "https://api.brevo.com/v3/smtp/email"); self.assertEqual(req.get_method(), "POST")
+        self.assertLessEqual(timeout, 10)
+        self.assertEqual(req.get_header("Api-key"), API_ENV["EMAIL_API_KEY"])
+        body = json.loads(req.data)
+        self.assertEqual(body["sender"], {"name": "xScanner", "email": "xscanner.noreply@gmail.com"})
+        self.assertEqual(body["to"], [{"email": "alice@example.com"}]); self.assertEqual(body["subject"], "Reset your xScanner password")
+        self.assertIn("https://x.example/reset#token=TOK123", body["textContent"]); self.assertIn("https://x.example/reset#token=TOK123", body["htmlContent"])
+
+    def test_http_errors_and_timeout_raise_clean_mailerror(self):
+        errs = [urllib.error.HTTPError(pwreset.BREVO_URL, 401, "unauthorized " + API_ENV["EMAIL_API_KEY"], {}, io.BytesIO(b"")),
+                urllib.error.HTTPError(pwreset.BREVO_URL, 429, "too many", {}, io.BytesIO(b"")),
+                urllib.error.HTTPError(pwreset.BREVO_URL, 503, "down", {}, io.BytesIO(b"")),
+                socket.timeout("timed out"), TimeoutError("timed out"), urllib.error.URLError("refused")]
+        for e in errs:
+            with mock.patch.dict(os.environ, API_ENV), self.fake_urlopen(exc=e):
+                with self.assertRaises(pwreset.MailError) as cm:
+                    pwreset.send_reset_email("a@b.io", "al", "https://x/reset#token=T")
+            self.assertNotIn(API_ENV["EMAIL_API_KEY"], str(cm.exception)); self.assertIsNone(cm.exception.__cause__)
+        with mock.patch.dict(os.environ, API_ENV), self.fake_urlopen(result=FakeResp(500)):
+            with self.assertRaises(pwreset.MailError): pwreset.send_reset_email("a@b.io", "al", "https://x/reset#token=T")
+
+    def test_api_preferred_over_smtp_in_flow(self):
+        self.signup()
+        with mock.patch.dict(os.environ, dict(API_ENV, **SMTP_ENV)), self.fake_urlopen(), \
+             mock.patch.object(pwreset, "send_mail") as smtp:
+            r = Cl(self.app).post("/api/auth/forgot", {"email": "alice@example.com"})
+            self.assertEqual(r.status_code, 200)
+            smtp.assert_not_called()
+        self.assertEqual(len(self.calls), 1)
+
+    def test_smtp_used_when_api_not_configured(self):
+        self.signup()
+        with mock.patch.dict(os.environ, SMTP_ENV), mock.patch.object(pwreset, "send_mail") as smtp, \
+             mock.patch("safety.urlopen") as http:
+            Cl(self.app).post("/api/auth/forgot", {"email": "alice@example.com"})
+            smtp.assert_called_once(); http.assert_not_called()
+
+    def test_api_failure_is_invisible_to_client(self):
+        self.signup()
+        with mock.patch.dict(os.environ, API_ENV), self.fake_urlopen(exc=urllib.error.HTTPError(pwreset.BREVO_URL, 500, "x", {}, io.BytesIO(b""))):
+            a = Cl(self.app).post("/api/auth/forgot", {"email": "alice@example.com"})
+        with mock.patch.dict(os.environ, API_ENV):
+            b = Cl(self.app).post("/api/auth/forgot", {"email": "nobody@example.com"})
+        self.assertEqual(a.status_code, 200); self.assertEqual(a.json(), b.json())
+
+    def test_key_token_link_never_logged(self):
+        self.signup()
+        with self.assertLogs(level="DEBUG") as cm:
+            logging.getLogger("xscanner.test").info("start")
+            with mock.patch.dict(os.environ, API_ENV), self.fake_urlopen(exc=urllib.error.HTTPError(pwreset.BREVO_URL, 401, "bad key " + API_ENV["EMAIL_API_KEY"], {}, io.BytesIO(b""))):
+                Cl(self.app).post("/api/auth/forgot", {"email": "alice@example.com"})
+            acc.reset_limits()
+            with mock.patch.dict(os.environ, API_ENV), self.fake_urlopen():
+                Cl(self.app).post("/api/auth/forgot", {"email": "alice@example.com"})
+        blob = "\n".join(cm.output)
+        self.assertNotIn(API_ENV["EMAIL_API_KEY"], blob); self.assertNotIn("reset#token", blob); self.assertNotIn("alice@example.com", blob.lower())
+        row = acc.db().run("SELECT token_hash FROM password_resets", (), "one"); self.assertTrue(row)
+        body = json.loads(self.calls[-1][0].data)
+        tok = re.search(r"#token=([A-Za-z0-9_-]+)", body["textContent"]).group(1)
+        self.assertNotIn(tok, blob)
+
+    def test_brevo_host_on_outbound_allowlist(self):
+        import safety
+        self.assertIn("api.brevo.com", safety.OUTBOUND_HOSTS)
+        self.assertIsNone(safety.check_outbound(pwreset.BREVO_URL))
