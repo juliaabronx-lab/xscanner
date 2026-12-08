@@ -138,6 +138,11 @@ class DB:
             user_id BIGINT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, ver BIGINT NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (user_id, kind))""")
         self.run("""CREATE TABLE IF NOT EXISTS paper_books (
             user_id BIGINT PRIMARY KEY, body TEXT NOT NULL, updated_at BIGINT NOT NULL)""")
+        try:
+            import pwreset
+            pwreset.init_table(self)      # password_resets (forgot-password); never raises
+        except Exception:
+            log.warning("password_resets init skipped")
         self.ready = True
 
 
@@ -372,6 +377,8 @@ def create_user(username: str, password: str, email: str = "") -> dict:
 def delete_user(uid: int) -> None:
     db().run("DELETE FROM user_data WHERE user_id = ?", (int(uid),))
     db().run("DELETE FROM paper_books WHERE user_id = ?", (int(uid),))
+    try: db().run("DELETE FROM password_resets WHERE user_id = ?", (int(uid),))
+    except Exception: pass
     db().run("DELETE FROM users WHERE id = ?", (int(uid),))
 
 
@@ -602,12 +609,20 @@ BUSY = "Too many attempts. Wait a few minutes and try again."
 
 def status_payload(request: Request) -> dict:
     row = session_user(request) if local_enabled() else None
-    return {"local": local_enabled(), "signup": signup_mode() if local_enabled() else "closed",
+    try:
+        import pwreset
+        reset_on = pwreset.configured()
+    except Exception:
+        reset_on = False
+    return {"reset": reset_on, "local": local_enabled(), "signup": signup_mode() if local_enabled() else "closed",
             "storage": ("durable" if durable() else "ephemeral") if local_enabled() else None,
             "user": public_user(row) if row else None, "csrf": csrf_token(request) if local_enabled() else None}
 
 
 def install_routes(app: FastAPI) -> None:
+    import pwreset
+    pwreset.install(app)
+
     def need_local():
         return None if local_enabled() else _err(503, "Accounts are not enabled on this server.")
 

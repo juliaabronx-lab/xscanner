@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reset password · xScanner</title>
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+<link rel="stylesheet" href="/static/tokens.css?v=ui30">
+<link rel="stylesheet" href="/static/style.css?v=ui30">
+<link rel="stylesheet" href="/static/login.css?v=pw1">
+</head><body class="login-page">
+<main class="lg-wrap">
+  <a class="lg-brand" href="/" aria-label="xScanner home">
+    <img class="logo" src="/static/logo.svg" alt="" width="36" height="36">
+    <span><b>x<i>Scanner</i></b><small>Solana memecoin terminal · read-only</small></span>
+  </a>
+  <section class="lg-card" aria-labelledby="lgTitle">
+    <h1 id="lgTitle" class="lg-title">Reset your password</h1>
+    <p class="lg-lead" id="lgLead">Enter the email address of your account and we will send you a reset link.</p>
+    <div id="lgMsg" class="lg-msg hidden" role="alert"></div>
+
+    <form id="formAsk" class="lg-form" autocomplete="on" novalidate>
+      <label>Email
+        <input name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required autofocus>
+        <small>Only accounts that added an email at sign-up can be reset by email.</small>
+      </label>
+      <button class="lg-go" type="submit">Send reset link</button>
+    </form>
+
+    <form id="formNew" class="lg-form hidden" autocomplete="on" novalidate>
+      <label>New password
+        <span class="pw"><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required><button type="button" class="eye" aria-label="Show password" data-eye>Show</button></span>
+        <small>At least 8 characters. Common or publicly breached passwords are rejected.</small>
+      </label>
+      <label>Repeat new password
+        <input name="again" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      </label>
+      <button class="lg-go" type="submit">Set new password</button>
+    </form>
+    <a class="lg-back" href="/login" id="lgBack">Back to sign in</a>
+  </section>
+  <p class="lg-fine">Read-only. No wallet keys, signing, trading or posting. <b>Not financial advice.</b> <a href="/terms">Terms</a> · <a href="/privacy">Privacy policy</a>.</p>
+</main>
+<script src="/static/reset.js?v=pw1"></script>
+</body></html>

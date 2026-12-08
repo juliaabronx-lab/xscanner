@@ -63,3 +63,9 @@ html,body.login-page{background:var(--bg)}
 .login-back:hover{background:var(--surface-2);border-color:var(--border-strong);color:var(--text)}
 .lg-fine{color:var(--text-muted);font-size:12px}.lg-fine a{color:var(--buy)}
 .google-btn{background:var(--surface);border-color:var(--border)}
+
+/* pw1: forgot-password link + reset page */
+.lg-forgot{align-self:flex-end;margin:-4px 0 0;font-size:12.5px;color:var(--text-secondary);text-decoration:none}
+.lg-forgot:hover{color:var(--text);text-decoration:underline}
+.lg-back{display:block;text-align:center;margin-top:14px;font-size:13px;color:var(--text-secondary);text-decoration:none}
+.lg-back:hover{color:var(--text)}

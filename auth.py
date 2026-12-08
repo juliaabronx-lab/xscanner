@@ -31,7 +31,8 @@ GOOGLE_USERINFO = "https://openidconnect.googleapis.com/userinfo"
 SCOPE = "openid email profile"
 # Auth routes and the endpoints the brief leaves open when AUTH_REQUIRED=true.
 _OPEN_EXACT = {"/login", "/auth/google", "/auth/callback", "/logout", "/favicon.ico", "/api/health",
-               "/api/auth/status", "/api/auth/signup", "/api/auth/login", "/api/auth/logout"}
+               "/api/auth/status", "/api/auth/signup", "/api/auth/login", "/api/auth/logout",
+               "/reset", "/api/auth/forgot", "/api/auth/reset"}
 _OPEN_PREFIX = ("/static/", "/api/ingest/")
 _NEXT_OK = re.compile(r"^/[^\s\\]*$")
 
@@ -152,7 +153,7 @@ def _me_payload(request: Request) -> dict[str, Any]:
     }
 
 
-_PRIVATE = ("/api/auth/", "/api/user/", "/api/me", "/api/paper/book", "/login", "/logout", "/auth/")
+_PRIVATE = ("/api/auth/", "/reset", "/api/user/", "/api/me", "/api/paper/book", "/login", "/logout", "/auth/")
 
 
 class AuthGateMiddleware(BaseHTTPMiddleware):
@@ -215,6 +216,14 @@ def _login_html(request: Request) -> str:
     if g_ready:     # Google stays available but only shows when its credentials are configured
         href = "/auth/google" + (f"?next={_enc_next(nxt)}" if nxt != "/" else "")
         google = (f'<div class="or"><span>or</span></div><a class="google-btn" href="{href}">{_GOOGLE_G}<span>Continue with Google</span></a>')
+    try:
+        import pwreset
+        reset_on = pwreset.configured()
+    except Exception:
+        reset_on = False
+    forgot = '<a class="lg-forgot" href="/reset">Forgot password?</a>' if reset_on else ""
+    email_note = ("Used to sign in, and to email you a link if you forget your password." if reset_on else
+                  "Only used to sign in with. We cannot reset passwords by email yet, so keep your password safe.")
     forms = "" if local else '<p class="login-note">Sign-in is not configured on this server.</p>'
     gated = bool(cfg["required"] and gate_ready(cfg))
     back = "" if gated else '<a class="ghost login-back" href="/">Continue as guest</a>'
@@ -224,6 +233,8 @@ def _login_html(request: Request) -> str:
     except OSError:
         raw = "<!doctype html><title>Sign in · xScanner</title><p>{{auth_note}}</p>"
     return (raw.replace("{{auth_google}}", google)
+               .replace("{{auth_forgot}}", forgot)
+               .replace("{{auth_email_note}}", email_note)
                .replace("{{auth_note}}", forms)
                .replace("{{auth_error}}", err_html)
                .replace("{{auth_required}}", required_note)

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/tokens.css?v=ui30">
 <link rel="stylesheet" href="/static/style.css?v=ui30">
 <link rel="stylesheet" href="/static/space.css?v=fix21">
-<link rel="stylesheet" href="/static/login.css?v=ui30">
+<link rel="stylesheet" href="/static/login.css?v=pw1">
 <script>try{var _fx=JSON.parse(localStorage.getItem('xs_fx_v1')||'{}');if(_fx.motion===false||(matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))document.documentElement.classList.add('fx-off')}catch(e){}</script>
 </head><body class="login-page" data-local="{{auth_local}}" data-signup="{{auth_signup}}" data-next="{{auth_next}}">
 <div id="space" aria-hidden="true"><div class="aur"></div><div class="stars"></div><div id="moonStatic"></div><div class="rails"></div><div class="vig"></div><div class="grain"></div></div>
@@ -36,6 +36,7 @@
       <label>Password
         <span class="pw"><input name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" class="eye" aria-label="Show password" data-eye>Show</button></span>
       </label>
+      {{auth_forgot}}
       <button class="lg-go" type="submit">Sign in</button>
     </form>
 
@@ -46,7 +47,7 @@
       </label>
       <label>Email <em>(optional)</em>
         <input name="email" type="email" autocomplete="email" maxlength="254">
-        <small>Only used to sign in with. We cannot reset passwords by email yet, so keep your password safe.</small>
+        <small>{{auth_email_note}}</small>
       </label>
       <label>Password
         <span class="pw"><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required><button type="button" class="eye" aria-label="Show password" data-eye>Show</button></span>
