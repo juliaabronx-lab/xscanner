@@ -25,7 +25,8 @@ import pricehist as ph
 B58_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 TF = {"1m": ("minute", 1), "5m": ("minute", 5), "15m": ("minute", 15),
       "1h": ("hour", 1), "4h": ("hour", 4), "1d": ("day", 1)}
-SUB_TF = {"1s": 1, "15s": 15, "30s": 30}   # live tick frames; not a GeckoTerminal/Jupiter interval
+SUB_TF = {"1s": 1, "15s": 15, "30s": 30}   # sub-minute frames: Jupiter 1_SECOND/15_SECOND/30_SECOND first, else live ticks
+SUB_TTL = 5              # seconds a real sub-minute answer is shared between viewers
 CACHE_TTL = 60
 TTL_BY_TF = {"1m": 60, "5m": 90, "15m": 120, "1h": 180, "4h": 300, "1d": 600}
 SWR_MAX = 900            # a cached answer up to this old is served at once while a refresh runs in the background
@@ -37,7 +38,7 @@ INLINE_WAIT_S = 6.0      # longest a viewer's request waits for the worker
 PREWARM_TFS = ("5m", "15m", "1h")      # 5m first for every coin (one pool at a time), then the longer frames
 RESAMPLE_FROM = {"15m": 900, "1h": 3600, "4h": 14400}   # built locally from real 5m candles while the direct frame is missing
 JUP_ENABLED = os.environ.get("CHART_JUPITER", "1") != "0"
-JUP_TF = {"1m": "1_MINUTE", "5m": "5_MINUTE", "15m": "15_MINUTE", "1h": "1_HOUR", "4h": "4_HOUR", "1d": "1_DAY"}
+JUP_TF = {"1s": "1_SECOND", "15s": "15_SECOND", "30s": "30_SECOND", "1m": "1_MINUTE", "5m": "5_MINUTE", "15m": "15_MINUTE", "1h": "1_HOUR", "4h": "4_HOUR", "1d": "1_DAY"}
 JUP_GAP_S = 0.7          # Jupiter's keyless chart API is fast and per-mint: viewers and the backfill both use it first
 JUP_N, JUP_WIN = 45, 60  # calls per minute budget
 JUP_COOL0, JUP_COOL_MAX = 30, 300
@@ -336,7 +337,7 @@ def _annotate(d):
     out = {**d, "candles": cs, "n_candles": len(cs), "history_s": (cs[-1]["t"] - cs[0]["t"]) if len(cs) > 1 else 0,
            "has_volume": any((k.get("v") or 0) > 0 for k in cs)}
     out["limited"] = src in ("snapshots", "derived")      # true = our own thin history, not exchange candles
-    if out.get("tf") in SUB_TF:                           # fix19: sub-minute frames are live-tick frames; say so honestly
+    if out.get("tf") in SUB_TF and src != "jupiter":      # fix19: tick-built sub-minute frames say so honestly (ui32: real Jupiter ones are not limited)
         out["limited"] = True
         out["limited_reason"] = "Live %s candles are built from live price ticks; earlier history is limited." % out["tf"]
     elif out["limited"]:
@@ -405,6 +406,26 @@ def _subminute(pool, tf, token):
     fix19: seed only from our own price points bucketed on THIS grid (real timestamps); never stretch 1m/5m candles into
     sub-minute bars (that plotted minutes as seconds). The browser fills quiet seconds and appends live /api/tick candles."""
     mint = token
+    # ui32: real sub-minute candles (with volume) from Jupiter's keyless chart API, by mint. Works for brand-new pump.fun
+    # bonding-curve tokens too (no graduated pool needed). Cached a few seconds per (mint, tf) so viewers share one call.
+    if mint and JUP_ENABLED:
+        key = ("jupsub", tf, mint)
+        now = time.time()
+        with _lock:
+            e = _cache.get(key)
+        if e and now - e[0] < SUB_TTL:
+            return {**e[1], "cached": True, "age_s": round(now - e[0], 1)}
+        if now >= _g["jup_cool_until"]:   # viewer-driven and cached per mint: only Jupiter's own 429 cool-down stops it
+            try:
+                d = _jup_call(pool, tf, mint)
+                d = {**d, "note": "Real %s candles from Jupiter (trades on the bonding curve or pool)." % tf, "fetched_at": now}
+                with _lock:
+                    _cache[key] = (now, d)
+                return {**d, "cached": False, "age_s": 0}
+            except ChartError:
+                pass
+        if e and now - e[0] < 600:
+            return {**e[1], "cached": True, "stale": True, "age_s": round(now - e[0], 1)}
     cs, src, note = [], "ticks", "Live sub-minute candles build from live price ticks while the chart is open."
     if mint:
         cs = ph.candles(mint, tf) or []

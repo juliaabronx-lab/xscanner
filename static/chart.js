@@ -73,7 +73,17 @@ function xsSetQuote(mint, px, extra){
     const mcEl=document.getElementById('tkMcVal');if(mcEl&&cur.mc!=null&&typeof usd==='function')mcEl.textContent=usd(cur.mc)}
   return cur.px}
 window.shownPx=shownPx;window.xsQuote=xsQuote;window.xsSetQuote=xsSetQuote;
-function fmtAxis(v){if(v==null||!isFinite(+v)||v<0)return'';return CH.unit==='mcap'?'$'+fmtCompact(v):fmtAxisPx(+v)}
+function fmtAxis(v){if(v==null||!isFinite(+v)||v<0)return'';return CH.unit==='mcap'?fmtAxisMcap(+v):fmtAxisPx(+v)}
+/* ui32: MCap axis digits follow the visible span too, so a tight range reads $26.12K / $26.14K, never $26.1K seven times */
+function fmtAxisMcap(v){
+  const sp=axisSpan();let d=1,s='';
+  for(const[k,u]of[[1e12,'T'],[1e9,'B'],[1e6,'M'],[1e3,'K']])if(v>=k){d=k;s=u;break}
+  if(!(sp>0))return '$'+fmtCompact(v);
+  const step=sp/6/d;
+  let dec=Math.max(0,Math.ceil(-Math.log10(step)));
+  const base=(v/d)>=100?0:(v/d)>=10?1:2;
+  dec=Math.min(6,Math.max(base,dec));
+  return '$'+(v/d).toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec})+s}
 /* chart-pro: axis/crosshair digits follow the visible price span, so a tight range never shows the same label twice
    (0.052561 / 0.052564 instead of 0.05256 x5). Tiny prices keep the subscript-zero form: 0.0₅1234. */
 function axisSpan(){
@@ -543,16 +553,16 @@ function paintLoaded(cd,j){
   if(chgEl)chgEl.innerHTML=chg==null?'':`${pct(chg)} <small class="muted">over ${winTxt}</small>`;
   const srcEl=document.getElementById('chSrc');
   if(srcEl){
-    if(isSubTf(CH.tf)&&CH.seeded){
+    if(isSubTf(CH.tf)&&CH.seeded&&j.source!=='jupiter'){
       srcEl.textContent='Candles: flat steps from the last 1m closes, then live price ticks since you opened this chart · '+CH.tf;
     }else{
       const nm={jupiter:'Jupiter (real candles)',geckoterminal:'GeckoTerminal','geckoterminal-direct':'GeckoTerminal (your browser)','geckoterminal+snapshots':'GeckoTerminal + our price snapshots',snapshots:'our own price snapshots (no volume)',derived:'approximate, from DexScreener 5m/1h/24h changes',ticks:'live price ticks since you opened this chart'}[j.source]||j.source||(isSubTf(CH.tf)?'live ticks':'GeckoTerminal');
-      srcEl.textContent='Candles: '+nm+(j.approximate?' · approximate':'')+(isSubTf(CH.tf)?' · '+CH.tf+' (no earlier '+CH.tf+' history)':'');
+      srcEl.textContent='Candles: '+nm+(j.approximate?' · approximate':'')+(isSubTf(CH.tf)?' · '+CH.tf+(j.source==='jupiter'?'':' (no earlier '+CH.tf+' history)'):'');
     }
   }
   const lim=document.getElementById('chLim');
-  const thin=cd.length<=7;
-  const on=thin||!!j.limited||j.source==='derived'||j.source==='snapshots'||j.source==='ticks';
+  const thin=cd.length<=1;   /* ui32: the yellow badge only when there is truly a single bar; thin-but-real history is not "limited" */
+  const on=thin;
   if(lim){lim.classList.toggle('hidden',!on);lim.textContent='Limited history';
     lim.title=thin?'This token has very few candles in this timeframe yet.':(isSubTf(CH.tf)?'Live '+CH.tf+' candles are built from live price ticks while this chart is open; earlier history is limited.':(j.limited_reason||j.note||''))}
   const lim2=document.getElementById('chLimited');if(lim2){lim2.classList.toggle('hidden',!thin)}
@@ -589,15 +599,40 @@ async function seed1m(c,tf,seq){
   CH.lastBars=out;CH.lastBarsTf=tf;CH.seeded=true;
   paintLoaded(out.slice(),{source:'ticks',limited:true});
 }
+/* ui32: 1s/15s/30s open with REAL candles + volume (server: Jupiter 1_SECOND/15_SECOND/30_SECOND, works on pump.fun bonding
+   curves). Live ticks then extend the last real bar. Only when no real sub-minute history exists do we fall back to ticks;
+   and when nobody picked this frame (auto) and it has <3 real bars, we open on 1m instead of a flat line. */
+async function realSub(c,tf,seq){
+  try{const r=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${tf}&token=${encodeURIComponent(c.mint||'')}`);
+    if(!r.ok)return null;const j=await r.json().catch(()=>null);
+    if(!j||seq!==CH.seq||CH.tf!==tf)return null;
+    if(j.source!=='jupiter')return null;
+    const cs=saneCandles(j.candles||[]);return cs.length?{cs,j}:null}catch(e){return null}
+}
 async function loadSubminute(c,tf,seq){
   const title=document.getElementById('chLegTitle');const sym=(c&&c.symbol)||'TOKEN';
   if(title)title.textContent=`$${sym} · ${tf}`;
+  if(!CH.lastBars||!CH.lastBars.length||CH.lastBarsTf!==tf)chMsg(chSkel('Loading chart…'));
+  const real=await realSub(c,tf,seq);
+  if(seq!==CH.seq||CH.tf!==tf||!CH.cs)return;
+  if(real&&real.cs.length>=3){
+    const last=real.cs[real.cs.length-1];
+    const live=(CH.lastBarsTf===tf?(CH.lastBars||[]):[]).filter(k=>k.t>last.t);
+    const out=real.cs.concat(live);
+    CH.lastBars=out;CH.lastBarsTf=tf;CH.seeded=true;CH.realSub=true;
+    chMsg('');paintLoaded(out.slice(),real.j);
+    const fk=(c.mint||c.pool)+'|'+tf;if(CH.fit||CH._subFit!==fk){CH._subFit=fk;fitChart();CH.fit=false}
+    startLiveTick();return;
+  }
+  CH.realSub=false;
+  if(CH.autoTf&&(!real||real.cs.length<3)){CH.tf='1m';CH.seeded=false;CH.fit=true;CH.lastT=null;
+    document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='1m'));return load(true)}
   let cd=seedSubminute(tf);
   if(!cd.length){
     const p0=+(c&&c.px)||0;
     if(p0>0){const t=bucketT(Date.now()/1000,tf);cd=[{t,o:p0,h:p0,l:p0,c:p0,v:0}];CH.lastBars=cd.slice();CH.lastBarsTf=tf}
   }
-  if(cd.length)paintLoaded(cd,{source:'ticks',limited:true});
+  if(cd.length){chMsg('');paintLoaded(cd,{source:'ticks',limited:true})}
   else chMsg(chSkel('Waiting for the first live price…'));
   startLiveTick();
   seed1m(c,tf,seq);
@@ -643,10 +678,12 @@ async function load(showLoading){
      and switch if that shows clearly more real candles. One attempt, so it can never loop; a manual pick always wins. */
   if(CH.autoTf&&tf==='1m'&&cd.length<12&&!CH.autoTried){
     CH.autoTried=true;
-    for(const alt of ['5m','15m']){
+    /* ui32: a brand-new token (few 1m bars, short history) reads best on real 15s/1s candles; an old quiet one on 5m/15m */
+    const young=!cd.length||(cd[cd.length-1].t-cd[0].t)<3600;
+    for(const alt of (young?['15s','1s','5m']:['5m','15m'])){
       try{const rr=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${alt}&token=${encodeURIComponent(c.mint||'')}`);
-        const jj=rr.ok?await rr.json().catch(()=>null):null;const c2=jj?saneCandles(jj.candles||[]):[];
-        if(seq!==CH.seq||!CH.cs||CH.tf!==tf)return;
+        const jj=rr.ok?await rr.json().catch(()=>null):null;const c2=(jj&&(!isSubTf(alt)||jj.source==='jupiter'))?saneCandles(jj.candles||[]):[];
+        if(seq!==CH.seq||!CH.cs||CH.tf!==tf){CH.autoTried=false;return}
         if(c2.length>=Math.max(12,cd.length+4)){CH.tf=alt;CH.seeded=false;CH.fit=true;CH.lastT=null;
           document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf===alt));
           const title=document.getElementById('chLegTitle');if(title&&CH.coin)title.textContent=`$${CH.coin.symbol||'TOKEN'} · ${alt}`;
@@ -677,8 +714,8 @@ async function load(showLoading){
   if(srcEl){const nm={jupiter:'Jupiter (real candles)',geckoterminal:'GeckoTerminal','geckoterminal-direct':'GeckoTerminal (your browser)','geckoterminal+snapshots':'GeckoTerminal + our price snapshots',snapshots:'our own price snapshots (no volume)',derived:'approximate, from DexScreener 5m/1h/24h changes'}[j.source]||j.source||'GeckoTerminal';
     srcEl.textContent='Candles: '+nm+(j.approximate?' · approximate':'')+' · 15s'}
   const lim=document.getElementById('chLim');
-  const thin=cd.length<=7;
-  const on=thin||!!j.limited||j.source==='derived'||j.source==='snapshots';
+  const thin=cd.length<=1;   /* ui32: badge only for a single bar */
+  const on=thin;
   if(lim){lim.classList.toggle('hidden',!on);lim.textContent=thin?'Limited history':(j.limited?'Limited history':'Limited history');
     lim.title=thin?'This token has very few candles in this timeframe yet.':(j.limited_reason||'Exchange candles are rate-limited right now, so this chart is built from our own price snapshots (no volume).')}
   const lim2=document.getElementById('chLimited');if(lim2){lim2.classList.toggle('hidden',!thin)}
@@ -798,7 +835,7 @@ function applyLiveTick(j){
     }else if(last.t===bkt){
       last.c=px;if(px>last.h)last.h=px;if(px<last.l)last.l=px;
     }else{
-      if(isSubTf(CH.tf)){   /* fix20: a skipped second (slow tick) becomes a flat bar, never a gap */
+      if(isSubTf(CH.tf)&&(bkt-last.t)/tfSec(CH.tf)<=6){   /* fix20: a skipped second (slow tick) becomes a flat bar; ui32: long quiet gaps between real trades stay compressed (no flat-line run) */
         const step=tfSec(CH.tf);let t=last.t+step,n=0;
         while(t<bkt&&n<120){const f={t,o:last.c,h:last.c,l:last.c,c:last.c,v:0};CH.lastBars.push(f);
           try{const fb=barOf(f);if(fb){CH.cs&&CH.cs.update(fb);CH.area&&CH.area.update({time:fb.time,value:fb.close});CH.ls&&CH.ls.update({time:fb.time,value:fb.close})}}catch(e){}

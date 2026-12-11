@@ -85,3 +85,14 @@ html.fx-off .ch-skel i{animation:none}
   .chhead{padding-left:8px}
 }
 @media (max-width:700px) and (max-height:600px){.chhead .ch-ctlrow{flex:none;overflow:visible}}
+
+/* ui32: phones: a clean Axiom/GMGN-style footer. Range shortcuts, clock and source text step aside; log / auto and the
+   TradingView credit stay, nothing runs off the right edge. Rail stays hidden unless Tools is pressed. */
+@media (max-width:700px){
+  .chfoot{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;overflow:hidden;padding:4px 8px;min-height:26px}
+  .chfoot .ch-range,.chfoot #chClock,.chfoot #chSrc,.chfoot #chLim{display:none!important}
+  .chfoot .ch-tog{flex:none}
+  .chfoot .ch-credit{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #chLimited{display:none!important}
+  .ch-legend,.ch-hud{left:8px;top:6px}
+}
