@@ -16,6 +16,7 @@ sys.argv = [os.path.join(WORK, "scan.py")] + sys.argv[2:]
 sys.path.insert(0, WORK)
 sys.path.insert(1, os.path.dirname(os.path.abspath(__file__)))
 import scanpin  # noqa: E402
+import safety  # noqa: E402  (outbound allowlist + redirect-origin check; report-only unless OUTBOUND_ENFORCE=1)
 try:
     scanpin.read_verified(os.path.join(WORK, "scan.py"))   # fail closed: never import a scan.py that fails its SHA-256 pin
 except scanpin.ScanPinError as _e:
@@ -76,7 +77,7 @@ def _once(url, timeout):
                 wait = _last[h] + _pace[h] - time.time()
                 _last[h] = max(time.time(), _last[h] + _pace[h])
             if wait > 0: time.sleep(wait)
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with safety.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode())
 
 

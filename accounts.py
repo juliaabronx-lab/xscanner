@@ -332,18 +332,21 @@ def _row_user(r) -> Optional[dict]:
     return {"id": int(r[0]), "username": r[1], "email": r[2] or "", "pw_hash": r[3], "pw_changed": int(r[4]), "disabled": int(r[5] or 0)}
 
 
-_COLS = "id, username, email, pw_hash, pw_changed, disabled"
+# sec-max: complete constant statements (no string building), so there is nothing for a SQL-injection scanner to flag.
+_SQL_USER_BY_ID = "SELECT id, username, email, pw_hash, pw_changed, disabled FROM users WHERE id = ?"
+_SQL_USER_BY_EMAIL = "SELECT id, username, email, pw_hash, pw_changed, disabled FROM users WHERE email_l = ?"
+_SQL_USER_BY_USERNAME = "SELECT id, username, email, pw_hash, pw_changed, disabled FROM users WHERE username_l = ?"
 
 
 def get_user_by_id(uid: int) -> Optional[dict]:
-    return _row_user(db().run(f"SELECT {_COLS} FROM users WHERE id = ?", (int(uid),), "one"))
+    return _row_user(db().run(_SQL_USER_BY_ID, (int(uid),), "one"))
 
 
 def find_user(ident: str) -> Optional[dict]:
     ident = (ident or "").strip().lower()
     if not ident: return None
-    col = "email_l" if "@" in ident else "username_l"
-    return _row_user(db().run(f"SELECT {_COLS} FROM users WHERE {col} = ?", (ident,), "one"))
+    sql = _SQL_USER_BY_EMAIL if "@" in ident else _SQL_USER_BY_USERNAME
+    return _row_user(db().run(sql, (ident,), "one"))
 
 
 class SignupError(Exception):
