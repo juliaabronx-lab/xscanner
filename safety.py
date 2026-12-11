@@ -168,6 +168,18 @@ def clean_url(v, n: int = 500):
 
 # ------------------------------------------------------------------------------------------------ security headers
 
+def _connect_src() -> str:
+    """'self' plus this site's own wss:// origin (the /ws/stream push). CSP3 lets 'self' cover same-origin ws(s) in current
+    browsers, but older WebKit does not, so the public host is listed explicitly. No third-party WebSocket hosts: upstream
+    streams (PumpPortal, Solana RPC) are opened by the server, never by the page."""
+    src = ["'self'"]
+    for name in ("RENDER_EXTERNAL_URL", "PUBLIC_BASE_URL"):
+        h = _origin_host(_env(name))
+        if h and re.match(r"^[a-z0-9.-]+$", h): src.append("wss://" + h)
+    src.append("https://api.geckoterminal.com")
+    return " ".join(dict.fromkeys(src))
+
+
 def csp(https: bool) -> str:
     # Inline handlers / inline styles are used across the UI, so script-src keeps 'unsafe-inline'; everything else is
     # locked to this origin plus the few hosts the page really uses (chart CDN fallback, DexScreener embed,
@@ -178,7 +190,7 @@ def csp(https: bool) -> str:
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
         "img-src 'self' data: blob: https:",
         "font-src 'self' data:",
-        "connect-src 'self' https://api.geckoterminal.com",
+        "connect-src " + _connect_src(),
         "frame-src https://dexscreener.com",
         "worker-src 'self' blob:",
         "media-src 'self' data: blob:",
@@ -389,6 +401,7 @@ def bad_token_peek(key: str) -> bool:
 
 OUTBOUND_HOSTS = frozenset({
     "api.brevo.com",                                                             # password-reset emails over HTTPS (pwreset.py)
+    "pumpportal.fun",                                                            # keyless pump.fun WebSocket stream (ws_stream.py, wss://)
     "api.coinbase.com", "api.coingecko.com", "api.dexpaprika.com", "api.dexscreener.com", "api.geckoterminal.com",
     "api.kraken.com", "api.mainnet-beta.solana.com", "api.pwnedpasswords.com", "api.rugcheck.xyz", "api.x.com",
     "data-api.binance.vision", "datapi.jup.ag", "frontend-api-v3.pump.fun", "lite-api.jup.ag",
@@ -396,7 +409,7 @@ OUTBOUND_HOSTS = frozenset({
     # raw copy of the last X push (LIVE_PUSH_URL default host); the env origin is added too
     "raw.githubusercontent.com",
 })
-_OUT_ENV = ("RENDER_EXTERNAL_URL", "SOLANA_RPC_URL", "LIVE_PUSH_URL")
+_OUT_ENV = ("RENDER_EXTERNAL_URL", "SOLANA_RPC_URL", "LIVE_PUSH_URL", "SOLANA_WSS_URL", "PUMPPORTAL_WS_URL")
 _would_block_seen: dict = {}
 _would_block_lock = threading.Lock()
 WOULD_BLOCK_LOG_EVERY_S = 300.0
@@ -429,6 +442,12 @@ def allowed_hosts() -> set:
 
 class OutboundBlocked(OSError):
     pass
+
+
+def ws_as_https(url: str) -> str:
+    """wss://host/... is checked like https://host/... (ws:// stays plain and fails the scheme rule)."""
+    u = (url or "").strip()
+    return "https://" + u[6:] if u.lower().startswith("wss://") else u
 
 
 def check_outbound(url: str) -> Optional[str]:

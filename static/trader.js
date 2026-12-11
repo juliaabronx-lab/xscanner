@@ -91,7 +91,7 @@ $('#wlAdd').onsubmit=async e=>{e.preventDefault();const v=$('#wlIn').value.trim(
     if(!isWatched(m))toggleWatch(m,{s:q.sym,n:q.name,px:q.px});$('#wlIn').value=''}catch(err){box.className='searchmsg err';box.textContent='Could not look that token up: '+err.message}};
 
 // ===================================================================== PULSE
-const P={rows:new Map(),cols:{new:[],final:[],migrated:[]},ver:0,h:'',busy:false,els:new Map(),seg:'new',warming:true,okAt:0,first:true,src:null,filt:null,stale:0};
+const P={capSt:{},wsFail:0,rows:new Map(),cols:{new:[],final:[],migrated:[]},ver:0,h:'',busy:false,els:new Map(),seg:'new',warming:true,okAt:0,first:true,src:null,filt:null,stale:0};
 const DEF_F={minLiq:0,minMc:0,maxMc:0,maxTop10:0,maxDev:0,maxAge:0,minHolders:0,minTx:0,hideBundled:false,hasSocials:false,lpOff:[]};
 const BUILTIN={'All':{},'Hide dust':{minLiq:1000},'Clean':{minLiq:3000,maxTop10:30,maxDev:5,hideBundled:true},'Fresh + socials':{maxAge:30,hasSocials:true,minLiq:2000},'Active':{minLiq:5000,minTx:40,minHolders:60},'Low cap':{maxMc:30000,minLiq:2500,hideBundled:true}};
 // launchpads: lpOff lists the launchpads the viewer switched OFF; [] = every launchpad (default). No hidden minimum liquidity any more.
@@ -192,7 +192,7 @@ function rowHTML(r,col){
   return `<div class="pimg ${ringCls(r,col)}">${tokImgDirect(r)}<button class="star" data-star="${esc(r.m)}" aria-label="Watch"></button></div>
     <div class="pmain">
      <div class="ptop"><b class="psym">$${esc(String(symOf(r)).replace(/^\$+/,''))}</b><span class="pname">${esc(r.n||'')}</span><button class="cpy mini" data-cp="${esc(r.m)}" title="Copy CA ${esc(shortMint(r.m))}" aria-label="Copy contract address">${ICO.copy}</button><span class="qlinks"><a href="${esc(jupLink(r.m))}" target="_blank" rel="noopener noreferrer" title="Opens Jupiter. xScanner never trades for you." data-noopen>Jup</a><a href="${esc(axLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ax</a><a href="${esc(phLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ph</a></span></div>
-     <div class="psub"><span class="page" data-cr="${esc(r.cr||'')}" data-mg="${esc(r.mg||'')}" data-col="${col}">${ageS(r.cr?now()-r.cr:null)}</span>${r.pc5!=null?`<span class="p5" title="5 minute change">${pc1(r.pc5)}</span>`:''}${r.h!=null?`<span class="pholds" title="Holders">${esc(r.h.toLocaleString())} holders</span>`:''}${soc?`<span class="psoc">${soc}</span>`:''}${r.lpn?`<span class="lptag" style="--h:${lpHue(r.lpi||'other')}" title="Launchpad: ${esc(r.lpn)}"><i class="lpdot"></i>${esc(lpShort(r))}</span>`:''}</div>
+     <div class="psub"><span class="page" data-cr="${esc(r.cr||'')}" data-created-at="${esc(r.cr||'')}" data-mg="${esc(r.mg||'')}" data-col="${col}">${ageS(r.cr?now()-r.cr:null)}</span>${r.pc5!=null?`<span class="p5" title="5 minute change">${pc1(r.pc5)}</span>`:''}${r.h!=null?`<span class="pholds" title="Holders">${esc(r.h.toLocaleString())} holders</span>`:''}${soc?`<span class="psoc">${soc}</span>`:''}${r.lpn?`<span class="lptag" style="--h:${lpHue(r.lpi||'other')}" title="Launchpad: ${esc(r.lpn)}"><i class="lpdot"></i>${esc(lpShort(r))}</span>`:''}</div>
      ${chips.length?`<div class="pchips">${chips.join('')}</div>`:''}
     </div>
     <div class="pmets"><b class="mcv ${mcTier(r.mc)}" title="Market cap"><span class="ml">MC</span>${usd(r.mc)}</b><span class="pvl"><span class="ml">V</span>${usd(r.v1)} <span class="ml">L</span>${usd(r.lq)}</span><span class="p1h" title="1 hour change">${r.pc1!=null?pc1(r.pc1):'<span class="na">—</span>'}</span><span class="ptx" title="Buys / sells in the last hour"><span class="ml">TX</span>${txt}</span>${bp!=null?`<i class="txbar" title="Buy share of 1h txs: ${bp}%"><i style="width:${bp}%"></i></i>`:''}${pulseQBuyOn()?`<button type="button" class="pqbuy" data-qbuy="${esc(r.m)}" data-sym="${esc(symOf(r))}" data-px="${esc(r.px||'')}" data-col="${col}" data-noopen title="Paper buy ${pulseQBuyAmt(col)} SOL (simulation only)">⚡ Buy ${pulseQBuyAmt(col)}</button>`:''}</div>
@@ -212,11 +212,14 @@ function renderCol(c){
   $(`#pSeg [data-c="${c}"] b`).textContent=vis.length;
   if(P.warming&&!ids.length){list.innerHTML=skelRows(7);return}
   if(list.querySelector('.skel-row'))list.innerHTML='';
-  const want=vis.map(r=>rowEl(r,c));
+  // ws1: mount at most a window of rows per column (grows by 40 as the column scrolls), so a busy feed never bloats the DOM
+  const capSt=P.capSt[c]||(P.capSt[c]=window.XSStream?XSStream.capList(list,{cap:40,step:40,onGrow:()=>renderCol(c)}):null);
+  const want=(capSt?vis.slice(0,capSt.cap):vis).map(r=>rowEl(r,c));
   // reconcile order without rebuilding every row
   let cur=list.firstElementChild;
   for(const el of want){if(cur===el){cur=cur.nextElementSibling;continue}list.insertBefore(el,cur)}
   while(cur){const nx=cur.nextElementSibling;cur.remove();cur=nx}
+  if(capSt)capSt.place(vis.length);
   if(!vis.length){let e=list.querySelector('.pempty');if(!e){e=document.createElement('div');e.className='pempty muted';list.appendChild(e)}
     if(ids.length){const n=filtCount();e.innerHTML='';e.append(`${ids.length} ${ids.length===1?'token is':'tokens are'} hidden by ${n} active ${n===1?'filter':'filters'}. `);const b=document.createElement('button');b.type='button';b.className='linkbtn';b.textContent='Reset filters';b.onclick=()=>setFilters({},'All');e.appendChild(b)}
     else e.textContent=c==='final'?'The live feed has nothing in the final stretch right now.':c==='migrated'?'The live feed has no fresh migrations yet. They appear here as they happen.':'The live feed has no new launches yet…'}
@@ -229,8 +232,8 @@ document.addEventListener('click',e=>{const row=e.target.closest('.prow[data-m]'
   if(e.target.closest('[data-star],[data-noopen],a,.psoc,.pqbuy'))return;
   openToken(row.dataset.m)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('prow'))openToken(e.target.dataset.m)});
-setInterval(()=>{if(view==='trend'&&!document.hidden&&P.okAt){const s=Math.round(Date.now()/1000-P.okAt);$('#tLiveTxt').textContent=P.warming?'warming up…':`live · updated ${s<=1?'just now':s+'s ago'}`;$('#tLiveDot').className=s>20?'stale':'on'}if(view!=='pulse'||document.hidden)return;const t=now();$$('.page').forEach(el=>{const cr=+el.dataset.cr;if(cr)el.textContent=ageS(t-cr)});
-  if(P.okAt){const s=Math.round(Date.now()/1000-P.okAt);$('#pLiveTxt').textContent=P.warming?'warming up…':`live · updated ${s<=1?'just now':s+'s ago'}`;$('#pLiveDot').className=s>20?'stale':'on'}},1000);
+setInterval(()=>{if(view==='trend'&&!document.hidden&&P.okAt){const s=Math.round(Date.now()/1000-P.okAt);$('#tLiveTxt').textContent=P.warming?'warming up…':`live · updated ${s<=1?'just now':s+'s ago'}`;$('#tLiveDot').className=s>20?'stale':'on'}if(view!=='pulse'||document.hidden)return;if(!window.XSStream){const t=now();$$('.page').forEach(el=>{const cr=+el.dataset.cr;if(cr)el.textContent=ageS(t-cr)})}
+  if(P.okAt){const s=Math.round(Date.now()/1000-P.okAt);$('#pLiveTxt').textContent=P.warming?'warming up…':pulseWsOn()?pulseLatTxt():`live · updated ${s<=1?'just now':s+'s ago'}`;$('#pLiveDot').className=s>20&&!pulseWsOn()?'stale':'on'}},1000);
 function applyPulse(j){
   P.okAt=now();P.src=j.sources;P.warming=!!j.warming;P.sol=j.sol_usd;if(j.sol_usd)paintSol(j.sol_usd);
   for(const r of j.rows||[])P.rows.set(r.m,r);
@@ -271,8 +274,35 @@ function pulseOpen(){
     if(es.readyState===2||pulseErr>=3){pulseStop();P.ver=0;pulsePollStart()}   // refused (503) or unreliable: poll instead
   };
 }
+// ws1: WebSocket push (/ws/stream) is preferred: board deltas + compact price ticks pushed the moment the server has them,
+// buffered in stream.js and applied once per animation frame. SSE and then polling stay as fallbacks.
+let pulseWs=false,pulseWsBound=false;
+const pulseWsOn=()=>pulseWs&&window.XSStream&&XSStream.state()==='open';
+function pulseLatTxt(){const l=XSStream.latency();return 'live · stream'+(l.avg!=null?' '+Math.max(0,Math.round(l.avg))+'ms':'')}
+function pulseApplyTicks(map){
+  // direct DOM: no innerHTML rebuild for a price-only change; just the MC text, its colour tier and a flash
+  for(const [m,px,mc,v1] of map.values()){const r=P.rows.get(m);if(!r)continue;const prev=r.mc;
+    if(px!=null)r.px=px;if(mc!=null)r.mc=mc;if(v1!=null)r.v1=v1;
+    const el=P.els.get(m);if(!el||!el.isConnected||mc==null)continue;
+    const b=el.querySelector('.mcv');if(b){const tn=b.lastChild;const t=usd(mc);if(tn&&tn.nodeType===3){if(tn.nodeValue!==t)tn.nodeValue=t}else XSStream.setText(b,t);b.className='mcv '+mcTier(mc)}
+    if(prev!=null&&prev!==mc)XSStream.flash(el,mc>prev);el._mc=mc}
+  if(view==='trend'){clearTimeout(P.trT);P.trT=setTimeout(()=>{try{trendRender()}catch(e){}},250)}
+  P.okAt=now()}
+function pulseWsStart(){
+  const X=window.XSStream;if(!X||!X.supported()||P.wsFail>=3)return false;
+  if(!pulseWsBound){pulseWsBound=true;
+    X.on('pulse',(d,f)=>{if(!pulseWs)return;P.wsFail=0;const missing=applyPulse(d);
+      if(missing){if(++pulseMiss<=2){P.ver=0;X.unsubscribe(['pulse']);X.subscribe(['pulse'])}else{pulseStop();P.wsFail=3;pulseConnect()}}else pulseMiss=0});
+    X.on('ticks',m=>{if(pulseWs)pulseApplyTicks(m)});
+    X.on('state',st=>{if(!pulseWs)return;
+      if(st==='open'){liveMsg(pulseLatTxt(),'on');return}
+      if(st==='reconnecting'){liveMsg('reconnecting…','stale');if(++P.wsFail>=3&&!P.okAt){pulseStop();pulseConnect()}}
+      if(st==='unsupported'){P.wsFail=3;pulseStop();pulseConnect()}});
+    X.startAges('.page[data-created-at]',ms=>ms<1000?X.fmtAge(ms):ageS(ms/1000))}
+  pulseWs=true;X.subscribe(['pulse']);return true}
 function pulseConnect(){
-  if(pulseES||pulseTimer||document.hidden||!isP(view))return;
+  if(pulseES||pulseTimer||pulseWs||document.hidden||!isP(view))return;
+  if(pulseWsStart())return;
   if(!window.EventSource||pulseErr>=3){pulsePollStart();return}
   if(P.ver){pulseOpen();return}
   const g=++pulseGen;pulsePoll().then(()=>{if(g===pulseGen)pulseOpen()},()=>{if(g===pulseGen)pulseOpen()})
@@ -280,7 +310,8 @@ function pulseConnect(){
 function pulseStart(){pulseStop();bindQBuy();if(view==='pulse'){paintFilters();paintPresets();paintSeg();paintQBuy();if(P.first)for(const c of ['new','final','migrated'])renderCol(c)}else trendRender();pulseConnect()}
 function bindQBuy(){const btn=document.getElementById('pqBuyBtn');if(!btn||btn.dataset.bound)return;btn.dataset.bound='1';
   btn.addEventListener('click',e=>{e.preventDefault();const on=!pulseQBuyOn();try{localStorage.setItem('xs_pulse_qbuy_v1',on?'1':'0')}catch(e){};paintQBuy();bustPulseRows();if(typeof renderAll==='function')renderAll();if(window.toast)window.toast(on?'Quick Buy on — paper simulation only.':'Quick Buy off.');else if(typeof toast==='function')toast(on?'Quick Buy on — paper simulation only.':'Quick Buy off.')})}
-function pulseStop(){pulseGen++;clearInterval(pulseTimer);pulseTimer=null;if(pulseES){pulseES.close();pulseES=null}}
+function pulseStop(){pulseGen++;clearInterval(pulseTimer);pulseTimer=null;if(pulseES){pulseES.close();pulseES=null}
+  if(pulseWs){pulseWs=false;try{XSStream.unsubscribe(['pulse'])}catch(e){}}}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(isP(view))pulseStop();return}
   if(isP(view))pulseConnect();

@@ -139,6 +139,7 @@ def _row(m):
 
 
 _touched = set()
+LISTENERS = []                   # ws_stream bridge: called (outside the lock) right after every version bump
 
 
 def _put(r, **kw):
@@ -430,12 +431,17 @@ def _recompute():
         cols["migrated"].sort(key=lambda r: -(r.get("mg") or r.get("cr") or 0))
         ids = {k: [r["m"] for r in v[:COLS_N[k]]] for k, v in cols.items()}
         h = str(hash(json.dumps(ids, separators=(",", ":"))))
+        bumped = False
         if _touched or h != _cols_hash:
-            VER += 1
+            VER += 1; bumped = True
             for m in _touched:
                 if m in U: U[m]["_v"] = VER
             _touched.clear()
         _cols_hash = h; _cols = ids
+    if bumped:
+        for fn in list(LISTENERS):          # push, don't wait for a poll: the WS hub fans this out in-memory
+            try: fn(VER)
+            except Exception: pass
 
 
 # ---------------------------------------------------------------- worker

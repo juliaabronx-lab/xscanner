@@ -5,7 +5,8 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    # ws1: websockets backend, no permessage-deflate (tiny high-frequency frames), protocol pings every 20 s on top of the app heartbeat
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --ws websockets --ws-per-message-deflate false --ws-ping-interval 20 --ws-ping-timeout 20
     healthCheckPath: /api/health
     autoDeploy: false         # deploys are manual (push-snapshot.sh then trigger_deploy); data commits carry [skip render]
     envVars:
@@ -18,6 +19,12 @@ services:
       - key: LIVE_SCAN
         value: "1"            # server-side scan loop every LIVE_SCAN_INTERVAL s (default 120); snapshot until first scan
       # Optional, set in the Render dashboard only (never in this repo): X_BEARER_TOKEN enables the live X feed.
+      # ws1 streaming (/ws/stream), all optional:
+      #   SOLANA_WSS_URL         keyed RPC WebSocket (Helius / QuickNode / Triton) -> logsSubscribe @ processed on pump.fun (dashboard only: it holds the key)
+      #   SOLANA_WSS_PROGRAMS    comma list of program ids to watch (default: pump.fun 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P)
+      #   PUMPPORTAL_WS_ENABLED  1 (default) keyless wss://pumpportal.fun/api/data new-launch + migration stream; 0 = off
+      #   PUMPPORTAL_API_KEY     optional (dashboard only): unlocks per-token live trades; PumpPortal requires the key's wallet to hold >= 0.02 SOL
+      #   WS_STREAM=0 disables the hub; WS_PING_S (15), WS_MAX_CLIENTS (300), WS_MAX_PER_IP (6), WS_MAX_TOPICS (8), WS_QUEUE_MAX (256)
 
       # Accounts (fix9): username/email + password, hashed with argon2id. Set in the Render dashboard only, never here:
       #   DATABASE_URL   internal connection string of the Render Postgres (durable accounts + synced lists); without it accounts use a temporary SQLite file

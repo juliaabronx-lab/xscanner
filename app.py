@@ -9,7 +9,7 @@ No wallets, keys, signing, trading or posting anywhere.
 import asyncio, json, os, re, subprocess, sys, threading, time, urllib.parse
 import safety as _safe_net
 from datetime import datetime, timezone, timedelta
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket
 import lookup as lk
 import live
 import chart as ch
@@ -19,6 +19,7 @@ import bundle as bd
 import confidence as cf
 import story as st_
 import pulse
+import ws_stream
 import trader as trd
 import tokenpage as tkp
 import pace
@@ -1167,6 +1168,12 @@ def _start_keepalive():
 
 
 @app.on_event("startup")
+async def _start_ws_stream():
+    if os.environ.get("WS_STREAM", "1") != "0":
+        ws_stream.start_background()      # heartbeat + Pulse bridge + PumpPortal / Solana WSS upstreams (async, on the event loop)
+
+
+@app.on_event("startup")
 def _start_live():
     _start_keepalive()
     try:
@@ -1474,6 +1481,19 @@ async def api_pulse_stream(request: Request, since: int = 0, h: str = ""):
         "Cache-Control": "no-store, no-transform",
         "X-Accel-Buffering": "no",
     })
+
+
+@app.websocket("/ws/stream")
+async def ws_stream_endpoint(websocket: WebSocket):
+    """Low-latency push: Pulse deltas + compact ticks + live pump.fun trades / launches. Public market data only (no cookies read,
+    no per-user content). See ws_stream.py for the wire format. GET /api/pulse and /api/pulse/stream stay as fallbacks."""
+    ws_stream.start_background()
+    await ws_stream.handle(websocket, _client_ip(websocket))
+
+
+@app.get("/api/ws/status", include_in_schema=False)
+def api_ws_status():
+    return JSONResponse({**ws_stream.HUB.status(), "bridge": ws_stream.BRIDGE.stats}, headers=_NOSTORE)
 
 
 @app.get("/api/pulse/status")
