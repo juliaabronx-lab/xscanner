@@ -618,10 +618,10 @@ async function load(showLoading){
   }
   if(!ok){
     if(CH.lastT){const u=document.getElementById('chUpd');if(u)u.textContent=' · '+chWhy(r,j)+' — keeping last data';return}
-    if(r&&r.status===404)chMsg(`${esc(j.detail||'No chart data for this pair yet.')} <a href="#" onclick="setMode('dex');return false">Try the DexScreener chart</a>`);
+    if(r&&r.status===404)chMsg(`${esc(j.detail||'No chart data for this pair yet.')} <a href="#" data-act="chart-dex">Try the DexScreener chart</a>`);
     else{
       const k=CH.seq,ms=chRetryMs(r);setTimeout(()=>{if(k===CH.seq)load(false)},ms);
-      chMsg(chSkel(chWhy(r,j,ms))+` <a href="#" onclick="setMode('dex');return false">Use the DexScreener chart</a>`);
+      chMsg(chSkel(chWhy(r,j,ms))+` <a href="#" data-act="chart-dex">Use the DexScreener chart</a>`);
     }
     return}
   let cd=saneCandles(j.candles||[]);
@@ -629,7 +629,7 @@ async function load(showLoading){
     const syn=synthBars(tf);
     if(syn.length>=cd.length)cd=syn;
   }
-  if(!cd.length){chMsg(`No chart data yet for ${esc(tfLabel(tf))}: no trades in this timeframe. Try a longer timeframe or <a href="#" onclick="setMode('dex');return false">the DexScreener chart</a>.`);CH.cs.setData([]);if(CH.vs)CH.vs.setData([]);if(CH.ls)CH.ls.setData([]);return}
+  if(!cd.length){chMsg(`No chart data yet for ${esc(tfLabel(tf))}: no trades in this timeframe. Try a longer timeframe or <a href="#" data-act="chart-dex">the DexScreener chart</a>.`);CH.cs.setData([]);if(CH.vs)CH.vs.setData([]);if(CH.ls)CH.ls.setData([]);return}
   chMsg('');
   pushBars(cd);
   if(CH.fit){fitChart();CH.fit=false}

@@ -30,7 +30,7 @@ function rich(text,cas){
 function card(p,fresh){
   const m=p.metrics||{}, h=hue(p.handle);
   const cas=(p.cas||[]);
-  const caHtml=(topic==='memecoins'&&cas.length)?`<div class="xcas">${cas.slice(0,3).map(c=>`<div class="xca"><img class="xava" src="/api/img/${encodeURIComponent(c)}" alt="" loading="lazy" decoding="async" onerror="this.remove()"><code title="${esc(c)}">CA ${esc(c)}</code>
+  const caHtml=(topic==='memecoins'&&cas.length)?`<div class="xcas">${cas.slice(0,3).map(c=>`<div class="xca"><img class="xava" src="/api/img/${encodeURIComponent(c)}" alt="" loading="lazy" decoding="async" data-onerr="remove"><code title="${esc(c)}">CA ${esc(c)}</code>
      <button class="cp" data-cp="${esc(c)}" title="Copy CA">Copy</button><button class="scan" data-ca="${esc(c)}">Scan CA</button></div>`).join('')}</div>`:'';
   const long=(p.text||'').length>420||(p.text||'').split('\n').length>9;
   return `<article class="xcard${fresh?' fresh':''}" data-id="${esc(p.id)}">

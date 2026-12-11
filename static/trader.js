@@ -44,8 +44,8 @@ const _avC=['#6c7cff','#14ab7d','#f3ba2f','#e8578a','#38bdf8','#a78bfa','#fb923c
 function avatarUri(m,sym){const t=String(sym||m||'?').replace(/^\$/,'').replace(/[^A-Za-z0-9]/g,'').slice(0,1).toUpperCase()||'?';
   let h=0;for(const ch of String(m||sym||''))h=(h*31+ch.charCodeAt(0))>>>0;const c=_avC[h%_avC.length];
   return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="${SVGNS}" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="${c}"/><text x="32" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="30" fill="#0b0d12" fill-opacity=".85">${t}</text></svg>`)}
-const tokImgDirect=(r,cls='pimgi')=>{const u=r.img&&hostOk(r.img)?r.img:imgUrl(r.m,symOf(r));const av=avatarUri(r.m,symOf(r));
-  return `<img class="${cls}" src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="background:#1c2130 url(&quot;${esc(av)}&quot;) center/cover no-repeat" data-fb="${esc(imgUrl(r.m,symOf(r)))}" data-av="${esc(av)}" onerror="if(!this.dataset.f){this.dataset.f=1;this.src=this.dataset.fb}else if(this.dataset.f==='1'){this.dataset.f=2;this.src=this.dataset.av}else{this.style.visibility='hidden'}">`};
+const tokImgDirect=(r,cls='pimgi')=>{const u=imgUrl(r.m,symOf(r)); /* sec-max: every token logo goes through our /api/img proxy (CSP img-src has no https:) */const av=avatarUri(r.m,symOf(r));
+  return `<img class="${cls}" src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="background:#1c2130 url(&quot;${esc(av)}&quot;) center/cover no-repeat" data-fb="${esc(imgUrl(r.m,symOf(r)))}" data-av="${esc(av)}" data-onerr="fb">`};
 const jupLink=m=>'https://jup.ag/swap/SOL-'+m;
 const axLink=(r)=>'https://axiom.trade/meme/'+(r.p||r.m)+'?chain=sol';
 const phLink=(r)=>'https://photon-sol.tinyastro.io/en/lp/'+(r.p||r.m);
@@ -432,7 +432,7 @@ async function devPane(){
   const seq=TK.seq;
   pane.innerHTML=`<p class="muted">Dev wallet <a href="https://solscan.io/account/${esc(w)}" target="_blank" rel="noopener noreferrer"><code>${esc(shortCa(w))}</code></a> · checking its recent launches… <span class="spin"></span></p>`;
   for(let i=0;i<14;i++){
-    let j;try{j=await api(`/api/dev/${w}?mint=${d.mint}`)}catch(e){j={status:'error',reason:e.message}}
+    let j;try{j=await api(`/api/dev/${encodeURIComponent(w)}?mint=${encodeURIComponent(d.mint||'')}`)}catch(e){j={status:'error',reason:e.message}}
     if(seq!==TK.seq||TK.tab!=='dev')return;
     if(j.status==='pending'){await sleep(3000);continue}
     if(j.status==='error'){pane.innerHTML=`<p class="muted">Dev history unavailable (${esc(j.reason||'error')}).</p>`;return}
@@ -524,7 +524,7 @@ async function tapePoll(){
   const to=setTimeout(()=>{try{ac&&ac.abort()}catch(e){}},5500);
   try{
     const live=tapeLivePx();
-    const j=await api(`/api/trades/${d.pool}?token=${encodeURIComponent(d.mint||'')}${live>0?('&px='+live):''}`,ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'});
+    const j=await api(`/api/trades/${encodeURIComponent(d.pool||'')}?token=${encodeURIComponent(d.mint||'')}${live>0?('&px='+live):''}`,ac?{signal:ac.signal,cache:'no-store'}:{cache:'no-store'});
     if(seq!==TK.seq)return;
     tapeAccept(j,seq);
     if(TK.tab==='trades'||TK.tab==='traders')tkPane();
@@ -545,7 +545,7 @@ async function tokLoad(m){
   const seq=TK.seq;
   for(let i=0;i<3&&seq===TK.seq;i++){
     try{const d=await api('/api/token/'+m);if(seq!==TK.seq)return;
-      if(d.found===false){$('#tokBody').innerHTML=`<div class="card"><h3>No market found</h3><p class="muted">${esc((d.notes||[])[0]||'This token has no trading pair yet.')}</p><p><a href="#pulse" onclick="location.hash='pulse';history.pushState({},'','/#pulse');show('pulse');return false">← Back to Pulse</a></p></div>`;return}
+      if(d.found===false){$('#tokBody').innerHTML=`<div class="card"><h3>No market found</h3><p class="muted">${esc((d.notes||[])[0]||'This token has no trading pair yet.')}</p><p><a href="#pulse" data-act="goto-pulse">← Back to Pulse</a></p></div>`;return}
       const stub=TK.cur&&TK.cur.stub&&TK.cur.mint===m?TK.cur:null;
       const first=!TK.cur||TK.cur.mint!==m;
       if(d.pending&&d.pending.includes('market')&&!d.market){if(!stub)TK.cur=null;clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},1500);return}
@@ -558,7 +558,7 @@ async function tokLoad(m){
         /* Keep retrying; mount the tape once a pool arrives. Do not invent a pool. */
       }
       clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},(d.pending||[]).length?4000:12000);return}
-    catch(e){if(i===2){$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" onclick="openToken(this.dataset.m)">Retry</button></p></div>`;return}await sleep(1500)}}}
+    catch(e){if(i===2){$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" data-act="open-token">Retry</button></p></div>`;return}await sleep(1500)}}}
 async function lookupLoad(m){
   const seq=TK.seq;
   for(let i=0;i<4&&seq===TK.seq;i++){
@@ -671,7 +671,7 @@ function paintTickers(prices){
   el.innerHTML=['BTC','ETH','SOL','BNB'].map(k=>{
     const px=prices[k];if(!(px>0))return '';
     const txt=px>=100?px.toLocaleString('en-US',{maximumFractionDigits:0}):px.toLocaleString('en-US',{maximumFractionDigits:2});
-    return `<span class="dtk ${k.toLowerCase()}"><b>${k}</b> $${txt}</span>`;
+    return `<span class="dtk ${esc(k.toLowerCase())}"><b>${esc(k)}</b> $${txt}</span>`;
   }).join('');
   if(prices.SOL&&typeof window.paintSol==='function')window.paintSol(prices.SOL);
 }

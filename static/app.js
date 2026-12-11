@@ -26,7 +26,7 @@ const AXES={paid_shill:'Paid shill',copycat:'Copycat',bundle:'Bundle',dump:'Dump
 // fix19: encodeURIComponent leaves ' ( ) * ! alone, so a token symbol could break out of an inline handler. Encode them too.
 const encQ=v=>encodeURIComponent(v).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
 const imgUrl=(m,sym)=>'/api/img/'+encQ(m)+(sym?'?s='+encQ(sym):'');
-const tokImg=(m,sym,cls='timg')=>m?`<img class="${cls}" src="${imgUrl(m,sym)}" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'">`:'';
+const tokImg=(m,sym,cls='timg')=>m?`<img class="${cls}" src="${imgUrl(m,sym)}" alt="" loading="lazy" decoding="async" data-onerr="hide">`:'';
 const shortCa=m=>m?m.slice(0,4)+'…'+m.slice(-4):'';
 const ageTxt=h=>{if(h==null||!isFinite(+h))return'—';h=+h;if(h<1)return Math.max(1,Math.round(h*60))+'m';if(h<48)return h.toFixed(h<10?1:0)+'h';
   const d=h/24;if(d<60)return Math.round(d)+'d';if(d<730)return Math.round(d/30.4)+'mo';return (d/365).toFixed(1)+'y'};
@@ -165,7 +165,7 @@ async function openCoin(mint,pre){
   const part=(l,v,m)=>`<div style="margin:6px 0"><div class="hrow"><span class="muted">${l}</span><span>${v??0} / ${m}</span></div><div class="bar"><i style="width:${(v||0)/m*100}%"></i></div></div>`;
   $('#dBody').innerHTML=`<div class="dhead">${tokImg(c.mint,c.symbol,'dimg')}<div style="min-width:0"><div class="hrow"><h2 style="margin:0">$${esc(c.symbol)} <span class="score ${tierCls(c.score)}">${esc(c.score)}</span> <small class="muted" style="font-size:13px" id="dVerdict">${esc(c.verdict||(c.status==='blocked'?'Blocked (hard flag)':tierWord))}</small></h2></div>
    <div class="muted">${esc(c.name)} · ${esc(c.dex)} ${c.pump?'· pump.fun':''}</div>
-   <div class="tca dca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" onclick="copyCa(this.dataset.cp,this)" title="Copy CA">${ICO.copy} Copy CA</button></div></div></div>
+   <div class="tca dca"><code title="${esc(c.mint)}">${esc(shortCa(c.mint))}</code><button class="cpy" data-cp="${esc(c.mint)}" data-act="copy-ca" title="Copy CA">${ICO.copy} Copy CA</button></div></div></div>
    ${lk?`<div class="lkbadge ${lk.source==='live'?'live':'rep'}">${lk.source==='live'?'● Live scan':'● From latest report'}${lk.cached?` · cached ${esc(lk.cache_age_s)}s ago`:''}${lk.partial?' · partial (RugCheck was slow; re-scored on the next view)':''}${lk.scored_at?' · scored '+new Date(lk.scored_at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})+' MYT':''}${lk.source==='live'&&!lk.x_available?' · X / paid-shill data unavailable':''}</div>`:''}
    ${lk?.copy_of?`<div class="lkbadge warn">Looks like a copycat of $${esc(lk.copy_of.symbol)} (${usd(lk.copy_of.mcap)} mcap)</div>`:''}
    ${chartBlockHTML()}
@@ -183,7 +183,7 @@ async function openCoin(mint,pre){
    ${x.shill_reasons&&Object.keys(x.shill_reasons).length?`<div>${Object.entries(x.shill_reasons).map(([k,v])=>`<span class="pill red">${esc(k)}: ${esc(v)}</span>`).join('')}</div>`:''}
    ${(x.shill_accts||c.paid_accounts||[]).length?`<p class="muted">Paid accounts: ${(x.shill_accts||c.paid_accounts).slice(0,12).map(a=>'@'+esc(typeof a==='string'?a:a.username||JSON.stringify(a))).join(', ')}</p>`:''}
    ${c.narrative?`<h3>Hourly X mentions</h3>${spark(c.narrative.series)}`:''}
-   <p style="margin:10px 0"><a class="primary" style="display:inline-block;text-decoration:none" href="/token/${esc(c.mint)}" data-m="${esc(c.mint)}" onclick="if(window.openToken){closeDrawer();openToken(this.dataset.m);return false}">Open trader page →</a></p>
+   <p style="margin:10px 0"><a class="primary" style="display:inline-block;text-decoration:none" href="/token/${esc(c.mint)}" data-m="${esc(c.mint)}" data-act="open-token-drawer">Open trader page →</a></p>
    <h3 style="margin-top:14px">RugCheck</h3><div class="kv"><div><span>Score</span>${esc(rc.score??'—')}</div><div><span>Top10 / top1</span>${esc(rc.top10??'—')}% / ${esc(rc.top1??'—')}%</div><div><span>Holders</span>${esc(rc.holders??'—')}</div>
    <div><span>RugCheck bundle</span>${esc(rc.bundle_pct??'—')}% (${esc(rc.bundle_wallets??'—')} wallets)</div><div><span>Insider networks</span>${esc(rc.insider_networks??'—')}</div><div><span>Creator rugged</span>${esc(rc.creator_rugged??'—')}</div>
    <div><span>Mint auth</span>${rc.mint_auth?'ON':'off'}</div><div><span>Freeze auth</span>${rc.freeze_auth?'ON':'off'}</div><div><span>Launchpad</span>${esc(rc.launchpad??'—')}</div></div>

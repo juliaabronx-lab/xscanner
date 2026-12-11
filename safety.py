@@ -169,14 +169,15 @@ def clean_url(v, n: int = 500):
 # ------------------------------------------------------------------------------------------------ security headers
 
 def csp(https: bool) -> str:
-    # Inline handlers / inline styles are used across the UI, so script-src keeps 'unsafe-inline'; everything else is
-    # locked to this origin plus the few hosts the page really uses (chart CDN fallback, DexScreener embed,
-    # GeckoTerminal direct candles, token images from any https host via <img>).
+    # sec-max: script-src has NO 'unsafe-inline': every page script is a static file (boot.js, loginfx.js, ...) and generated
+    # HTML carries no inline on*= handlers (data-act / data-onerr + delegated listeners in boot.js). Inline styles are still
+    # used across the UI (style= attributes), so style-src keeps 'unsafe-inline'. img-src has no https: because every token
+    # logo goes through our own /api/img proxy (data: = letter avatars, blob: = canvas / share cards).
     parts = [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+        "script-src 'self' https://cdn.jsdelivr.net",
         "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-        "img-src 'self' data: blob: https:",
+        "img-src 'self' data: blob:",
         "font-src 'self' data:",
         "connect-src 'self' https://api.geckoterminal.com",
         "frame-src https://dexscreener.com",
@@ -204,6 +205,7 @@ def security_headers(https: bool) -> list[tuple[bytes, bytes]]:
         ("referrer-policy", "strict-origin-when-cross-origin"),
         ("permissions-policy", PERMISSIONS),
         ("cross-origin-opener-policy", "same-origin"),
+        ("cross-origin-resource-policy", "same-origin"),
         ("x-permitted-cross-domain-policies", "none"),
     ]
     if https: h.append(("strict-transport-security", "max-age=31536000; includeSubDomains"))
