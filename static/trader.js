@@ -545,7 +545,7 @@ async function tokLoad(m){
   const seq=TK.seq;
   for(let i=0;i<3&&seq===TK.seq;i++){
     try{const d=await api('/api/token/'+m);if(seq!==TK.seq)return;
-      if(d.found===false){$('#tokBody').innerHTML=`<div class="card"><h3>No market found</h3><p class="muted">${esc((d.notes||[])[0]||'This token has no trading pair yet.')}</p><p><a href="#pulse" onclick="location.hash='pulse';history.pushState({},'','/#pulse');show('pulse');return false">← Back to Pulse</a></p></div>`;return}
+      if(d.found===false){try{window.paperStashInstant&&window.paperStashInstant()}catch(e){}$('#tokBody').innerHTML=`<div class="card"><h3>No market found</h3><p class="muted">${esc((d.notes||[])[0]||'This token has no trading pair yet.')}</p><p><a href="#pulse" onclick="location.hash='pulse';history.pushState({},'','/#pulse');show('pulse');return false">← Back to Pulse</a></p></div>`;return}
       const stub=TK.cur&&TK.cur.stub&&TK.cur.mint===m?TK.cur:null;
       const first=!TK.cur||TK.cur.mint!==m;
       if(d.pending&&d.pending.includes('market')&&!d.market){if(!stub)TK.cur=null;clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},1500);return}
@@ -558,7 +558,7 @@ async function tokLoad(m){
         /* Keep retrying; mount the tape once a pool arrives. Do not invent a pool. */
       }
       clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},(d.pending||[]).length?4000:12000);return}
-    catch(e){if(i===2){$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" onclick="openToken(this.dataset.m)">Retry</button></p></div>`;return}await sleep(1500)}}}
+    catch(e){if(i===2){try{window.paperStashInstant&&window.paperStashInstant()}catch(e2){}$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" onclick="openToken(this.dataset.m)">Retry</button></p></div>`;return}await sleep(1500)}}}
 async function lookupLoad(m){
   const seq=TK.seq;
   for(let i=0;i<4&&seq===TK.seq;i++){
@@ -576,7 +576,8 @@ window.openToken=function(m,opts){
   if(opts.push!==false)history.pushState({tok:m},'','/token/'+m);else history.replaceState({tok:m},'','/token/'+m);
   document.title=(r?'$'+symOf(r)+' · ':'')+'xScanner token page';
   setView('token');TK.mint=m;TK.seq++;TK.cur=null;TK.tape=null;TK.tapeStarted=Date.now();TK.lookup=null;TK.tab='trades';
-  $('#tokBody').innerHTML=tokSkeleton(m,r);paintStars();
+  try{window.paperStashInstant&&window.paperStashInstant()}catch(e){}   /* ui31: the in-flow trade panel lives inside #tokBody on phones; park it before the page is rebuilt */
+  $('#tokBody').innerHTML=tokSkeleton(m,r);try{window.paperDockInstant&&window.paperDockInstant()}catch(e){}paintStars();
   /* fix20: when the Pulse row already knows the pool, the chart and the trades tape start NOW instead of waiting for
      /api/token (which used to leave the chart empty for ~8 s on a cold load). */
   if(r&&r.p&&B58.test(r.p)){TK.cur={mint:m,pool:r.p,symbol:symOf(r),stub:true};

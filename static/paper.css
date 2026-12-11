@@ -303,3 +303,10 @@ button.linkbtn{text-decoration:none}
   .tk-head{height:40px!important;min-height:40px!important}
   .chhead{height:28px!important;min-height:28px!important}
 }
+
+/* ui31: phones: the paper trade panel sits in normal page flow directly BELOW the chart (never over its time axis / volume),
+   open and ready to use. Not a collapsed bar, not a floating sheet. Wider screens keep the floating card. */
+@media(max-width:700px){
+  .it-card.it-flow{position:static!important;order:1;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;width:auto!important;min-width:0;max-width:none;max-height:none!important;overflow:visible;resize:none;margin:0;border-radius:0;border-left:0;border-right:0;border-top:1px solid #1e222b;box-shadow:none;z-index:auto;user-select:auto}
+  .it-card.it-flow .it-presets button{min-height:36px}
+}

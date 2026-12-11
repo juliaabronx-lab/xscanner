@@ -4,7 +4,10 @@
 // CSRF token (that race caused a 403 on ~1 in 4 fresh loads before the retry). force=true refreshes it.
 if(typeof window!=='undefined'&&!window.xsMe){window.xsMe=function(force){if(force||!window.__xsMeP){window.__xsMeP=fetch('/api/me',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}}).then(async r=>({r,d:await r.json().catch(()=>({}))})).catch(()=>({r:{status:0,ok:false},d:{}}))}return window.__xsMeP};
   try{if(!/^\/login/.test(location.pathname))window.xsMe()}catch(e){}}
-const CH={tf:localStorage.getItem('chartTf')||'15m',mode:'native',coin:null,chart:null,cs:null,vs:null,ls:null,area:null,ema9:null,ema21:null,timer:null,ro:null,seq:0,lastT:null,fit:true,
+/* ui31: open on 1m (real candles + volume like Axiom/GMGN). 1s/15s/30s stay one tap away but are never restored as the default,
+   because they only hold what this tab saw live and start as a flat line. A saved 1m..1d choice is still remembered. */
+const TF_SAVED=(()=>{try{const t=localStorage.getItem('chartTf');return ['1m','5m','15m','1h','4h','1d'].includes(t)?t:null}catch(e){return null}})();
+const CH={tf:TF_SAVED||'1m',autoTf:!TF_SAVED,mode:'native',coin:null,chart:null,cs:null,vs:null,ls:null,area:null,ema9:null,ema21:null,timer:null,ro:null,seq:0,lastT:null,fit:true,
   style:(localStorage.getItem('xs_chart_style_v1')||'candles'),unit:'px',tool:'cross',magnet:true,log:false,ema:localStorage.getItem('xs_chart_ema_v2')==='1',tapeMk:localStorage.getItem('xs_chart_tape_v1')==='1',mk:null,tapeRef:null,tapeTf:null,
   drawings:[],lines:[],pending:null,supply:null,clock:null,lastBars:[],lastBarUp:true,seeded:false};
 if(!['candles','glow','line'].includes(CH.style))CH.style='candles';
@@ -12,7 +15,7 @@ if(!['candles','glow','line'].includes(CH.style))CH.style='candles';
 try{localStorage.removeItem('xs_chart_ema_v1')}catch(e){}
 const TFS=['1s','15s','30s','1m','5m','15m','1h','4h','1d'];
 /* chart-pro: pro terminal palette: near-black canvas, flat green/red candles, faint grid, muted axis text */
-const UP='#2ebd85', UPW='#2ebd85', DN='#f6465d', DNW='#f6465d', GRID='rgba(255,255,255,0.035)', BG='#0b0d11', AXIS='#7d8290';
+const UP='#00c087', UPW='#00c087', DN='#f6465d', DNW='#f6465d', GRID='rgba(255,255,255,0.035)', BG='#0b0d11', AXIS='#7d8290';
 const LC_VER='5.3.0', LC_URL='/static/vendor/lightweight-charts.js?v=5.3.0-chart1';
 const tfLabel=t=>t==='1d'?'1D':t;
 const MYT='Asia/Kuala_Lumpur';
@@ -98,9 +101,12 @@ const RAIL=[
   ['trash','Clear drawings',ico('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')]
 ];
 function chartBlockHTML(){
+  if(CH.autoTf){CH.tf='1m';CH.autoTried=false}   /* ui31: a fresh token page starts on 1m again until the user picks a timeframe */
   return `<div class="chartcard">
     <div class="chhead">
       <div class="ch-tfrow"><div class="tfs" data-role="tf">${TFS.map(t=>`<button data-tf="${t}" class="${t===CH.tf?'on':''}">${tfLabel(t)}</button>`).join('')}</div></div>
+      <div class="ch-ctlrow">
+      <button type="button" class="ch-tools-tg" id="chToolsTg" aria-pressed="false" aria-label="Drawing tools" title="Show or hide the drawing tools">✎ Tools</button>
       <div class="chctl-left">
         <span class="chdiv"></span>
         <div class="tfs" data-role="unit"><button data-unit="px" class="on">Price</button><button data-unit="mcap">MCap</button></div>
@@ -111,6 +117,7 @@ function chartBlockHTML(){
         <button type="button" id="itToggle" class="ch-instant" aria-pressed="false" title="Optional Instant Paper Trade card. Simulation only.">⚡ Instant</button>
         <button data-mode="native" class="on">Chart</button>
         <button data-mode="dex">DexScreener</button>
+      </div>
       </div>
     </div>
     <div class="chbody">
@@ -234,10 +241,10 @@ function clearDrawings(){
   (CH.lines||[]).forEach(l=>{try{CH.cs.removePriceLine(l)}catch(e){}});
   CH.drawings=[];CH.lines=[];CH.pending=null;
 }
-function volColor(up){return up?'rgba(46, 189, 133, 0.55)':'rgba(246, 70, 93, 0.55)'}
+function volColor(up){return up?'rgba(0, 192, 135, 0.5)':'rgba(246, 70, 93, 0.5)'}
 function ribbonColors(){
   const up=CH.lastBarUp!==false, glow=CH.style==='glow', line=CH.style==='line';
-  if(line)return{line:up?UP:DN,top:up?'rgba(46,189,133,0.32)':'rgba(246,70,93,0.32)',bot:up?'rgba(46,189,133,0.00)':'rgba(246,70,93,0.00)',lw:2};
+  if(line)return{line:up?UP:DN,top:up?'rgba(0,192,135,0.32)':'rgba(246,70,93,0.32)',bot:up?'rgba(0,192,135,0.00)':'rgba(246,70,93,0.00)',lw:2};
   if(glow)return{line:up?UPW:DNW,top:up?'rgba(0,245,160,0.38)':'rgba(255,59,122,0.36)',bot:up?'rgba(0,245,160,0.02)':'rgba(255,59,122,0.02)',lw:1.75};
   return{line:'rgba(0,0,0,0)',top:'rgba(0,0,0,0)',bot:'rgba(0,0,0,0)',lw:1};   /* chart-pro: plain candles, no tinted ribbon under them */
 }
@@ -248,7 +255,7 @@ function applyStyle(){
   CH.cs.applyOptions({
     visible:!line,lastValueVisible:!line,priceLineVisible:!line,
     priceLineColor:pxLine,priceLineWidth:1,priceLineStyle:2,priceLineSource:0,
-    upColor:glow?'rgba(46,189,133,0.82)':UP,downColor:glow?'rgba(246,70,93,0.82)':DN,
+    upColor:glow?'rgba(0,192,135,0.82)':UP,downColor:glow?'rgba(246,70,93,0.82)':DN,
     borderVisible:true,borderUpColor:UPW,borderDownColor:DNW,wickUpColor:UPW,wickDownColor:DNW
   });
   CH.ls.applyOptions({visible:false,lastValueVisible:false,priceLineVisible:false});
@@ -381,13 +388,16 @@ function mountChart(c){
   try{const u=localStorage.getItem('xs_chart_unit_v1');if(u==='mcap'||u==='px')CH.unit=u}catch(e){}
   if(CH.unit==='mcap'&&!validSupply(CH.supply))CH.unit='px';
   resolveSupply(c);
-  document.querySelectorAll('.chartcard [data-tf]').forEach(b=>b.onclick=()=>{CH.tf=b.dataset.tf;CH.seeded=false;localStorage.setItem('chartTf',CH.tf);
+  document.querySelectorAll('.chartcard [data-tf]').forEach(b=>b.onclick=()=>{CH.tf=b.dataset.tf;CH.seeded=false;CH.autoTf=false;try{if(!isSubTf(CH.tf))localStorage.setItem('chartTf',CH.tf)}catch(e){}
     document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x===b));
     const title=document.getElementById('chLegTitle');const sym=(CH.coin&&CH.coin.symbol)||'TOKEN';
     if(title)title.textContent=`$${sym} · ${CH.tf}`;
     CH.fit=true;CH.lastT=null;if(CH.mode!=='native')setMode('native');else load(true)});
   document.querySelectorAll('.chartcard [data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
   bindTools();tickClock();CH.clock=setInterval(tickClock,1000);
+  const tg=document.getElementById('chToolsTg');
+  if(tg)tg.onclick=()=>{const card=tg.closest('.chartcard');if(!card)return;const on=!card.classList.contains('rail-on');card.classList.toggle('rail-on',on);tg.setAttribute('aria-pressed',on?'true':'false');
+    try{const el=document.getElementById('chNative');if(CH.chart&&el)requestAnimationFrame(()=>{try{CH.chart.applyOptions({width:el.clientWidth,height:el.clientHeight||CH.h||360})}catch(e){}})}catch(e){}};
   const it=document.getElementById('itToggle');
   if(it)it.onclick=e=>{e.preventDefault();e.stopPropagation();if(window.paperToggleInstant)window.paperToggleInstant()};
   if(window.paperSyncInstant)window.paperSyncInstant();
@@ -628,6 +638,20 @@ async function load(showLoading){
   if(['1s','15s','30s'].includes(tf)){
     const syn=synthBars(tf);
     if(syn.length>=cd.length)cd=syn;
+  }
+  /* ui31: default 1m can be sparse on a quiet or brand-new token. Only when nobody picked a timeframe yet, try 5m then 15m
+     and switch if that shows clearly more real candles. One attempt, so it can never loop; a manual pick always wins. */
+  if(CH.autoTf&&tf==='1m'&&cd.length<12&&!CH.autoTried){
+    CH.autoTried=true;
+    for(const alt of ['5m','15m']){
+      try{const rr=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${alt}&token=${encodeURIComponent(c.mint||'')}`);
+        const jj=rr.ok?await rr.json().catch(()=>null):null;const c2=jj?saneCandles(jj.candles||[]):[];
+        if(seq!==CH.seq||!CH.cs||CH.tf!==tf)return;
+        if(c2.length>=Math.max(12,cd.length+4)){CH.tf=alt;CH.seeded=false;CH.fit=true;CH.lastT=null;
+          document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf===alt));
+          const title=document.getElementById('chLegTitle');if(title&&CH.coin)title.textContent=`$${CH.coin.symbol||'TOKEN'} · ${alt}`;
+          return load(true)}}catch(e){}
+    }
   }
   if(!cd.length){chMsg(`No chart data yet for ${esc(tfLabel(tf))}: no trades in this timeframe. Try a longer timeframe or <a href="#" onclick="setMode('dex');return false">the DexScreener chart</a>.`);CH.cs.setData([]);if(CH.vs)CH.vs.setData([]);if(CH.ls)CH.ls.setData([]);return}
   chMsg('');

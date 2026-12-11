@@ -308,3 +308,10 @@ html[data-view="xfeed"] .verdict-pill,html[data-view="paper"] .verdict-pill{disp
 }
 .prow .pmets .p1h .up{color:var(--buy)}.prow .pmets .p1h .dn{color:var(--sell)}
 .prow .ptop .pname{margin-left:0!important;text-align:left}
+
+/* ui31: Scanner card pictures fill the whole square. terminal.css's `img.timg{width:36px;height:36px}` (table-row avatar rule,
+   specificity 0,1,1) beat the card's `.timg{width:100%}` (0,1,0), so the real coin picture shrank to a 36px chip in the corner
+   while the letter fallback filled the box. The image sits on an opaque surface so the letter only shows when the image fails
+   (its onerror hides the <img>) or is missing. */
+.tthumb img.timg,.tthumb .timg{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:center;display:block;border-radius:inherit;background:var(--surface-2,#14161c)}
+.tthumb .tbadge,.tthumb .tpump{z-index:2}

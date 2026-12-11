@@ -1012,9 +1012,29 @@ function toolbarKeepTop(vh, minSheet, dock){
   if(bar&&avail(bar+2)>=minSheet)return bar+2;
   return 0;
 }
+/* ui31: on phones the trade panel is NOT a floating sheet over the chart any more: it sits in normal page flow right below the
+   chart (and stays open, never collapsed). Wider screens keep the floating card. #tokBody is rebuilt for every token, so the
+   card is parked on <body> first (paperStashInstant) and re-docked after (paperDockInstant). */
+function dockInstantInFlow(el){
+  const chart=document.querySelector('#tokBody .tk-chart');
+  if(chart&&chart.parentNode&&isSheetLayout()){
+    if(chart.nextElementSibling!==el)chart.after(el);
+    el.classList.add('it-flow');
+    return true}
+  el.classList.remove('it-flow');
+  if(el.parentNode!==document.body)document.body.appendChild(el);
+  return false}
+window.paperStashInstant=function(){const el=document.getElementById('itCard');if(el&&el.parentNode!==document.body){el.classList.remove('it-flow');document.body.appendChild(el)}};
+window.paperDockInstant=function(){const el=document.getElementById('itCard');if(el)scheduleSheetFit(el)};
 function fitInstantSheet(el){
   el=el||document.getElementById('itCard');if(!el)return;
+  if(isSheetLayout()&&dockInstantInFlow(el)){
+    el.dataset.sheet='1';
+    ['left','right','top','bottom','width','min-width','max-height'].forEach(k=>el.style.removeProperty(k));
+    return;
+  }
   if(!isSheetLayout()){
+    dockInstantInFlow(el);
     el.style.removeProperty('max-height');
     if(el.dataset.sheet==='1'){
       delete el.dataset.sheet;
