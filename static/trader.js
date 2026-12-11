@@ -193,6 +193,7 @@ function rowHTML(r,col){
     <div class="pmain">
      <div class="ptop"><b class="psym">$${esc(String(symOf(r)).replace(/^\$+/,''))}</b><span class="pname">${esc(r.n||'')}</span><button class="cpy mini" data-cp="${esc(r.m)}" title="Copy CA ${esc(shortMint(r.m))}" aria-label="Copy contract address">${ICO.copy}</button><span class="qlinks"><a href="${esc(jupLink(r.m))}" target="_blank" rel="noopener noreferrer" title="Opens Jupiter. xScanner never trades for you." data-noopen>Jup</a><a href="${esc(axLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ax</a><a href="${esc(phLink(r))}" target="_blank" rel="noopener noreferrer" data-noopen>Ph</a></span></div>
      <div class="psub"><span class="page" data-cr="${esc(r.cr||'')}" data-created-at="${esc(r.cr||'')}" data-mg="${esc(r.mg||'')}" data-col="${col}">${ageS(r.cr?now()-r.cr:null)}</span>${r.pc5!=null?`<span class="p5" title="5 minute change">${pc1(r.pc5)}</span>`:''}${r.h!=null?`<span class="pholds" title="Holders">${esc(r.h.toLocaleString())} holders</span>`:''}${soc?`<span class="psoc">${soc}</span>`:''}${r.lpn?`<span class="lptag" style="--h:${lpHue(r.lpi||'other')}" title="Launchpad: ${esc(r.lpn)}"><i class="lpdot"></i>${esc(lpShort(r))}</span>`:''}</div>
+     ${window.XSN?`<div class="pnarr">${XSN.slot(r.m)}</div>`:''}
      ${chips.length?`<div class="pchips">${chips.join('')}</div>`:''}
     </div>
     <div class="pmets"><b class="mcv ${mcTier(r.mc)}" title="Market cap"><span class="ml">MC</span>${usd(r.mc)}</b><span class="pvl"><span class="ml">V</span>${usd(r.v1)} <span class="ml">L</span>${usd(r.lq)}</span><span class="p1h" title="1 hour change">${r.pc1!=null?pc1(r.pc1):'<span class="na">—</span>'}</span><span class="ptx" title="Buys / sells in the last hour"><span class="ml">TX</span>${txt}</span>${bp!=null?`<i class="txbar" title="Buy share of 1h txs: ${bp}%"><i style="width:${bp}%"></i></i>`:''}${pulseQBuyOn()?`<button type="button" class="pqbuy" data-qbuy="${esc(r.m)}" data-sym="${esc(symOf(r))}" data-px="${esc(r.px||'')}" data-col="${col}" data-noopen title="Paper buy ${pulseQBuyAmt(col)} SOL (simulation only)">⚡ Buy ${pulseQBuyAmt(col)}</button>`:''}</div>
@@ -356,7 +357,7 @@ function tokSkeleton(m,r){
   <div class="tk-grid"><div class="tk-main">
     <div class="tk-chart">${chartBlockHTML()}</div>
     <div class="tk-tabs"><div class="tfs" id="tkTabs" role="tablist"><button data-t="trades" class="on">Trades</button><button data-t="orders">Orders</button><button data-t="positions">Positions</button><button data-t="holders">Holders</button><button data-t="traders">Top traders</button><button data-t="dev">Dev tokens</button><button data-t="security">Security</button></div><div id="tkPane" class="tk-pane"><div class="skel" style="height:140px"></div></div></div>
-   </div><aside class="tk-side"><div id="tkMini" class="tk-mini"></div><div class="card" id="tkInfo"><h3>Token info</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkSec"><h3>Security</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkStory"><h3>Scanner score</h3><div class="skel" style="height:80px"></div></div></aside></div>
+   </div><aside class="tk-side"><div id="tkMini" class="tk-mini"></div><div class="card nar" id="tkNarr" aria-live="polite"></div><div class="card" id="tkInfo"><h3>Token info</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkSec"><h3>Security</h3><div class="skel" style="height:160px"></div></div><div class="card" id="tkStory"><h3>Scanner score</h3><div class="skel" style="height:80px"></div></div></aside></div>
   <div class="disc sr-nfa" role="note"><b>Not financial advice.</b> Data is public and can be wrong or late. xScanner is read-only: the buttons above open other sites in a new tab; we never hold keys or place orders.</div>`}
 const ma0=a=>!a||!a.known?'—':a.disabled?'<span class="up">Disabled</span>':'<b class="dn">ENABLED</b>'+(a.who?' <code class="addr">'+esc(shortCa(a.who))+'</code>':'');
 function stat(l,v,sub){return `<div class="tks"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`}
@@ -648,7 +649,7 @@ function tokStubFromLookup(m,j){
   return {mint:m,found:true,stub:true,fallback:true,name:j.name,symbol:j.symbol,pool:j.pool,pending:['market'],notes:['Showing this token from its last scan while market details load.'],
     market:{px:+j.price_usd||null,mc:+j.mcap||null,lq:+j.liq||null,v24:+j.vol24||null,b1:j.buys1h,s1:j.sells1h,b5:j.buys5,s5:j.sells5,pc5:j.pc5,pc1:j.pc1,pc24:j.pc24,dex:j.dex,flow_src:'lookup'},
     security:{},socials:{},links:[],pairs:[]}}
-function leaveToken(){TK.seq++;clearInterval(TK.tapeTimer);clearTimeout(TK.tapeRetry);clearTimeout(TK.detailTimer);TK.tapeTimer=null;TK.cur=null;TK.tape=null;TK.tapeStarted=null;TK.lookup=null;TK.seen.clear();try{window.paperLeaveToken&&window.paperLeaveToken()}catch(e){}try{unmountChart()}catch(e){}CH.h=0}
+function leaveToken(){TK.seq++;try{window.XSN&&XSN.leaveToken()}catch(e){}clearInterval(TK.tapeTimer);clearTimeout(TK.tapeRetry);clearTimeout(TK.detailTimer);TK.tapeTimer=null;TK.cur=null;TK.tape=null;TK.tapeStarted=null;TK.lookup=null;TK.seen.clear();try{window.paperLeaveToken&&window.paperLeaveToken()}catch(e){}try{unmountChart()}catch(e){}CH.h=0}
 window.openToken=function(m,opts){
   opts=opts||{};if(!B58.test(m||''))return;
   if(view==='token')leaveToken();
@@ -664,7 +665,7 @@ window.openToken=function(m,opts){
     try{CH.h=chartH();mountChart({pool:r.p,mint:m,symbol:symOf(r)})}catch(e){}
     tapePoll();clearInterval(TK.tapeTimer);TK.tapeTimer=setInterval(tapePoll,10000)}
   window.scrollTo({top:0});
-  tkPane();tokLoad(m);lookupLoad(m)};
+  tkPane();tokLoad(m);lookupLoad(m);try{window.XSN&&XSN.mountToken(m)}catch(e){}};
 // ===================================================================== views / routing
 function setView(v){
   const prev=view;if(isP(prev)&&!isP(v))pulseStop();

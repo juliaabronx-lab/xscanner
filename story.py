@@ -91,15 +91,20 @@ def load_x(feed_path=None, raw_paths=()):
                 if isinstance(x, dict) and x.get("id") and x["id"] not in seen:
                     seen.add(x["id"])
                     posts.append({"id": x["id"], "handle": x.get("handle") or x.get("author"), "text": x.get("text") or "",
-                                  "eng": _eng(x.get("metrics")), "t": x.get("created_at"), "url": x.get("url"), "followers": x.get("followers") or 0})
+                                  "eng": _eng(x.get("metrics")), "t": x.get("created_at"), "url": x.get("url"), "followers": x.get("followers") or 0,
+                                  "name": x.get("author"), "verified": bool(x.get("verified")), "metrics": x.get("metrics") or {}})
         elif isinstance(d.get("posts"), dict):                     # x_raw.json
             users = d.get("users") or {}
             for pid, x in d["posts"].items():
                 if not isinstance(x, dict) or pid in seen: continue
                 seen.add(pid)
                 u = users.get(x.get("author_id")) or {}
-                posts.append({"id": pid, "handle": u.get("username"), "text": x.get("text") or "", "eng": _eng(x.get("public_metrics")),
-                              "t": x.get("created_at"), "url": x.get("url"), "followers": (u.get("public_metrics") or {}).get("followers_count") or 0})
+                pm = x.get("public_metrics") or {}
+                posts.append({"id": pid, "handle": u.get("username"), "text": x.get("text") or "", "eng": _eng(pm),
+                              "t": x.get("created_at"), "url": x.get("url"), "followers": (u.get("public_metrics") or {}).get("followers_count") or 0,
+                              "name": u.get("name"), "verified": bool(u.get("verified")),
+                              "metrics": {"likes": pm.get("like_count"), "reposts": pm.get("retweet_count"), "replies": pm.get("reply_count"),
+                                          "views": pm.get("impression_count")}})
             trends += [t for t in (d.get("trends") or []) if isinstance(t, str)]
     _state.update(sig=sig, posts=posts, trends=list(dict.fromkeys(trends)))
     return _state["posts"], _state["trends"]
@@ -170,7 +175,8 @@ def highlights(posts, paid, c=None, n=2):
     for _, _, p, t in good:
         k = t[:30].lower()
         if k in seen: continue
-        seen.add(k); out.append({"handle": p["handle"], "text": t, "url": p.get("url")})
+        seen.add(k); out.append({"handle": p["handle"], "text": t, "url": p.get("url"), "id": p.get("id"), "created_at": p.get("t"),
+                                 "followers": p.get("followers") or 0, "verified": bool(p.get("verified"))})
         if len(out) >= n: break
     return out
 

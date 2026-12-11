@@ -1,0 +1,25 @@
+/* xScanner · Live narrative card + pills (narrative.js) */
+#tkNarr h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#tkNarr h4{margin:10px 0 6px;font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em}
+.nwhy{margin:4px 0 8px;line-height:1.45;font-size:13px}
+.nchips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.nchip{display:inline-flex;gap:4px;align-items:baseline;padding:2px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px;background:var(--surface-2)}
+.nchip i{font-style:normal;color:var(--text-muted)}.nchip b{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-weight:500}
+.nchip.up b{color:var(--buy)}.nchip.dn b{color:var(--sell)}
+.nwho{border:1px solid var(--border);border-left:3px solid var(--border-strong);border-radius:6px;padding:6px 8px;margin:0 0 6px;font-size:12px;overflow-wrap:anywhere}
+.nwho.catalyst{border-left-color:var(--buy)}.nwho.creator{border-left-color:var(--accent)}.nwho.reaction,.nwho.during{border-left-color:var(--warn)}
+.nwh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.nmeta{font-size:11px;margin-top:2px}
+.nex{margin:4px 0;color:var(--text);line-height:1.4}.nlink{font-size:11px}
+.nrole,.nbadge{display:inline-block;padding:0 5px;border-radius:3px;font-size:10px;font-weight:600;line-height:16px;border:1px solid var(--border)}
+.nrole.catalyst,.nbadge.catalyst{color:var(--buy);border-color:color-mix(in srgb,var(--buy) 45%,transparent)}
+.nrole.creator,.nbadge.creator{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.nrole.reaction,.nrole.during,.nbadge.reaction,.nbadge.during{color:var(--warn)}
+.nrole.context,.nbadge.context{color:var(--text-muted)}
+.nbadge.shill{color:var(--sell);border-color:color-mix(in srgb,var(--sell) 45%,transparent)}.nbadge.org{color:var(--text-secondary)}.nbadge.kol{color:var(--accent)}
+.nfoot{font-size:10.5px;margin:6px 0 0}
+.pnarr,.tnarr{display:flex;min-width:0;margin-top:2px}
+.nslot{display:flex;gap:4px;align-items:center;min-width:0;max-width:100%;overflow:hidden}
+.nslot:empty{display:none}
+.npill{font-size:10.5px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.npill.cat{color:var(--text)}
+.nslot .nbadge{flex:0 0 auto;font-weight:500;white-space:nowrap}

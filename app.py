@@ -18,6 +18,7 @@ import images as im
 import bundle as bd
 import confidence as cf
 import story as st_
+import narrative
 import pulse
 import ws_stream
 import trader as trd
@@ -790,6 +791,49 @@ def coin(mint: str):
     raise HTTPException(404, "coin not in current report")
 
 
+# ---- Live Coin Narrative & Tweet Attribution (narrative.py). Memory-only handlers: the worker does every network call.
+def _narr_raws():
+    return [os.path.join(live.WORK, "x_raw.json"), os.path.join(HERE, "deploy", "data", "x_raw.json"), os.path.join(SCANNER, "x_raw.json")]
+
+
+def _narr_scan_coins():
+    try:
+        return build_state()[0]
+    except Exception:
+        return []
+
+
+def _start_narrative():
+    if not narrative.enabled() or os.environ.get("PYTEST_CURRENT_TEST"): return
+    try:
+        narrative.configure(scan_coins=_narr_scan_coins, xfeed=XFEED, raws=_narr_raws())
+        narrative.start()
+    except Exception:
+        pass
+
+
+@app.get("/api/narrative/status")
+def narrative_status():
+    """Engine health. Says whether X_BEARER_TOKEN is set; never returns the token."""
+    return narrative.status()
+
+
+@app.get("/api/narrative/{mint}")
+def narrative_card(mint: str):
+    mint = (mint or "").strip()
+    if not lk.valid_mint(mint):
+        raise HTTPException(400, "Not a Solana token address.")
+    narrative.configure(xfeed=XFEED, raws=_narr_raws())
+    return narrative.get_card(mint)
+
+
+@app.get("/api/narratives/live")
+def narratives_live(mints: str = ""):
+    ms = [m for m in dict.fromkeys(x.strip() for x in (mints or "").split(",")) if m and lk.valid_mint(m)][:100]
+    narrative.configure(xfeed=XFEED, raws=_narr_raws())
+    return {"t": int(time.time() * 1000), "pills": narrative.get_pills(ms)}
+
+
 @app.get("/api/narratives")
 def narratives():
     cs, s, dashd, meta = build_state()
@@ -1190,6 +1234,7 @@ def _start_live():
     except Exception:
         pass
     live.start(XFEED, XQUERIES)   # no-op unless LIVE_SCAN=1; first scan runs immediately
+    _start_narrative()
 
 
 @app.exception_handler(Exception)

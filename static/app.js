@@ -114,6 +114,7 @@ function cardHTML(c){
     <div class="tmc"><span class="muted">MC</span> <b data-n="mcap">${usd(c.mcap)}</b> <span class="muted">· Liq</span> ${usd(c.liq)}</div>
     <div class="tstats"><span>⏱ ${ageTxt(c.age_h)}</span><span>1h <span data-n="pc1">${pct(c.pc1)}</span></span><span>24h <span data-n="pc24">${pct(c.pc24)}</span></span></div>
     ${c.story_short?`<div class="twhy" title="${esc(c.story_short)}"><b>Why it's moving</b> ${esc(c.story_short)}</div>`:''}
+    ${window.XSN?`<div class="tnarr">${XSN.slot(c.mint)}</div>`:''}
     <div class="tflags">${chips||'<span class="muted tnoflag">No flags</span>'}</div></div></article>`;
 }
 async function copyCa(ca,btn){try{await navigator.clipboard.writeText(ca)}catch(e){const t=document.createElement('textarea');t.value=ca;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}
