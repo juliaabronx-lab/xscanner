@@ -11,7 +11,7 @@ const ageS=s=>{if(s==null||!isFinite(s))return'—';s=Math.max(0,Math.floor(s));
 const shortMint=m=>{if(!m)return'';return /pump$/i.test(m)&&m.length>10?m.slice(0,4)+'...pump':m.slice(0,4)+'...'+m.slice(-4)};
 const mcTier=mc=>{if(mc==null||!isFinite(+mc))return'';mc=+mc;return mc<3e4?'mc-cyn':mc<1.5e5?'mc-gld':'mc-grn'};
 const ringCls=(r,col)=>{if(r.bd==='flagged'||r.ebl)return'ring-risk';if(col==='migrated'||r.d==='pumpswap')return'ring-mig';if(col==='final'||(r.cv!=null&&r.cv>=70))return'ring-final';return'ring-new'};
-const chartH=()=>window.innerWidth<700?Math.max(240,Math.round(window.innerHeight*0.38)):Math.max(380,Math.round(window.innerHeight*0.56));
+const chartH=()=>window.innerWidth<700?Math.max(300,Math.round(window.innerHeight*0.5)):Math.max(420,Math.round(window.innerHeight*0.62));   /* axiom-pro: taller chart (phone ~420 of 844, desktop ~560 of 900) */
 function paintSol(v){if(v>0)try{window.XS_SOL=+v}catch(e){}const px=(v>0?+v:window.XS_SOL);const t=px?('SOL $'+Number(px).toLocaleString('en-US',{maximumFractionDigits:2})):'';const a=$('#solPillTxt')||$('#solPill'),b=$('#dockSolTxt')||$('#dockSol');if(a)a.textContent=t||'SOL';const wrap=$('#dockSol');if(b)b.textContent=t;if(wrap){wrap.style.visibility=px?'visible':'hidden';wrap.classList.toggle('dt-wait',!px)}const pill=$('#solPill');if(pill){pill.style.visibility=px?'visible':'';pill.classList.toggle('dt-wait',!px)}}window.paintSol=paintSol;
 
 const num=v=>v==null||v===''||!isFinite(+v)?null:+v;
@@ -329,7 +329,37 @@ function tokSkeleton(m,r){
   <div class="disc sr-nfa" role="note"><b>Not financial advice.</b> Data is public and can be wrong or late. xScanner is read-only: the buttons above open other sites in a new tab; we never hold keys or place orders.</div>`}
 const ma0=a=>!a||!a.known?'—':a.disabled?'<span class="up">Disabled</span>':'<b class="dn">ENABLED</b>'+(a.who?' <code class="addr">'+esc(shortCa(a.who))+'</code>':'');
 function stat(l,v,sub){return `<div class="tks"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`}
+/* axiom-pro: 1h flow mini bar. Server: DexScreener h1 txns, else Jupiter stats1h (bonding-curve tokens), else the Pulse row.
+   Between detail refreshes the live trades tape tops it up (only trades newer than the server's numbers can't be told
+   apart, so the tape is used only when the server has no 1h numbers at all). */
+function tapeFlow1h(){
+  const box=window.XS_TAPE,tp=box&&box.j&&TK.cur&&box.mint===TK.cur.mint?box.j:null;
+  if(!tp||!Array.isArray(tp.trades)||!tp.trades.length)return null;
+  const cut=Date.now()/1000-3600;let b=0,s=0,bv=0,sv=0,n=0;
+  for(const t of tp.trades){if(!t||!isFinite(+t.t)||+t.t<cut)continue;n++;if(t.k==='sell'){s++;sv+=(+t.usd||0)}else{b++;bv+=(+t.usd||0)}}
+  return n?{b1:b,s1:s,v1:bv+sv,nf1:bv-sv,src:'tape'}:null}
+function paintMini(){
+  const mini=$('#tkMini');if(!mini||!TK.cur)return;
+  let mk={...(TK.cur.market||{})};
+  if(mk.b1==null&&mk.s1==null){const tf=tapeFlow1h();if(tf)mk={...mk,...tf,flow_src:'tape'}}
+  const b=mk.b1,s=mk.s1,has=b!=null||s!=null;
+  const tot=(b||0)+(s||0),bp=tot?Math.round((b||0)/tot*100):null;
+  const nf=mk.nf1!=null&&isFinite(+mk.nf1)?+mk.nf1:null;
+  const netTxt=nf!=null?(nf>=0?'+':'-')+usd(Math.abs(nf)):has?((b||0)-(s||0)>=0?'+':'')+((b||0)-(s||0)):'—';
+  const netUp=nf!=null?nf>=0:(b||0)>=(s||0);
+  const srcT={dexscreener:'DexScreener 1h',jupiter:'Jupiter 1h stats',pulse:'Pulse board',tape:'live trades (this session)'}[mk.flow_src]||'';
+  mini.innerHTML=`<div><span>1h Vol</span><b>${mk.v1!=null?usd(mk.v1):'—'}</b></div><div><span>Buys</span><b class="up">${b??'—'}</b></div><div><span>Sells</span><b class="dn">${s??'—'}</b></div><div title="${nf!=null?'Net flow: 1h buy volume minus sell volume':'Buys minus sells (1h)'}"><span>Net</span><b class="${has||nf!=null?(netUp?'up':'dn'):''}">${esc(netTxt)}</b></div>${bp!=null?`<i class="txbar" title="${esc(srcT)}"><i style="width:${bp}%"></i></i>`:''}`;
+}
+if(typeof document!=='undefined')document.addEventListener('xstape',()=>{try{if(TK.cur&&TK.cur.market&&TK.cur.market.b1==null)paintMini()}catch(e){}});
+/* axiom-pro: a refresh where one source blinked (429 / timeout) must not flip header numbers to '—' and back. Keep the last
+   good value per field for this mint for up to 2 minutes. */
+function stickyMarket(d){
+  if(!d||!d.market)return d;const m=d.market,box=TK.mkKeep&&TK.mkKeep.mint===d.mint?TK.mkKeep:(TK.mkKeep={mint:d.mint,v:{},t:{}});const now=Date.now();
+  for(const k of ['px','mc','lq','v5','v1','v6','v24','b5','s5','b1','s1','b24','s24','pc5','pc1','pc6','pc24','nf1','bv1','sv1','tr1']){
+    if(m[k]!=null&&isFinite(+m[k])){box.v[k]=m[k];box.t[k]=now}else if(box.v[k]!=null&&now-box.t[k]<120000)m[k]=box.v[k]}
+  return d}
 function tokPaint(d){try{paintSol(d&&d.sol_usd)}catch(e){}
+  try{stickyMarket(d)}catch(e){}
   TK.cur=d;
   if(TK.holdersMint!==d.mint){TK.holdersLock=null;TK.holdersMint=d.mint}
   if(d.security&&d.security.holders!=null){
@@ -339,19 +369,17 @@ function tokPaint(d){try{paintSol(d&&d.sol_usd)}catch(e){}
 const mk=d.market||{},sc=d.security||{},cv=d.curve;
   const age=mk.created?ageS(now()-mk.created):'—';
   const sec=sc.top10_pct;
-  const cvEl=cv&&cv.progress!=null?`<span class="cvpill ${cv.complete||cv.progress>=100?'done':''}" title="${esc(cv.note||'Bonding curve')}"><i style="width:${Math.min(100,cv.progress)}%"></i><em>${cv.complete||cv.progress>=100?'migrated':cv.progress.toFixed(0)+'%'}</em></span>`:'';
+  const cvEl=cv&&cv.progress!=null?`<span class="cvpill ${cv.complete||cv.progress>=100?'done':''}" title="${esc(cv.note||'Bonding curve')}"><i style="width:${Math.min(100,cv.progress)}%"></i><em>${cv.complete?'migrated':cv.progress>=100?'~100%':cv.progress.toFixed(0)+'%'}</em></span>`:'';
   $('#tokBody .tk-head').innerHTML=`<div class="tk-id">${tokImgDirect({m:d.mint,img:d.img,s:d.symbol},'tkimg')}<div><h2>$${esc(d.symbol||'?')} <small class="muted">${esc(d.name||'')}</small> <button class="star" data-star="${esc(d.mint)}"></button></h2>
     <div class="tca"><code title="${esc(d.mint)}">${esc(shortCa(d.mint))}</code><button class="cpy mini" data-cp="${esc(d.mint)}" title="Copy CA" aria-label="Copy contract address">${ICO.copy}</button>${d.socials?.twitter?ext(d.socials.twitter,'𝕏','soc'):''}${d.socials?.telegram?ext(d.socials.telegram,'TG','soc'):''}${d.socials?.website?ext(d.socials.website,'↗','soc'):''}<span class="page">${age}</span></div></div></div>
     ${stat('Market cap','<span id="tkMcVal">'+usd(mk.mc)+'</span>',pc1(mk.pc1))}
     <div id="tkStats" class="tk-stats">${stat('Price','<span id="tkPxVal">'+(function(v){if(v==null||!isFinite(+v))return'—';const t=typeof fmtNum==='function'?fmtNum(v):String(v);return t==='—'?t:'$'+t})(mk.px)+'</span>',pc1(mk.pc5))+stat('Liquidity',usd(mk.lq))+stat('24h Vol',usd(mk.v24))+stat('Holders',sc.holders!=null?(+sc.holders).toLocaleString():'—')+stat('Top 10',pTxt(sec,0))+stat('Dev',pTxt(sc.dev?.balance_pct,1))+stat('Bundle',sc.insiders?((sc.insiders.networks||0)+' net'):'—')}</div>
     <div id="tkLinks" class="tk-links">${(d.links||[]).map(l=>`<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('')}</div>
     <span id="tkCurve">${cvEl}</span>`;
-  const tot=(mk.b1||0)+(mk.s1||0),bp=tot?Math.round((mk.b1||0)/tot*100):null;
-  const mini=$('#tkMini');
-  if(mini)mini.innerHTML=`<div><span>1h Vol</span><b>${usd(mk.v1)}</b></div><div><span>Buys</span><b class="up">${mk.b1??'—'}</b></div><div><span>Sells</span><b class="dn">${mk.s1??'—'}</b></div><div><span>Net</span><b class="${(mk.b1||0)>=(mk.s1||0)?'up':'dn'}">${(mk.b1||0)-(mk.s1||0)}</b></div>${bp!=null?`<i class="txbar"><i style="width:${bp}%"></i></i>`:''}`;
+  paintMini();
   // Solscan-style key/value card: copyable addresses + explorer links
   const dv=sc.dev||{};
-  const tiles=[{l:'Top 10 H.',v:pTxt(sec,0),c:chipCls(sec,20,35)},{l:'Dev H.',v:pTxt(sc.dev&&sc.dev.balance_pct,1),c:chipCls(sc.dev&&sc.dev.balance_pct,3,10)},{l:'Snipers H.',v:d.early&&d.early.sniper_pct!=null?pTxt(d.early.sniper_pct,1):'—',c:d.early&&d.early.sniper_pct!=null?chipCls(d.early.sniper_pct,5,15):'na'},{l:'Holders',v:sc.holders!=null?(+sc.holders).toLocaleString():'—',c:'na'},{l:'Pro / bundle',v:(d.lookup&&d.lookup.bundle)||sc.insiders?((sc.insiders&&sc.insiders.networks)||0)+' net':'—',c:'na'}];
+  const tiles=[{l:'Top 10 H.',v:pTxt(sec,0),c:chipCls(sec,20,35)},{l:'Dev H.',v:pTxt(sc.dev&&sc.dev.balance_pct,1),c:chipCls(sc.dev&&sc.dev.balance_pct,3,10)},{l:'Snipers H.',v:d.early&&d.early.sniper_pct!=null?pTxt(d.early.sniper_pct,1):'—',c:d.early&&d.early.sniper_pct!=null?chipCls(d.early.sniper_pct,5,15):'na'},{l:'Holders',v:sc.holders!=null?(+sc.holders).toLocaleString():'—',c:'na'},{l:'Insider nets',v:sc.insiders?(((sc.insiders.networks||0)===0)?'None':String(sc.insiders.networks)):'—',c:sc.insiders&&sc.insiders.networks?'red':sc.insiders?'grn':'na'}];
   $('#tkInfo').innerHTML=`<h3>Token info</h3><div class="tkinfo-tiles">${tiles.map(t=>`<div class="tile"><b class="${t.c==='red'?'dn':t.c==='grn'?'up':''}">${t.v}</b><span>${t.l}</span></div>`).join('')}</div><div class="kvl">
    ${kvRow('Mint address',addrCell(d.mint),addrBtns(d.mint,'token'))}
    ${d.pool&&d.pool!==d.mint?kvRow(mk.dex==='pumpfun'?'Bonding curve':'Pool',addrCell(d.pool),addrBtns(d.pool,'account')):''}

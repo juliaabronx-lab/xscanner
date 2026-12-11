@@ -96,3 +96,18 @@ html.fx-off .ch-skel i{animation:none}
   #chLimited{display:none!important}
   .ch-legend,.ch-hud{left:8px;top:6px}
 }
+
+/* axiom-pro: candle-close countdown joined under the last-price pill on the right axis (TradingView/Axiom style) */
+.chwrap{position:relative}
+.ch-cd{position:absolute;right:0;top:0;z-index:4;width:68px;height:14px;box-sizing:border-box;text-align:center;pointer-events:none;
+  font:500 10px/12px var(--font-mono,ui-monospace,monospace);font-variant-numeric:tabular-nums;color:#c8c9d1;background:#161a22;border:1px solid #232733;border-radius:0 0 3px 3px;will-change:transform}
+.ch-cd.hot{color:#00c087}
+.ch-cd.hot.dn{color:#f6465d}
+.ch-cd.hidden{display:none}
+@media (max-width:700px){.ch-cd{font-size:9.5px;height:13px;line-height:11px;width:56px}}
+/* axiom-pro: phones: compact token header (links row is one swipe line, no wrap), chart edge to edge */
+@media (max-width:700px){
+  #tokBody .tk-links{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;max-height:30px}
+  #tokBody .tk-links::-webkit-scrollbar{display:none}
+  #tokBody .tk-links a{flex:none;font-size:11px;padding:3px 8px}
+}

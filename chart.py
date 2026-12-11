@@ -34,7 +34,12 @@ STALE_MAX = 6 * 3600     # last-good may be served this long when upstreams fail
 GAP_S = 3.0              # seconds between GeckoTerminal calls (one worker)
 UPSTREAM_N, UPSTREAM_WIN = 10, 60   # calls per minute budget (the scanner and the confidence worker share the IP)
 COOLDOWN0, COOLDOWN_MAX = 45, 600
-INLINE_WAIT_S = 6.0      # longest a viewer's request waits for the worker
+INLINE_WAIT_S = 2.5      # longest a viewer's request waits for the background worker (axiom-pro: was 6 s)
+# axiom-pro: viewers call Jupiter INLINE (request thread = pace "user" priority, never queued behind the paced background
+# worker), one call per (pool, tf, mint) at a time; other viewers wait on that one call. Tight timeout, fast fallback.
+JUP_INLINE_TIMEOUT = 3.5
+JUP_TTL = {"1m": 15, "5m": 30, "15m": 60, "1h": 120, "4h": 300, "1d": 600}   # how fresh a Jupiter answer is kept per frame
+SUB_STALE_MAX = 600
 PREWARM_TFS = ("5m", "15m", "1h")      # 5m first for every coin (one pool at a time), then the longer frames
 RESAMPLE_FROM = {"15m": 900, "1h": 3600, "4h": 14400}   # built locally from real 5m candles while the direct frame is missing
 JUP_ENABLED = os.environ.get("CHART_JUPITER", "1") != "0"
@@ -134,8 +139,15 @@ def _remember(pool, tf, token, data):
 
 
 # ------------------------------------------------------------------ GeckoTerminal (worker only)
+def _sec(t):
+    """Epoch seconds. A millisecond timestamp (> 1e12) is divided down, so a unit change upstream can never plot bars
+    in the year 50000 (which froze the live tail: every live tick looked 'older' than the last bar)."""
+    t = float(t)
+    return int(t // 1000) if t > 1e12 else int(t)
+
+
 def _norm_candles(rows):
-    candles = sorted(({"t": int(r[0]), "o": r[1], "h": r[2], "l": r[3], "c": r[4], "v": r[5]}
+    candles = sorted(({"t": _sec(r[0]), "o": r[1], "h": r[2], "l": r[3], "c": r[4], "v": r[5]}
                       for r in rows if isinstance(r, list) and len(r) >= 6 and r[4] is not None), key=lambda x: x["t"])
     dedup = {}
     for c in candles: dedup[c["t"]] = c
@@ -186,13 +198,13 @@ def _jup_ok():
     return len(_jcalls) < JUP_N
 
 
-def _jup_call(pool, tf, token):
+def _jup_call(pool, tf, token, timeout=10):
     """Real candles (with volume) from Jupiter's keyless chart API, by mint. Worker thread only. Raises ChartError."""
     url = (f"https://datapi.jup.ag/v2/charts/{token}?interval={JUP_TF[tf]}&to={int(time.time() * 1000)}"
            f"&candles={LIMIT}&type=price")
     _jcalls.append(time.time()); _g["jup_last"] = time.time()
     try:
-        with _safe_net.urlopen(urllib.request.Request(url, headers={**UA, "User-Agent": "Mozilla/5.0 (xScanner read-only)"}), timeout=10) as r:
+        with _safe_net.urlopen(urllib.request.Request(url, headers={**UA, "User-Agent": "Mozilla/5.0 (xScanner read-only)"}), timeout=timeout) as r:
             d = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         if e.code == 429:
@@ -215,7 +227,7 @@ def _jup_call(pool, tf, token):
 def _fetch(pool, tf, token, hi):
     """One job: Jupiter first (fast, by mint), GeckoTerminal when it is free. Waits out cool-downs, but gives up after a while
     (the next pre-warm queues the job again) so a long GeckoTerminal cool-down never freezes the queue."""
-    deadline = time.time() + (30 if hi else 240)
+    deadline = time.time() + (20 if hi else 60)
     tried_jup = False
     while time.time() < deadline:
         if token and not tried_jup and _jup_ok():
@@ -226,6 +238,8 @@ def _fetch(pool, tf, token, hi):
                 return _jup_call(pool, tf, token)
             except ChartError:
                 pass
+        if not hi and _q["hi"]:
+            return None                  # axiom-pro: a background backfill never holds the worker while a viewer waits
         if _budget_ok():
             wait = _g["last_call"] + (GAP_S if hi else GAP_LO_S) - time.time()
             if wait > 0: time.sleep(wait)
@@ -400,6 +414,49 @@ def _fallback(pool, tf, token, now, why):
     return None
 
 
+# ------------------------------------------------------------------ inline (viewer) Jupiter, single-flight
+_flight = {}                      # key -> (Event, box): one upstream call per key, everyone else waits on it
+_flight_lock = threading.Lock()
+_neg = {}                         # key -> time before which Jupiter is not asked again (it said 404 / failed just now)
+NEG_404_S, NEG_ERR_S = 30, 8
+
+
+def _jup_inline(pool, tf, token, timeout=JUP_INLINE_TIMEOUT):
+    """Real Jupiter candles fetched in the viewer's own request thread (pace 'user' priority), one call per
+    (pool, tf, mint) at a time. Returns a data dict or None. Never raises, never waits much longer than `timeout`."""
+    if not (token and JUP_ENABLED) or tf not in JUP_TF: return None
+    if time.time() < _g["jup_cool_until"]: return None
+    key = ("jupflight", pool, tf, token)
+    if _neg.get(key, 0) > time.time(): return None
+    with _flight_lock:
+        fl = _flight.get(key)
+        leader = fl is None
+        if leader:
+            fl = (threading.Event(), {}); _flight[key] = fl
+    ev, box = fl
+    if not leader:
+        ev.wait(timeout + 0.5)
+        return box.get("d")
+    try:
+        try:
+            box["d"] = _jup_call(pool, tf, token, timeout=timeout)
+            _neg.pop(key, None)
+        except ChartError as ex:
+            box["d"] = None
+            _neg[key] = time.time() + (NEG_404_S if ex.status == 404 else NEG_ERR_S)
+        except Exception:
+            box["d"] = None
+            _neg[key] = time.time() + NEG_ERR_S
+        if len(_neg) > 2000:
+            now = time.time()
+            for k in [k for k, v in _neg.items() if v < now]: _neg.pop(k, None)
+        return box["d"]
+    finally:
+        ev.set()
+        with _flight_lock:
+            if _flight.get(key) is fl: _flight.pop(key, None)
+
+
 # ------------------------------------------------------------------ public API
 def _subminute(pool, tf, token):
     """1s/15s/30s are live tick frames. Never 400 and never call GeckoTerminal/Jupiter with an invalid interval.
@@ -415,16 +472,15 @@ def _subminute(pool, tf, token):
             e = _cache.get(key)
         if e and now - e[0] < SUB_TTL:
             return {**e[1], "cached": True, "age_s": round(now - e[0], 1)}
-        if now >= _g["jup_cool_until"]:   # viewer-driven and cached per mint: only Jupiter's own 429 cool-down stops it
-            try:
-                d = _jup_call(pool, tf, mint)
-                d = {**d, "note": "Real %s candles from Jupiter (trades on the bonding curve or pool)." % tf, "fetched_at": now}
-                with _lock:
-                    _cache[key] = (now, d)
-                return {**d, "cached": False, "age_s": 0}
-            except ChartError:
-                pass
-        if e and now - e[0] < 600:
+        d = _jup_inline(pool, tf, mint)   # axiom-pro: single-flight + 3.5 s timeout (was: one 10 s call per viewer)
+        if d and d.get("candles"):
+            now = time.time()
+            d = {**d, "note": "Real %s candles from Jupiter (trades on the bonding curve or pool)." % tf, "fetched_at": now}
+            with _lock:
+                _cache[key] = (now, d)
+            return {**d, "cached": False, "age_s": 0}
+        now = time.time()
+        if e and now - e[0] < SUB_STALE_MAX:
             return {**e[1], "cached": True, "stale": True, "age_s": round(now - e[0], 1)}
     cs, src, note = [], "ticks", "Live sub-minute candles build from live price ticks while the chart is open."
     if mint:
@@ -458,8 +514,17 @@ def _get_ohlcv(pool, tf, token=None):
     ttl = TTL_BY_TF.get(tf, CACHE_TTL)
     with _lock:
         e = _cache.get(key) or _cache.get((pool, tf, None))
+    if token and e and e[1].get("source") == "jupiter":
+        ttl = min(ttl, JUP_TTL.get(tf, ttl))       # axiom-pro: a real Jupiter series refreshes often (the forming candle moves)
     if e and now - e[0] < ttl:
         return {**e[1], "cached": True, "age_s": round(now - e[0], 1)}
+    if token:
+        # axiom-pro: the viewer fetches Jupiter itself (fast, user priority, single-flight) instead of waiting on the paced
+        # background worker. Live: queue 34 deep -> 1m took 6.3 s and answered 503; 5m took 7.4 s for one snapshot.
+        d = _jup_inline(pool, tf, token)
+        if d and d.get("candles"):
+            ts, d = _remember(pool, tf, token, d)
+            return {**d, "cached": False, "age_s": 0}
     if e and now - e[0] < SWR_MAX:                      # stale-while-revalidate: answer now, refresh behind it
         _enqueue(key, True)
         return {**e[1], "cached": True, "age_s": round(now - e[0], 1)}

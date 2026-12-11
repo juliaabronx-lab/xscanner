@@ -219,7 +219,7 @@ function paintPnlCard(){
   if(!el){el=document.createElement('div');el.id='pnlCard';el.className='pnl-card';el.innerHTML='<div class="pnl-row"><div><span>BALANCE</span><b id="pnlBal">0</b></div><div><span>PNL</span><b id="pnlPnL">0</b></div></div><div class="pnl-pos" id="pnlPos"></div>';document.body.appendChild(el);bindPnlDrag(el)}
   const show=pnlShouldShow();
   el.classList.toggle('hidden',!show);
-  if(show)placePnl(el);
+  if(show){const it=document.getElementById('itCard');if(!dockSide(el,'pnl-side',it&&it.classList.contains('it-side')&&!it.classList.contains('hidden')?it:null))placePnl(el)}
   const a=PB.acct,cash=cashShown(),u=liveUnrealized()||0,r=a?a.realized_sol:0;
   const bal=document.getElementById('pnlBal'),pn=document.getElementById('pnlPnL');
   if(bal)bal.textContent=cash==null?'—':solTxt(cash);
@@ -1015,6 +1015,17 @@ function toolbarKeepTop(vh, minSheet, dock){
 /* ui31: on phones the trade panel is NOT a floating sheet over the chart any more: it sits in normal page flow right below the
    chart (and stays open, never collapsed). Wider screens keep the floating card. #tokBody is rebuilt for every token, so the
    card is parked on <body> first (paperStashInstant) and re-docked after (paperDockInstant). */
+/* axiom-pro: on a wide token page the trade card and the balance/PnL card sit at the top of the right column (in the page
+   flow, like Axiom), never floating over the candles. Phones keep the in-flow panel right below the chart (open). */
+function sideHost(){if(isSheetLayout()||window.innerWidth<1000)return null;return document.querySelector('#tokBody .tk-side')}
+function dockSide(el,cls,after){
+  const host=sideHost();
+  if(!host){if(el.classList.contains(cls)){el.classList.remove(cls);document.body.appendChild(el)}return false}
+  const ref=after&&after.parentNode===host?after.nextSibling:host.firstChild;
+  if(el.parentNode!==host||(after&&after.parentNode===host&&after.nextSibling!==el)||(!after&&host.firstChild!==el))host.insertBefore(el,ref);
+  el.classList.add(cls);
+  ['left','right','top','bottom','width','min-width','max-height','transform'].forEach(k=>el.style.removeProperty(k));
+  return true}
 function dockInstantInFlow(el){
   const chart=document.querySelector('#tokBody .tk-chart');
   if(chart&&chart.parentNode&&isSheetLayout()){
@@ -1024,7 +1035,8 @@ function dockInstantInFlow(el){
   el.classList.remove('it-flow');
   if(el.parentNode!==document.body)document.body.appendChild(el);
   return false}
-window.paperStashInstant=function(){const el=document.getElementById('itCard');if(el&&el.parentNode!==document.body){el.classList.remove('it-flow');document.body.appendChild(el)}};
+window.paperStashInstant=function(){const el=document.getElementById('itCard');if(el&&el.parentNode!==document.body){el.classList.remove('it-flow','it-side');document.body.appendChild(el)}
+  const pc=document.getElementById('pnlCard');if(pc&&pc.parentNode!==document.body){pc.classList.remove('pnl-side');document.body.appendChild(pc)}};
 window.paperDockInstant=function(){const el=document.getElementById('itCard');if(el)scheduleSheetFit(el)};
 function fitInstantSheet(el){
   el=el||document.getElementById('itCard');if(!el)return;
@@ -1034,6 +1046,7 @@ function fitInstantSheet(el){
     return;
   }
   if(!isSheetLayout()){
+    if(dockSide(el,'it-side',null)){el.classList.remove('it-flow');delete el.dataset.sheet;try{paintPnlCard()}catch(e){}return}
     dockInstantInFlow(el);
     el.style.removeProperty('max-height');
     if(el.dataset.sheet==='1'){

@@ -1708,6 +1708,7 @@ def api_tick(mint: str):
         except Exception:
             sol = None
     q = trd.tick(mint, ready=pulse.ready_rows(), sol_usd=sol)
+    q = {**q, "srv_t": round(time.time(), 3)}   # axiom-pro: server clock, so a phone with a skewed clock buckets live candles right
     headers = dict(_NOSTORE)
     if q.get("retry_s"):
         headers["Retry-After"] = str(int(q["retry_s"]))

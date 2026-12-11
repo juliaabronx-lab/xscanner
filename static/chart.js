@@ -14,6 +14,43 @@ if(!['candles','glow','line'].includes(CH.style))CH.style='candles';
 /* chart-pro: EMA ribbons now start off (clean candles); the old always-written xs_chart_ema_v1 flag is retired for xs_chart_ema_v2 */
 try{localStorage.removeItem('xs_chart_ema_v1')}catch(e){}
 const TFS=['1s','15s','30s','1m','5m','15m','1h','4h','1d'];
+/* axiom-pro: race-free, never-hanging chart plumbing.
+   - every request has a hard timeout (AbortController); a hung fetch used to stall the live tick loop for good
+   - nowS() follows the server clock (/api/tick srv_t), so a phone whose clock is off still buckets live candles right
+   - monoBars() guarantees strictly increasing unique times before setData; mergeLiveTail() keeps the live-built tail when a
+     (cached / stale) server answer arrives, so a refresh never rolls the chart back to an older minute */
+function NARROW(){return typeof innerWidth!=='undefined'&&innerWidth<700}
+function fmtVol(v){v=+v;if(!isFinite(v)||v<=0)return'';return '$'+(v>=1000?fmtCompact(v):v>=1?v.toFixed(2):v.toPrecision(2))}
+function nowS(){return Date.now()/1000+(CH.skew||0)}
+function noteSkew(srv){srv=+srv;if(!(srv>1e9))return;const sk=srv-Date.now()/1000;if(!isFinite(sk))return;
+  CH._skRaw=CH._skRaw==null?sk:CH._skRaw*0.7+sk*0.3;CH.skew=Math.abs(CH._skRaw)>1.5?CH._skRaw:0}
+function fetchJ(url,ms,signal){
+  const ac=typeof AbortController!=='undefined'?new AbortController():null;
+  const to=ac?setTimeout(()=>{try{ac.abort()}catch(e){}},ms||8000):null;
+  const onAb=()=>{try{ac&&ac.abort()}catch(e){}};
+  if(signal&&ac){if(signal.aborted)onAb();else signal.addEventListener('abort',onAb,{once:true})}
+  return fetch(url,{signal:ac?ac.signal:undefined,credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}})
+    .then(async r=>({r,j:await r.json().catch(()=>({}))}))
+    .finally(()=>{if(to)clearTimeout(to);if(signal)try{signal.removeEventListener('abort',onAb)}catch(e){}})}
+function monoBars(cd){
+  const m=new Map();
+  for(const k of cd||[]){if(!k)continue;const t=Math.floor(+k.t);if(!isFinite(t)||t<=0)continue;
+    if(![k.o,k.h,k.l,k.c].every(x=>typeof x==='number'&&isFinite(x)))continue;m.set(t,{...k,t})}
+  return [...m.values()].sort((a,b)=>a.t-b.t)}
+function mergeLiveTail(server,live){
+  const sv=monoBars(server);if(!sv.length)return monoBars(live);
+  const lv=monoBars(live);if(!lv.length)return sv;
+  const lastT=sv[sv.length-1].t,out=sv.slice();
+  const same=lv.find(k=>k.t===lastT);
+  if(same){const x=out[out.length-1];out[out.length-1]={...x,h:Math.max(x.h,same.h,same.c),l:Math.min(x.l,same.l,same.c),c:same.c,v:Math.max(x.v||0,same.v||0)}}
+  for(const k of lv)if(k.t>lastT)out.push(k);
+  return out}
+/* seconds until the forming candle closes (Axiom/TradingView-style countdown) */
+function cdLeft(tf,now){const s=tfSec(tf);if(!(s>1))return null;return s-(Math.floor(now)%s)}
+function cdText(left){if(left==null||!isFinite(left)||left<0)return'';const h=Math.floor(left/3600),m=Math.floor(left%3600/60),x=Math.floor(left%60),p=n=>String(n).padStart(2,'0');
+  return h?`${h}:${p(m)}:${p(x)}`:`${p(m)}:${p(x)}`}
+/* sparse charts: a fixed, readable bar width parked on the right (never 2 giant bars stretched across the pane) */
+function sparseRange(n,want,right){want=want||80;right=right==null?6:right;if(!(n>0)||n>=want)return null;const to=n-1+right;return {from:to-want,to}}
 /* chart-pro: pro terminal palette: near-black canvas, flat green/red candles, faint grid, muted axis text */
 const UP='#00c087', UPW='#00c087', DN='#f6465d', DNW='#f6465d', GRID='rgba(255,255,255,0.035)', BG='#0b0d11', AXIS='#7d8290';
 const LC_VER='5.3.0', LC_URL='/static/vendor/lightweight-charts.js?v=5.3.0-chart1';
@@ -90,13 +127,19 @@ function axisSpan(){
   const now=Date.now();if(CH._spanT&&now-CH._spanT<250)return CH._span;
   let sp=null;try{const r=CH.cs&&CH.cs.priceScale().getVisibleRange&&CH.cs.priceScale().getVisibleRange();if(r&&isFinite(r.from)&&isFinite(r.to))sp=Math.abs(r.to-r.from)}catch(e){}
   CH._span=sp;CH._spanT=now;return sp}
+/* axiom-pro: one fixed precision per view, no trailing-zero padding (was 0.0₄16000000 / 1.05000000). >=1: 2-4 decimals
+   (more only when the visible span needs them); <1: 3-5 significant figures, subscript-zero form from 4 leading zeros. */
 function fmtAxisPx(v){
-  const sp=axisSpan();if(!(sp>0)||!(v>0))return fmtNum(v);
-  const dec=Math.min(14,Math.max(0,Math.ceil(-Math.log10(sp/6))));
-  if(v>=1){const d=Math.min(dec,8);return v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})}
-  const z=-Math.floor(Math.log10(v))-1,sig=Math.max(4,Math.min(8,dec-z));
-  if(z>=4){const d=String(Math.round(v*Math.pow(10,z+sig))).slice(0,sig);return '0.0'+String(z).split('').map(x=>SUBS[x]).join('')+d}
-  return v.toFixed(Math.min(20,z+sig))}
+  const sp=axisSpan();if(!(v>0))return fmtNum(v);
+  const need=sp>0?Math.ceil(-Math.log10(sp/6)):2;
+  if(v>=1){const d=Math.min(6,Math.max(2,need));return v.toLocaleString('en-US',{minimumFractionDigits:Math.min(d,4)>2?2:2,maximumFractionDigits:d})}
+  const z=-Math.floor(Math.log10(v))-1;
+  const sig=Math.max(3,Math.min(5,need-z));
+  let digits=String(Math.round(v*Math.pow(10,z+sig)));
+  if(digits.length>sig){digits=digits.slice(0,sig)}
+  digits=digits.replace(/0+$/,'')||'0';
+  if(z>=4)return '0.0'+String(z).split('').map(x=>SUBS[x]).join('')+digits;
+  return '0.'+'0'.repeat(z)+digits}
 function rawPx(){return (CH.lastUsd!=null&&isFinite(+CH.lastUsd))?+CH.lastUsd:((CH.lastPx!=null&&CH.unit!=='mcap')?+CH.lastPx:null)}
 function fmtLive(){const raw=rawPx();if(raw==null)return'—';return fmtPx(scalePx(raw))}
 const ico=d=>`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -136,6 +179,7 @@ function chartBlockHTML(){
         <div id="chLegend" class="ch-legend ch-hud"><b id="chLegTitle">—</b> <span id="chLegOHLC"></span>
           <b id="chPrice" hidden>—</b><span id="chChg" hidden></span><small id="chUpd" hidden></small></div>
         <div id="chLive" class="ch-live hidden" aria-hidden="true"><i class="ch-live-dot"></i><span id="chLivePx">—</span></div>
+        <div id="chCd" class="ch-cd hidden" aria-hidden="true" title="Time until this candle closes"></div>
         <div id="chNative" class="chnative"></div>
         <div id="chMsg" class="chmsg hidden"></div>
         <div id="chDex" class="chdex off"></div>
@@ -186,7 +230,13 @@ function fitChart(){
   try{CH.ema21&&CH.ema21.applyOptions({priceFormat:{type:'custom',formatter:fmtAxis}})}catch(e){}
   try{CH.cs&&CH.cs.priceScale().applyOptions({autoScale:true})}catch(e){}
   try{CH.chart.priceScale('right').applyOptions({autoScale:true})}catch(e){}
-  try{CH.chart.timeScale().fitContent()}catch(e){}
+  fitTime();
+}
+function fitTime(){
+  if(!CH.chart)return;const ts=CH.chart.timeScale();
+  const n=(CH.lastBars||[]).length,narrow=(typeof innerWidth!=='undefined'&&innerWidth<700);
+  const r=sparseRange(n,narrow?48:90,narrow?4:6);
+  try{if(r){ts.applyOptions({rightOffset:narrow?4:6});ts.setVisibleLogicalRange(r)}else{ts.fitContent();if(n>220)ts.setVisibleLogicalRange({from:n-1-180,to:n-1+8})}}catch(e){try{ts.fitContent()}catch(e2){}}
 }
 function syncUnitButtons(){
   const ok=!!validSupply(CH.supply);
@@ -242,7 +292,7 @@ function paintLegend(bar,chg,vol){
   const cls=bar.close>=bar.open?'up':'dn';
   const f=v=>esc(CH.unit==='mcap'?('$'+fmtCompact(v)):fmtNum(v));
   const pc=chg==null||!isFinite(chg)?'':`<span class="${cls}">${esc((chg>=0?'+':'')+chg.toFixed(2)+'%')}</span>`;
-  const vv=vol!=null&&isFinite(+vol)&&+vol>0?`<span class="lg-k">Vol</span> <span class="${cls}">${esc('$'+fmtCompact(+vol))}</span>`:'';
+  const vv=vol!=null&&isFinite(+vol)&&+vol>0?`<span class="lg-k">Vol</span> <span class="${cls}">${esc(fmtVol(vol))}</span>`:'';
   const ema=CH.ema?`<span class="ch-ema"><span class="e9">EMA9</span><span class="e21">EMA21</span></span>`:'';
   el.innerHTML=`<span class="ch-ohlc"><span class="lg-ohl"><span class="lg-k">O</span> <span class="${cls}">${f(bar.open)}</span> <span class="lg-k">H</span> <span class="${cls}">${f(bar.high)}</span> <span class="lg-k">L</span> <span class="${cls}">${f(bar.low)}</span> </span><span class="lg-k">C</span> <span class="${cls}">${f(bar.close)}</span> ${pc} ${vv}</span>${ema}`;
 }
@@ -368,7 +418,7 @@ function bindTools(){
   if(rail)rail.onclick=e=>{
     const b=e.target.closest('[data-tool]');if(!b)return;
     const t=b.dataset.tool;
-    if(t==='zoom'||t==='auto'){CH.chart&&CH.chart.timeScale().fitContent();return}
+    if(t==='zoom'||t==='auto'){fitTime();return}
     if(t==='trash'){clearDrawings();return}
     if(t==='log'){CH.log=!CH.log;applyLog();return}
     if(t==='magnet'){CH.magnet=!CH.magnet;if(CH.chart)CH.chart.applyOptions({crosshair:{mode:CH.magnet?1:0}});b.classList.toggle('on',CH.magnet);return}
@@ -378,11 +428,11 @@ function bindTools(){
   document.querySelectorAll('.chartcard [data-range]').forEach(b=>b.onclick=()=>{
     if(!CH.chart||!CH.lastT)return;
     const sec=+b.dataset.range;
-    if(!sec){CH.chart.timeScale().fitContent();return}
+    if(!sec){fitTime();return}
     CH.chart.timeScale().setVisibleRange({from:CH.lastT-sec,to:CH.lastT+Math.max(60,sec*0.02)});
   });
   document.querySelectorAll('.chartcard [data-log]').forEach(b=>b.onclick=()=>{CH.log=!CH.log;applyLog()});
-  document.querySelectorAll('.chartcard [data-auto]').forEach(b=>b.onclick=()=>CH.chart&&CH.chart.timeScale().fitContent());
+  document.querySelectorAll('.chartcard [data-auto]').forEach(b=>b.onclick=()=>fitTime());
   document.querySelectorAll('.chartcard [data-unit]').forEach(b=>b.onclick=()=>{setUnit(b.dataset.unit)});
   syncUnitButtons();
   document.querySelectorAll('.chartcard [data-style]').forEach(b=>b.onclick=()=>{CH.style=b.dataset.style;applyStyle()});
@@ -390,21 +440,52 @@ function bindTools(){
   document.querySelectorAll('.chartcard [data-tape]').forEach(b=>b.onclick=()=>{CH.tapeMk=!CH.tapeMk;b.classList.toggle('on',CH.tapeMk);try{localStorage.setItem('xs_chart_tape_v1',CH.tapeMk?'1':'0')}catch(e){}CH.tapeRef=null;syncTape()});
 }
 function tickClock(){
-  const el=document.getElementById('chClock');if(!el)return;
-  el.textContent=new Date().toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' MYT';
+  const el=document.getElementById('chClock');
+  if(el)el.textContent=new Date(nowS()*1000).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' MYT';
+  try{paintCountdown()}catch(e){}
+  /* axiom-pro watchdogs: if the live tick loop or the candle refresh ever stops beating (a promise that never settled, a
+     timer the browser dropped while the phone slept), restart it. They can no longer die silently. */
+  try{
+    if(CH.coin&&CH.chart&&CH.mode==='native'&&document.visibilityState==='visible'){
+      const t=Date.now();
+      if(CH.tickBeat&&t-CH.tickBeat>15000){CH.tickBeat=t;startLiveTick()}
+      if(CH.refreshBeat&&t-CH.refreshBeat>45000){CH.refreshBeat=t;scheduleRefresh(0)}
+    }
+  }catch(e){}
+}
+function paintCountdown(){
+  const el=document.getElementById('chCd');if(!el)return;
+  const series=CH.style==='line'?(CH.area||CH.ls):CH.cs;
+  const k=(CH.lastBars||[])[CH.lastBars?CH.lastBars.length-1:0];
+  const left=cdLeft(CH.tf,nowS());
+  if(!series||!CH.chart||!k||left==null||CH.mode!=='native'||CH.lastBarsTf!==CH.tf){el.classList.add('hidden');return}
+  const px=scalePx(rawPx()!=null?rawPx():k.c);let y=null;try{y=series.priceToCoordinate(px)}catch(e){}
+  if(y==null||!isFinite(y)){el.classList.add('hidden');return}
+  const wrap=document.getElementById('chNative'),H=wrap?wrap.clientHeight:0;
+  let paneH=H;try{const ps=CH.chart.panes&&CH.chart.panes();if(ps&&ps[0]&&ps[0].getHeight)paneH=ps[0].getHeight()}catch(e){}
+  if(y<0||y>paneH||CH._xhair){el.classList.add('hidden');return}   /* last price scrolled out of view, or the crosshair label owns the axis */
+  el.textContent=cdText(left);
+  el.classList.remove('hidden');
+  el.classList.toggle('hot',left<=10);el.classList.toggle('dn',CH.lastBarUp===false);
+  const pill=NARROW()?16:18,top=Math.max(0,Math.min(paneH-14,Math.round(y+pill/2+1)));
+  el.style.width=(()=>{try{return CH.chart.priceScale('right').width()+'px'}catch(e){return ''}})();
+  el.style.transform='translateY('+top+'px)';
 }
 function mountChart(c){
   unmountChart();CH.coin=c;CH.lastT=null;CH.lastPx=null;CH.lastUsd=null;CH.fit=true;CH.pending=null;CH.drawings=[];CH.lines=[];CH.lastBars=[];CH.supply=null;resolveSupply(c);
   try{const u=localStorage.getItem('xs_chart_unit_v1');if(u==='mcap'||u==='px')CH.unit=u}catch(e){}
   if(CH.unit==='mcap'&&!validSupply(CH.supply))CH.unit='px';
   resolveSupply(c);
-  document.querySelectorAll('.chartcard [data-tf]').forEach(b=>b.onclick=()=>{CH.tf=b.dataset.tf;CH.seeded=false;CH.autoTf=false;try{if(!isSubTf(CH.tf))localStorage.setItem('chartTf',CH.tf)}catch(e){}
+  document.querySelectorAll('.chartcard [data-tf]').forEach(b=>b.onclick=()=>{if(b.dataset.tf===CH.tf&&CH.lastBarsTf===CH.tf&&CH.lastBars&&CH.lastBars.length)return;
+    CH.tf=b.dataset.tf;CH.seeded=false;CH.autoTf=false;try{if(!isSubTf(CH.tf))localStorage.setItem('chartTf',CH.tf)}catch(e){}
+    clearSeries(CH.tf);
     document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x===b));
     const title=document.getElementById('chLegTitle');const sym=(CH.coin&&CH.coin.symbol)||'TOKEN';
     if(title)title.textContent=`$${sym} · ${CH.tf}`;
     CH.fit=true;CH.lastT=null;if(CH.mode!=='native')setMode('native');else load(true)});
   document.querySelectorAll('.chartcard [data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-  bindTools();tickClock();CH.clock=setInterval(tickClock,1000);
+  bindTools();tickClock();clearInterval(CH.clock);CH.clock=setInterval(tickClock,1000);
+  clearInterval(CH.cdTimer);CH.cdTimer=setInterval(()=>{try{if(document.visibilityState==='visible')paintCountdown()}catch(e){}},250);
   const tg=document.getElementById('chToolsTg');
   if(tg)tg.onclick=()=>{const card=tg.closest('.chartcard');if(!card)return;const on=!card.classList.contains('rail-on');card.classList.toggle('rail-on',on);tg.setAttribute('aria-pressed',on?'true':'false');
     try{const el=document.getElementById('chNative');if(CH.chart&&el)requestAnimationFrame(()=>{try{CH.chart.applyOptions({width:el.clientWidth,height:el.clientHeight||CH.h||360})}catch(e){}})}catch(e){}};
@@ -418,13 +499,13 @@ function mountChart(c){
   const LC=window.LightweightCharts;
   const h=el.clientHeight||CH.h||360;
   const opts={width:el.clientWidth,height:h,
-    layout:{background:{type:'solid',color:BG},textColor:AXIS,fontFamily:'Geist Mono, Geist, system-ui, sans-serif',fontSize:11,
-      attributionLogo:true,   /* TradingView attribution required by the Lightweight Charts licence notice */
-      panes:{separatorColor:'rgba(255,255,255,0.06)',separatorHoverColor:'rgba(255,255,255,0.12)',enableResize:true}},
+    layout:{background:{type:'solid',color:BG},textColor:'#8b909c',fontFamily:'Geist Mono, ui-monospace, monospace',fontSize:NARROW()?10:11,
+      attributionLogo:false,   /* axiom-pro: no logo over the volume bars; the licence attribution stays as the visible "Charts by TradingView" link in the chart footer */
+      panes:{separatorColor:'#1a1d24',separatorHoverColor:'rgba(255,255,255,0.12)',enableResize:true}},
     grid:{vertLines:{color:GRID,style:0},horzLines:{color:GRID,style:0}},
-    rightPriceScale:{borderVisible:false,scaleMargins:{top:0.1,bottom:0.08},minimumWidth:84,entireTextOnly:false},
-    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:isSubTf(CH.tf),rightOffset:8,barSpacing:7,minBarSpacing:0.6,tickMarkFormatter:tickFmt},
-    crosshair:{mode:CH.magnet?1:0,vertLine:{color:'rgba(200,205,215,0.35)',style:3,width:1,labelBackgroundColor:'#1f232c'},horzLine:{color:'rgba(200,205,215,0.35)',style:3,width:1,labelBackgroundColor:'#1f232c'}},
+    rightPriceScale:{borderVisible:false,scaleMargins:{top:0.14,bottom:0.06},minimumWidth:NARROW()?56:68,entireTextOnly:false},
+    timeScale:{borderVisible:false,timeVisible:true,secondsVisible:isSubTf(CH.tf),rightOffset:NARROW()?3:6,barSpacing:NARROW()?6:7,minBarSpacing:0.6,tickMarkFormatter:tickFmt},
+    crosshair:{mode:CH.magnet?1:0,vertLine:{color:'rgba(255,255,255,0.25)',style:3,width:1,labelBackgroundColor:'#2a2f3a'},horzLine:{color:'rgba(255,255,255,0.25)',style:3,width:1,labelBackgroundColor:'#2a2f3a'}},
     handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
     handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:{time:true,price:true},axisDoubleClickReset:true},
     kineticScroll:{touch:true,mouse:false},
@@ -439,41 +520,63 @@ function mountChart(c){
   CH.ema9=addS('Line',{color:EMA9,lineWidth:1,visible:!!CH.ema,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,lineStyle:0,autoscaleInfoProvider:clipScale});
   CH.ema21=addS('Line',{color:EMA21,lineWidth:1,visible:!!CH.ema,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:pxFmt,lineStyle:0,autoscaleInfoProvider:clipScale});
   /* chart-pro: volume lives in its own bottom pane (v5 panes), bars coloured by candle direction */
-  const volFmt={type:'custom',formatter:v=>(v>0?'$'+fmtCompact(v):''),minMove:0.01};
+  const volFmt={type:'custom',formatter:v=>fmtVol(v),minMove:0.01};
   const twoPanes=!!(CH.chart.addSeries&&CH.chart.panes);
   CH.vs=addS('Histogram',{priceFormat:volFmt,lastValueVisible:false,priceLineVisible:false,priceScaleId:twoPanes?'right':'vol'},1);
   if(twoPanes){
-    try{CH.vs.priceScale().applyOptions({scaleMargins:{top:0.18,bottom:0.02},borderVisible:false,minimumWidth:84})}catch(e){}
-    try{const ps=CH.chart.panes();if(ps[1]){ps[0].setStretchFactor(0.78);ps[1].setStretchFactor(0.22)}}catch(e){}
+    try{CH.vs.priceScale().applyOptions({scaleMargins:{top:0.18,bottom:0.02},borderVisible:false,minimumWidth:NARROW()?56:68})}catch(e){}
+    try{const ps=CH.chart.panes();if(ps[1]){const vf=NARROW()?0.16:0.18;ps[0].setStretchFactor(1-vf);ps[1].setStretchFactor(vf)}}catch(e){}   /* axiom-pro: 18% desktop / 16% phone volume pane */
   }else{try{CH.chart.priceScale('vol').applyOptions({scaleMargins:{top:0.82,bottom:0},visible:false})}catch(e){}}
   try{CH.mk=LC.createSeriesMarkers?LC.createSeriesMarkers(CH.cs,[]):null}catch(e){CH.mk=null}
-  CH.cs.priceScale().applyOptions({scaleMargins:{top:0.1,bottom:0.08}});
+  CH.cs.priceScale().applyOptions({scaleMargins:{top:0.14,bottom:0.06}});   /* axiom-pro: Entry/Exit tags near the top never clip */
   applyStyle();applyLog();
   CH.chart.subscribeCrosshairMove(param=>{
     const d=param&&param.seriesData&&CH.cs?param.seriesData.get(CH.cs):null;
     const vd=param&&param.seriesData&&CH.vs?param.seriesData.get(CH.vs):null;
+    CH._xhair=!!(param&&param.point&&param.time!=null);try{paintCountdown()}catch(e){}
     if(d&&d.close!=null){const chg=d.open?((d.close-d.open)/d.open)*100:null;paintLegend(d,chg,vd?vd.value:null)}
     else if(CH.lastBars&&CH.lastBars.length){const k=CH.lastBars[CH.lastBars.length-1],bar=barOf(k);const chg=k.o?((scalePx(k.c)-scalePx(k.o))/scalePx(k.o))*100:null;paintLegend(bar,chg,k.v)}
   });
   CH.chart.subscribeClick(onChartClick);
-  try{CH.chart.timeScale().subscribeVisibleLogicalRangeChange(()=>syncLivePrice())}catch(e){}
+  try{CH.chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{syncLivePrice();try{paintCountdown()}catch(e){}})}catch(e){}
   CH.ro=new ResizeObserver(()=>{if(!CH.chart)return;const o={width:el.clientWidth,height:el.clientHeight||CH.h||360};try{o.devicePixelRatio=Math.max(1,window.devicePixelRatio||1)}catch(e){}CH.chart.applyOptions(o);syncLivePrice()});CH.ro.observe(el);
   syncUnitButtons();
   startLiveTick();
   load(true);
-  CH.timer=setInterval(()=>{if(!document.hidden&&CH.mode==='native')load(false)},15000);
+  scheduleRefresh(15000);
 }
-function unmountChart(){stopLiveTick();clearInterval(CH.timer);CH.timer=null;clearInterval(CH.clock);CH.clock=null;CH.ro?.disconnect();CH.ro=null;clearDrawings();try{CH.chart?.remove()}catch(e){}CH.chart=CH.cs=CH.vs=CH.ls=CH.area=CH.ema9=CH.ema21=CH.mk=null;CH.tapeRef=null;CH.coin=null;CH.lastPx=null;CH.lastBars=[];CH.lastBarsTf=null;CH.seeded=false;CH.seq++;const live=document.getElementById('chLive');if(live)live.classList.add('hidden')}
+/* axiom-pro: candle refresh = setTimeout re-armed in finally (a rejected/aborted load can never stop it). A background
+   refresh never aborts a load the user started; it skips a turn while one is in flight (up to 25 s). */
+function scheduleRefresh(ms){
+  clearTimeout(CH.timer);const gen=CH.refreshGen=(CH.refreshGen||0)+1;CH.refreshBeat=Date.now();
+  CH.timer=setTimeout(async()=>{
+    if(gen!==CH.refreshGen)return;CH.refreshBeat=Date.now();
+    try{if(CH.coin&&CH.chart&&document.visibilityState==='visible'&&CH.mode==='native'&&!(CH.loading&&Date.now()-CH.loadT<25000))await load(false,true)}
+    catch(e){}
+    finally{if(gen===CH.refreshGen&&CH.coin&&CH.chart)scheduleRefresh(15000)}
+  },Math.max(0,ms||0));
+}
+function clearSeries(tf){
+  try{CH.loadAc&&CH.loadAc.abort()}catch(e){}
+  CH.lastBars=[];CH.lastBarsTf=tf;CH.lastT=null;CH.plotT=null;CH.fit=true;
+  for(const s of [CH.cs,CH.vs,CH.ls,CH.area,CH.ema9,CH.ema21]){try{s&&s.setData([])}catch(e){}}
+  try{CH.mk&&CH.mk.setMarkers([])}catch(e){}
+  try{CH.chart&&CH.chart.applyOptions({timeScale:{secondsVisible:isSubTf(tf)}})}catch(e){}
+  chMsg(chSkel('Loading chart…'));
+}
+function unmountChart(){clearInterval(CH.cdTimer);CH.cdTimer=null;stopLiveTick();clearTimeout(CH.timer);CH.timer=null;CH.refreshGen=(CH.refreshGen||0)+1;try{CH.loadAc&&CH.loadAc.abort()}catch(e){}CH.loadAc=null;CH.loading=false;clearInterval(CH.clock);CH.clock=null;CH.ro?.disconnect();CH.ro=null;clearDrawings();try{CH.chart?.remove()}catch(e){}CH.chart=CH.cs=CH.vs=CH.ls=CH.area=CH.ema9=CH.ema21=CH.mk=null;CH.tapeRef=null;CH.coin=null;CH.lastPx=null;CH.lastBars=[];CH.lastBarsTf=null;CH.seeded=false;CH.seq++;const live=document.getElementById('chLive');if(live)live.classList.add('hidden')}
 const GT_TF={'1m':['minute',1],'5m':['minute',5],'15m':['minute',15],'1h':['hour',1],'4h':['hour',4],'1d':['day',1]};
 async function directGT(c,tf){
   const [p,a]=GT_TF[tf]||GT_TF['5m'];
   const u=`https://api.geckoterminal.com/api/v2/networks/solana/pools/${encodeURIComponent(c.pool)}/ohlcv/${p}?aggregate=${a}&limit=300&currency=usd`+(c.mint?`&token=${encodeURIComponent(c.mint)}`:'');
-  const r=await fetch(u,{headers:{Accept:'application/json;version=20230302'}});if(!r.ok)return null;
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),6000);
+  let r;try{r=await fetch(u,{headers:{Accept:'application/json;version=20230302'},signal:ac.signal})}finally{clearTimeout(to)}if(!r.ok)return null;
   const d=await r.json();const rows=(((d||{}).data||{}).attributes||{}).ohlcv_list||[];const m={};
   for(const x of rows)if(Array.isArray(x)&&x.length>=6&&x[4]!=null)m[x[0]]={t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]};
   return {candles:Object.values(m).sort((a,b)=>a.t-b.t),source:'geckoterminal-direct'};
 }
 function pushBars(cd){
+  cd=monoBars(cd);
   CH.lastBars=cd;CH.lastBarsTf=CH.tf;
   const bars=cd.map(barOf).filter(b=>b&&isFinite(b.open)&&isFinite(b.high)&&isFinite(b.low)&&isFinite(b.close));
   if(!bars.length)return;
@@ -487,6 +590,7 @@ function pushBars(cd){
   if(CH.ema9)CH.ema9.setData(emaPts(cd,9));
   if(CH.ema21)CH.ema21.setData(emaPts(cd,21));
   CH.vs.setData(cd.map(k=>({time:k.t,value:k.v||0,color:volColor(k.c>=k.o)})));
+  CH.plotT=last.time;
   paintLegend(last,null);
   applyStyle();
   syncLivePrice();
@@ -531,7 +635,7 @@ function seedSubminute(tf){
   const px=rawPx();
   if(px>0){
     recordTick(px);
-    const t=bucketT(Date.now()/1000,tf);
+    const t=bucketT(nowS(),tf);
     const last=cd[cd.length-1];
     if(!last||last.t<t)cd.push({t,o:last?last.c:px,h:Math.max(last?last.c:px,px),l:Math.min(last?last.c:px,px),c:px,v:0});
     else if(last.t===t){last.c=px;if(px>last.h)last.h=px;if(px<last.l)last.l=px}
@@ -579,9 +683,9 @@ function paintLoaded(cd,j){
    outliers. Live ticks then draw the real 1s/15s/30s candles on top. */
 async function seed1m(c,tf,seq){
   let j=null;
-  try{const r=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=1m&token=${encodeURIComponent(c.mint||'')}`);if(r.ok)j=await r.json().catch(()=>null)}catch(e){}
+  try{const x=await fetchJ(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=1m&token=${encodeURIComponent(c.mint||'')}`,8000,CH.loadAc&&CH.loadAc.signal);if(x.r.ok)j=x.j}catch(e){}
   if(!j||!j.candles||seq!==CH.seq||CH.tf!==tf||!CH.cs)return;
-  const now=Date.now()/1000,live=CH.lastBars&&CH.lastBars.length?CH.lastBars[CH.lastBars.length-1].c:(rawPx()||+(c.px)||null);
+  const now=nowS(),live=CH.lastBars&&CH.lastBars.length?CH.lastBars[CH.lastBars.length-1].c:(rawPx()||+(c.px)||null);
   let cs=saneCandles(j.candles).filter(k=>now-k.t<=630&&k.c>0);
   if(!cs.length)return;
   const ref=live||cs[cs.length-1].c;
@@ -603,8 +707,8 @@ async function seed1m(c,tf,seq){
    curves). Live ticks then extend the last real bar. Only when no real sub-minute history exists do we fall back to ticks;
    and when nobody picked this frame (auto) and it has <3 real bars, we open on 1m instead of a flat line. */
 async function realSub(c,tf,seq){
-  try{const r=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${tf}&token=${encodeURIComponent(c.mint||'')}`);
-    if(!r.ok)return null;const j=await r.json().catch(()=>null);
+  try{const x=await fetchJ(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${tf}&token=${encodeURIComponent(c.mint||'')}`,8000,CH.loadAc&&CH.loadAc.signal);
+    if(!x.r.ok)return null;const j=x.j;
     if(!j||seq!==CH.seq||CH.tf!==tf)return null;
     if(j.source!=='jupiter')return null;
     const cs=saneCandles(j.candles||[]);return cs.length?{cs,j}:null}catch(e){return null}
@@ -616,9 +720,7 @@ async function loadSubminute(c,tf,seq){
   const real=await realSub(c,tf,seq);
   if(seq!==CH.seq||CH.tf!==tf||!CH.cs)return;
   if(real&&real.cs.length>=3){
-    const last=real.cs[real.cs.length-1];
-    const live=(CH.lastBarsTf===tf?(CH.lastBars||[]):[]).filter(k=>k.t>last.t);
-    const out=real.cs.concat(live);
+    const out=mergeLiveTail(real.cs,CH.lastBarsTf===tf?(CH.lastBars||[]):[]);
     CH.lastBars=out;CH.lastBarsTf=tf;CH.seeded=true;CH.realSub=true;
     chMsg('');paintLoaded(out.slice(),real.j);
     const fk=(c.mint||c.pool)+'|'+tf;if(CH.fit||CH._subFit!==fk){CH._subFit=fk;fitChart();CH.fit=false}
@@ -626,26 +728,36 @@ async function loadSubminute(c,tf,seq){
   }
   CH.realSub=false;
   if(CH.autoTf&&(!real||real.cs.length<3)){CH.tf='1m';CH.seeded=false;CH.fit=true;CH.lastT=null;
-    document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='1m'));return load(true)}
+    document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='1m'));clearSeries('1m');CH.loading=false;return load(true)}
   let cd=seedSubminute(tf);
   if(!cd.length){
     const p0=+(c&&c.px)||0;
-    if(p0>0){const t=bucketT(Date.now()/1000,tf);cd=[{t,o:p0,h:p0,l:p0,c:p0,v:0}];CH.lastBars=cd.slice();CH.lastBarsTf=tf}
+    if(p0>0){const t=bucketT(nowS(),tf);cd=[{t,o:p0,h:p0,l:p0,c:p0,v:0}];CH.lastBars=cd.slice();CH.lastBarsTf=tf}
   }
   if(cd.length){chMsg('');paintLoaded(cd,{source:'ticks',limited:true})}
   else chMsg(chSkel('Waiting for the first live price…'));
   startLiveTick();
   seed1m(c,tf,seq);
 }
-async function load(showLoading){
-  const c=CH.coin;if(!c||!c.pool||!CH.cs)return;const seq=++CH.seq,tf=CH.tf;
-  if(isSubTf(tf)){return loadSubminute(c,tf,seq)}
+async function load(showLoading,background){
+  const c=CH.coin;if(!c||!c.pool||!CH.cs)return;
+  if(background&&CH.loading&&Date.now()-CH.loadT<25000)return;
+  try{CH.loadAc&&CH.loadAc.abort()}catch(e){}
+  const ac=CH.loadAc=(typeof AbortController!=='undefined'?new AbortController():null);
+  const seq=++CH.seq,tf=CH.tf;
+  CH.loading=true;CH.loadT=Date.now();
   try{CH.chart&&CH.chart.applyOptions({timeScale:{secondsVisible:isSubTf(tf)}})}catch(e){}
+  try{return isSubTf(tf)?await loadSubminute(c,tf,seq):await loadBars(c,tf,seq,showLoading,ac)}
+  catch(e){if(seq===CH.seq&&!CH.lastT)chMsg(chSkel('Chart loading… retrying'))}
+  finally{if(seq===CH.seq){CH.loading=false;if(CH.lastBarsTf===CH.tf&&CH.lastBars&&CH.lastBars.length&&/Loading chart/.test((document.getElementById('chMsg')||{}).textContent||''))chMsg('')}}
+}
+async function loadBars(c,tf,seq,showLoading,ac){
+  const sig=ac?ac.signal:undefined;
   if(!CH.lastT)chMsg(chSkel(showLoading?'Loading chart…':'Chart loading…'));
   let j={},r=null,ok=false;
   for(let i=0;i<4 && seq===CH.seq;i++){
-    try{r=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${tf}&token=${encodeURIComponent(c.mint||'')}`);j=await r.json().catch(()=>({}))}
-    catch(e){r=null;j={}}
+    try{const x=await fetchJ(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${tf}&token=${encodeURIComponent(c.mint||'')}`,9000,sig);r=x.r;j=x.j}
+    catch(e){r=null;j={};if(seq!==CH.seq)return}
     if(r&&r.ok){ok=true;break}
     if(r&&r.status===400)break;
     if(r&&[429,502,503].includes(r.status)){
@@ -654,7 +766,7 @@ async function load(showLoading){
     if(r&&r.status===404)break;
     if(!CH.lastT)chMsg(chSkel(chWhy(r,j)));
     else{const u=document.getElementById('chUpd');if(u)u.textContent=' · retrying… — keeping last data'}
-    await new Promise(res=>setTimeout(res,1500*(i+1)));
+    await new Promise(res=>setTimeout(res,1000*(i+1)));
   }
   if(seq!==CH.seq||!CH.cs)return;
   if(ok&&(j.source==='derived'||j.source==='snapshots')&&Date.now()>(CH.dgUntil||0)){
@@ -681,15 +793,16 @@ async function load(showLoading){
     /* ui32: a brand-new token (few 1m bars, short history) reads best on real 15s/1s candles; an old quiet one on 5m/15m */
     const young=!cd.length||(cd[cd.length-1].t-cd[0].t)<3600;
     for(const alt of (young?['15s','1s','5m']:['5m','15m'])){
-      try{const rr=await fetch(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${alt}&token=${encodeURIComponent(c.mint||'')}`);
-        const jj=rr.ok?await rr.json().catch(()=>null):null;const c2=(jj&&(!isSubTf(alt)||jj.source==='jupiter'))?saneCandles(jj.candles||[]):[];
+      try{const xx=await fetchJ(`/api/ohlcv/${encodeURIComponent(c.pool)}?tf=${alt}&token=${encodeURIComponent(c.mint||'')}`,8000,sig);
+        const rr=xx.r,jj=rr.ok?xx.j:null;const c2=(jj&&(!isSubTf(alt)||jj.source==='jupiter'))?saneCandles(jj.candles||[]):[];
         if(seq!==CH.seq||!CH.cs||CH.tf!==tf){CH.autoTried=false;return}
         if(c2.length>=Math.max(12,cd.length+4)){CH.tf=alt;CH.seeded=false;CH.fit=true;CH.lastT=null;
           document.querySelectorAll('.chartcard [data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf===alt));
           const title=document.getElementById('chLegTitle');if(title&&CH.coin)title.textContent=`$${CH.coin.symbol||'TOKEN'} · ${alt}`;
-          return load(true)}}catch(e){}
+          clearSeries(alt);CH.loading=false;return load(true)}}catch(e){if(seq!==CH.seq)return}
     }
   }
+  cd=mergeLiveTail(cd,CH.lastBarsTf===tf?(CH.lastBars||[]):[]);   /* axiom-pro: never roll back past live-built candles */
   if(!cd.length){chMsg(`No chart data yet for ${esc(tfLabel(tf))}: no trades in this timeframe. Try a longer timeframe or <a href="#" onclick="setMode('dex');return false">the DexScreener chart</a>.`);CH.cs.setData([]);if(CH.vs)CH.vs.setData([]);if(CH.ls)CH.ls.setData([]);return}
   chMsg('');
   pushBars(cd);
@@ -793,19 +906,22 @@ function startLiveTick(){
     if(gen!==CH.tickGen)return;
     const visible=typeof document==='undefined'||document.visibilityState==='visible';
     const mint=(CH.coin&&CH.coin.mint)||(typeof TK!=='undefined'&&TK.cur&&TK.cur.mint);
+    CH.tickBeat=Date.now();
     if(!visible){CH.tickTimer=setTimeout(loop,1000);return}
     if(!mint){CH.tickTimer=setTimeout(loop,CH.tickBackoff||1000);return}
+    CH.tickBeat=Date.now();
     try{
-      const r=await fetch('/api/tick/'+encodeURIComponent(mint),{credentials:'same-origin',cache:'no-store'});
-      const j=await r.json().catch(()=>({}));
+      const x=await fetchJ('/api/tick/'+encodeURIComponent(mint),6000);   /* axiom-pro: hard 6 s timeout: a hung request can no longer freeze live ticks */
+      const r=x.r,j=x.j||{};
       if(gen!==CH.tickGen)return;
+      if(j&&j.srv_t)noteSkew(j.srv_t);
       if(r.status===429||!(j&&+j.px>0)){
         const rs=Math.max(3,Math.min(5,+(j.retry_s||3)));
         CH.tickBackoff=rs*1000;
       }else CH.tickBackoff=(j.stale&&!j.held)?2000:1000;   /* fix19: a held Jupiter price keeps the 1s cadence, no skipped seconds */
       if(j&&j.px)applyLiveTick(j);
     }catch(e){CH.tickBackoff=Math.min(5000,Math.max(3000,(CH.tickBackoff||1000)+1000))}
-    if(gen===CH.tickGen)CH.tickTimer=setTimeout(loop,CH.tickBackoff||1000);
+    finally{if(gen===CH.tickGen){CH.tickBeat=Date.now();clearTimeout(CH.tickTimer);CH.tickTimer=setTimeout(loop,CH.tickBackoff||1000)}}
   };
   loop();
 }
@@ -818,54 +934,68 @@ function applyLiveTick(j){
   if(CH.unit==='mcap'&&!had&&validSupply(CH.supply)&&CH.lastBars&&CH.lastBars.length){pushBars(CH.lastBars);fitChart()}
   syncUnitButtons();
   const px=+j.px;
-  const now=Date.now()/1000;
+  const now=nowS();
   recordTick(px,now);
   const bkt=bucketT(now,CH.tf);
-  if(CH.mode==='native'){
-    if(!CH.lastBars)CH.lastBars=[];
+  /* axiom-pro: only touch the candles when they belong to the timeframe on screen (no 5m bars bleeding into 15s while
+     a timeframe switch is loading) */
+  if(CH.mode==='native'&&CH.cs&&(CH.lastBarsTf===CH.tf||!(CH.lastBars&&CH.lastBars.length))){
+    if(!CH.lastBars)CH.lastBars=[];CH.lastBarsTf=CH.tf;
     let last=CH.lastBars[CH.lastBars.length-1];
-    if(last&&last.t>bkt){
-      /* leftover bars from a larger timeframe: drop any after this bucket */
-      CH.lastBars=CH.lastBars.filter(k=>k.t<=bkt);
-      last=CH.lastBars[CH.lastBars.length-1];
-    }
+    let full=false;
+    if(last&&last.t>bkt+tfSec(CH.tf)){   /* bars from the future (old clock skew / other frame): drop them, repaint once */
+      CH.lastBars=CH.lastBars.filter(k=>k.t<=bkt);last=CH.lastBars[CH.lastBars.length-1];full=true}
+    let k=null;
     if(!last){
-      CH.lastBars.push({t:bkt,o:px,h:px,l:px,c:px,v:0});
-      if(isSubTf(CH.tf)&&CH.cs){try{paintLoaded(CH.lastBars.slice(),{source:'ticks',limited:true})}catch(e){}}
-    }else if(last.t===bkt){
-      last.c=px;if(px>last.h)last.h=px;if(px<last.l)last.l=px;
-    }else{
-      if(isSubTf(CH.tf)&&(bkt-last.t)/tfSec(CH.tf)<=6){   /* fix20: a skipped second (slow tick) becomes a flat bar; ui32: long quiet gaps between real trades stay compressed (no flat-line run) */
-        const step=tfSec(CH.tf);let t=last.t+step,n=0;
-        while(t<bkt&&n<120){const f={t,o:last.c,h:last.c,l:last.c,c:last.c,v:0};CH.lastBars.push(f);
-          try{const fb=barOf(f);if(fb){CH.cs&&CH.cs.update(fb);CH.area&&CH.area.update({time:fb.time,value:fb.close});CH.ls&&CH.ls.update({time:fb.time,value:fb.close})}}catch(e){}
-          t+=step;n++}
-        if(CH.lastBars.length>900)CH.lastBars=CH.lastBars.slice(-600);
-      }
-      CH.lastBars.push({t:bkt,o:last.c,h:Math.max(last.c,px),l:Math.min(last.c,px),c:px,v:0});
+      CH.lastBars.push({t:bkt,o:px,h:px,l:px,c:px,v:0});k=CH.lastBars[CH.lastBars.length-1];
+      if(isSubTf(CH.tf)){try{paintLoaded(CH.lastBars.slice(),{source:'ticks',limited:true})}catch(e){}}
+      full=true;
+    }else if(last.t>=bkt){
+      /* the forming candle (or a server bar slightly ahead of our clock): move its close, extend its wick */
+      last.c=px;if(px>last.h)last.h=px;if(px<last.l)last.l=px;k=last;
+    }else if(px!==last.c&&!(j.stale&&!j.held)){
+      /* axiom-pro: a new candle only when the price actually moved (a trade happened). An unchanged price on a quiet
+         token used to append flat zero-volume 'phantom' bars to the right of the last real candle. */
+      CH.lastBars.push({t:bkt,o:last.c,h:Math.max(last.c,px),l:Math.min(last.c,px),c:px,v:0});k=CH.lastBars[CH.lastBars.length-1];
+      if(CH.lastBars.length>1200)CH.lastBars=CH.lastBars.slice(-900);
     }
-    const k=CH.lastBars[CH.lastBars.length-1];
-    const bar=barOf(k);
-    if(bar&&isFinite(bar.close)){
-      try{CH.cs&&CH.cs.update(bar)}catch(e){try{pushBars(CH.lastBars)}catch(e2){}}
-      try{CH.vs&&CH.vs.update({time:k.t,value:k.v||0,color:volColor(k.c>=k.o)})}catch(e){}
-      try{CH.area&&CH.area.update({time:bar.time,value:bar.close})}catch(e){}
-      try{CH.ls&&CH.ls.update({time:bar.time,value:bar.close})}catch(e){}
-      try{
-        if(CH.ema){
-          const e9=emaPts(CH.lastBars,9),e21=emaPts(CH.lastBars,21);
-          if(CH.ema9&&e9.length){if(e9.length<=2)CH.ema9.setData(e9);else CH.ema9.update(e9[e9.length-1])}
-          if(CH.ema21&&e21.length){if(e21.length<=2)CH.ema21.setData(e21);else CH.ema21.update(e21[e21.length-1])}
+    if(k){
+      const bar=barOf(k);
+      if(bar&&isFinite(bar.close)){
+        if(full||(CH.plotT!=null&&bar.time<CH.plotT))safeRepaint();
+        else{
+          let ok=true;
+          try{CH.cs.update(bar)}catch(e){ok=false}
+          if(ok){
+            try{CH.vs&&CH.vs.update({time:k.t,value:k.v||0,color:volColor(k.c>=k.o)})}catch(e){}
+            try{CH.area&&CH.area.update({time:bar.time,value:bar.close})}catch(e){}
+            try{CH.ls&&CH.ls.update({time:bar.time,value:bar.close})}catch(e){}
+            CH.plotT=Math.max(CH.plotT||0,bar.time);
+          }else safeRepaint();
         }
-      }catch(e){}
-      xsSetQuote((j&&j.mint)||(CH.coin&&CH.coin.mint),px,{src:'tick',mc:j&&j.mc});
-      CH.lastT=bar.time;CH.lastBarUp=bar.close>=bar.open;
-      paintLegend(bar,null);syncLivePrice();syncTape();
+        try{
+          if(CH.ema){
+            const e9=emaPts(CH.lastBars,9),e21=emaPts(CH.lastBars,21);
+            if(CH.ema9&&e9.length){if(e9.length<=2)CH.ema9.setData(e9);else CH.ema9.update(e9[e9.length-1])}
+            if(CH.ema21&&e21.length){if(e21.length<=2)CH.ema21.setData(e21);else CH.ema21.update(e21[e21.length-1])}
+          }
+        }catch(e){}
+        CH.lastT=CH.lastBars[CH.lastBars.length-1].t;CH.lastBarUp=bar.close>=bar.open;
+        paintLegend(bar,null);
+      }
     }
+    xsSetQuote((j&&j.mint)||(CH.coin&&CH.coin.mint),px,{src:'tick',mc:j&&j.mc});
+    syncLivePrice();try{syncTape()}catch(e){}try{paintCountdown()}catch(e){}
   }
   paintTokenLive(j);
   try{if(j.sol_usd&&typeof paintSol==='function')paintSol(j.sol_usd)}catch(e){}
   try{window.paperOnTick&&window.paperOnTick(j)}catch(e){}
+}
+/* full, sorted repaint that keeps the user's pan/zoom (used when an incremental update would go backwards in time) */
+function safeRepaint(){
+  let r=null;try{r=CH.chart&&CH.chart.timeScale().getVisibleLogicalRange()}catch(e){}
+  try{pushBars(CH.lastBars)}catch(e){}
+  try{if(r&&!CH.fit)CH.chart.timeScale().setVisibleLogicalRange(r)}catch(e){}
 }
 function paintTokenLive(j){
   if(!j)return;
@@ -877,9 +1007,17 @@ function paintTokenLive(j){
 }
 if(typeof document!=='undefined'){
   document.addEventListener('xstape',()=>{try{syncTape()}catch(e){}});
+  /* axiom-pro: a phone waking up, a tab coming back, or the network returning restarts live ticks AND pulls fresh candles
+     at once (it used to wait for the next 15 s timer, and a timer dropped during sleep never came back) */
+  const wake=()=>{if(!CH.coin||!CH.chart)return;if(document.visibilityState!=='visible')return;CH.tickBackoff=1000;startLiveTick();
+    if(CH.mode==='native'){if(CH.loading&&Date.now()-CH.loadT>12000)CH.loading=false;scheduleRefresh(250)}};
   document.addEventListener('visibilitychange',()=>{
     if(!CH.coin)return;
-    if(document.visibilityState==='visible'){CH.tickBackoff=1000;startLiveTick()}
+    if(document.visibilityState==='visible')wake();
     else stopLiveTick();
   });
+  window.addEventListener('online',wake);
+  window.addEventListener('pageshow',wake);
+  window.addEventListener('focus',()=>{if(CH.tickBeat&&Date.now()-CH.tickBeat>5000)wake()});
 }
+if(typeof module!=='undefined'&&module.exports)module.exports={monoBars,mergeLiveTail,cdLeft,cdText,sparseRange,tfSec,bucketT,CH};

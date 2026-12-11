@@ -310,3 +310,8 @@ button.linkbtn{text-decoration:none}
   .it-card.it-flow{position:static!important;order:1;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;width:auto!important;min-width:0;max-width:none;max-height:none!important;overflow:visible;resize:none;margin:0;border-radius:0;border-left:0;border-right:0;border-top:1px solid #1e222b;box-shadow:none;z-index:auto;user-select:auto}
   .it-card.it-flow .it-presets button{min-height:36px}
 }
+
+/* axiom-pro: desktop token page: trade card + balance/PnL docked at the top of the right column (nothing floats over the chart) */
+.it-card.it-side{position:relative!important;left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;width:auto!important;min-width:0!important;max-width:none!important;max-height:none!important;resize:none;box-shadow:none;margin:0 0 10px;z-index:1}
+.it-card.it-side.it-drag{transform:none;opacity:1}
+.pnl-card.pnl-side{position:relative!important;left:auto!important;top:auto!important;right:auto!important;bottom:auto!important;transform:none!important;margin:0 0 10px;min-width:0;width:auto;z-index:1;box-shadow:none}

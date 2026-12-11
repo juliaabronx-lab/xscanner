@@ -222,7 +222,7 @@ def _build(mint, row, box, curve_acct, t0, store=True, missing=()):
     mc = tr.num((best or {}).get("marketCap"), tr.num((best or {}).get("fdv"))) or (jt or {}).get("mcap") or (row or {}).get("mc")
     out["market"] = {
         "px": tr.num((best or {}).get("priceUsd")) or (jt or {}).get("usdPrice") or (row or {}).get("px"), "mc": mc,
-        "lq": tr.num(((best or {}).get("liquidity") or {}).get("usd")) or (jt or {}).get("liquidity") or (row or {}).get("lq"),
+        "lq": _first_real(tr.num(((best or {}).get("liquidity") or {}).get("usd")), (jt or {}).get("liquidity"), (row or {}).get("lq")),
         "v5": tr.num(vol.get("m5")), "v1": tr.num(vol.get("h1")), "v6": tr.num(vol.get("h6")), "v24": tr.num(vol.get("h24")),
         "b5": (tx.get("m5") or {}).get("buys"), "s5": (tx.get("m5") or {}).get("sells"), "b1": (tx.get("h1") or {}).get("buys"), "s1": (tx.get("h1") or {}).get("sells"),
         "b24": (tx.get("h24") or {}).get("buys"), "s24": (tx.get("h24") or {}).get("sells"),
@@ -231,6 +231,7 @@ def _build(mint, row, box, curve_acct, t0, store=True, missing=()):
         "created": (row or {}).get("cr") or (_iso(jt, "createdAt")) or (int(best["pairCreatedAt"] / 1000) if best and best.get("pairCreatedAt") else None),
         "migrated_at": (row or {}).get("mg"), "ds_url": (best or {}).get("url"),
     }
+    _flow_fallback(out["market"], s5, s1, row)
     out["pairs"] = sorted([_pair_summary(p) for p in pairs if (p.get("baseToken") or {}).get("address") == mint], key=lambda x: -(x["liq"] or 0))[:6]
     info = (best or {}).get("info") or {}
     soc = {s.get("type"): s.get("url") for s in info.get("socials") or [] if isinstance(s, dict)}
@@ -274,7 +275,13 @@ def _build(mint, row, box, curve_acct, t0, store=True, missing=()):
         lp_val = max(lps) if lps else None
     sec["lp"] = {"locked_pct": lp_val, "note": lp_note, "source": "rugcheck" if lp_val is not None else None}
     sec["top10_pct"] = au.get("topHoldersPercentage") if au.get("topHoldersPercentage") is not None else (row or {}).get("t10")
-    sec["dev"] = {"wallet": (jt or {}).get("dev") or (raw or {}).get("creator"), "balance_pct": au.get("devBalancePercentage"), "launched": au.get("devMints"),
+    dev_pct = au.get("devBalancePercentage")
+    if dev_pct is None and (row or {}).get("dv") is not None:
+        dev_pct = (row or {}).get("dv")                    # axiom-pro: Pulse already holds Jupiter's dev % for board tokens
+    if dev_pct is None and raw and (jt or {}).get("dev"):
+        hit = next((h for h in raw.get("top") or [] if isinstance(h, dict) and h.get("owner") == jt.get("dev")), None)
+        if hit and hit.get("pct") is not None: dev_pct = hit.get("pct")
+    sec["dev"] = {"wallet": (jt or {}).get("dev") or (raw or {}).get("creator"), "balance_pct": dev_pct, "launched": au.get("devMints"),
                   "creator_rugged": (raw or {}).get("rugged") if raw else None}
     # One source for the header count: Jupiter first. Do not later overwrite it with a conflicting RugCheck total.
     if holders_ct is not None:
@@ -327,6 +334,60 @@ def _build(mint, row, box, curve_acct, t0, store=True, missing=()):
 
 
 _early_running = {}
+
+
+def _first_real(*vals):
+    """axiom-pro: first liquidity that is a real dollar amount. DexScreener reports a pump.fun bonding-curve 'pair' with a
+    sub-dollar liquidity (the header showed Liquidity $0.5646), so values under $1 are skipped for the next source."""
+    for v in vals:
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            continue
+        if f == f and f >= 1: return f
+    return None
+
+
+def _fnum(v):
+    try:
+        v = float(v)
+        return v if v == v and v >= 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _flow_fallback(m, s5, s1, row):
+    """axiom-pro: 1h / 5m volume, buys, sells and net flow for the token page mini bar. DexScreener has no pair for a
+    pump.fun token still on its bonding curve, so those fields were null ('1h Vol —, Buys —, Sells —, Net 0').
+    Fill the gaps from Jupiter's stats1h / stats5m (numBuys, numSells, buyVolume, sellVolume, numTraders), then from the
+    Pulse row. Sources already present are never overwritten."""
+    row = row or {}
+    src = m.get("flow_src") or ("dexscreener" if m.get("b1") is not None else None)
+    for win, st in (("1", s1 or {}), ("5", s5 or {})):
+        bv, sv = _fnum(st.get("buyVolume")), _fnum(st.get("sellVolume"))
+        if m.get("b" + win) is None and st.get("numBuys") is not None:
+            m["b" + win] = int(st.get("numBuys") or 0); src = src or "jupiter"
+        if m.get("s" + win) is None and st.get("numSells") is not None:
+            m["s" + win] = int(st.get("numSells") or 0)
+        if m.get("v" + win) is None and (bv is not None or sv is not None):
+            m["v" + win] = (bv or 0) + (sv or 0)
+        if bv is not None or sv is not None:
+            m["bv" + win], m["sv" + win] = bv, sv
+            m["nf" + win] = (bv or 0) - (sv or 0)           # net flow in USD: buy volume minus sell volume
+        if st.get("numTraders") is not None:
+            m["tr" + win] = int(st.get("numTraders") or 0)
+        if st.get("numNetBuyers") is not None:
+            m["nb" + win] = int(st.get("numNetBuyers") or 0)
+        if m.get("b" + win) is None and row.get("b" + win) is not None:
+            m["b" + win] = row.get("b" + win); src = src or "pulse"
+        if m.get("s" + win) is None and row.get("s" + win) is not None:
+            m["s" + win] = row.get("s" + win)
+        if m.get("v" + win) is None and row.get("v" + win) is not None:
+            m["v" + win] = _fnum(row.get("v" + win))
+    if m.get("v24") is None and row.get("v24") is not None:
+        m["v24"] = _fnum(row.get("v24"))
+    m["flow_src"] = src
+    return m
 
 
 def _iso(t, k):
