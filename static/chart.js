@@ -156,22 +156,29 @@ const RAIL=[
 function chartBlockHTML(){
   if(CH.autoTf){CH.tf='1m';CH.autoTried=false}   /* ui31: a fresh token page starts on 1m again until the user picks a timeframe */
   return `<div class="chartcard">
-    <div class="chhead">
-      <div class="ch-tfrow"><div class="tfs" data-role="tf">${TFS.map(t=>`<button data-tf="${t}" class="${t===CH.tf?'on':''}">${tfLabel(t)}</button>`).join('')}</div></div>
-      <div class="ch-ctlrow">
-      <button type="button" class="ch-tools-tg" id="chToolsTg" aria-pressed="false" aria-label="Drawing tools" title="Show or hide the drawing tools">✎ Tools</button>
-      <div class="chctl-left">
+    <div class="chhead ax">
+      <div class="ax-row">
+        <div class="tfs" data-role="tf">${TFS.map(t=>`<button data-tf="${t}" class="${t===CH.tf?'on':''}">${tfLabel(t)}</button>`).join('')}</div>
         <span class="chdiv"></span>
         <div class="tfs" data-role="unit"><button data-unit="px" class="on">Price</button><button data-unit="mcap">MCap</button></div>
-        <div class="tfs" data-role="style"><button data-style="candles" class="${CH.style==='candles'?'on':''}">Candles</button><button data-style="glow" class="${CH.style==='glow'?'on':''}">3D Glow</button><button data-style="line" class="${CH.style==='line'?'on':''}">Line</button></div>
-        <span id="chLimited" class="ch-limited hidden">Limited history</span><div class="tfs" data-role="ema"><button type="button" data-ema="1" class="${CH.ema?'on':''}" title="Toggle EMA 9 and EMA 21 ribbons">EMA</button></div><div class="tfs" data-role="tape"><button type="button" data-tape="1" class="${CH.tapeMk?'on':''}" title="Show bigger buys and sells from the live trades tape on the candles">Trades</button></div>
+        <span class="chdiv ax-dsk"></span>
+        <div class="tfs ax-dsk" data-role="style"><button data-style="candles" class="${CH.style==='candles'?'on':''}">Candles</button><button data-style="line" class="${CH.style==='line'?'on':''}">Line</button></div>
+        <div class="tfs ax-dsk" data-role="ema"><button type="button" data-ema="1" class="${CH.ema?'on':''}" title="Toggle EMA 9 and EMA 21 ribbons">EMA</button></div>
+        <div class="tfs ax-dsk" data-role="tape"><button type="button" data-tape="1" class="${CH.tapeMk?'on':''}" title="Show bigger buys and sells from the live trades tape on the candles">Trades</button></div>
+        <span id="chLimited" class="ch-limited hidden">Limited history</span>
       </div>
-      <div class="chctl-right tfs">
-        <button type="button" id="itToggle" class="ch-instant" aria-pressed="false" title="Optional Instant Paper Trade card. Simulation only.">⚡ Instant</button>
-        <button data-mode="native" class="on">Chart</button>
-        <button data-mode="dex">DexScreener</button>
+      <div class="ax-end">
+        <button type="button" id="itToggle" class="ch-instant ax-dsk" aria-pressed="false" title="Optional Instant Paper Trade card. Simulation only.">⚡ Instant</button>
+        <button type="button" class="ax-more" id="chMore" aria-haspopup="true" aria-expanded="false" aria-label="More chart options" title="More chart options">⋯</button>
       </div>
-      </div>
+    </div>
+    <div class="ax-menu hidden" id="chMenu" role="menu" aria-label="Chart options">
+      <div class="ax-sec"><span>Chart type</span><div class="tfs" data-role="style"><button data-style="candles" class="${CH.style==='candles'?'on':''}">Candles</button><button data-style="line" class="${CH.style==='line'?'on':''}">Line</button><button data-style="glow" class="${CH.style==='glow'?'on':''}">Glow</button></div></div>
+      <div class="ax-sec"><span>Overlays</span><div class="tfs"><button type="button" data-ema="1" class="${CH.ema?'on':''}">EMA 9/21</button><button type="button" data-tape="1" class="${CH.tapeMk?'on':''}">Trade markers</button></div></div>
+      <div class="ax-sec"><span>Range</span><div class="tfs ch-range">${[['1h',3600],['6h',21600],['1d',86400],['5d',432000],['All',0]].map(([l,s])=>`<button type="button" data-range="${s}">${l}</button>`).join('')}</div></div>
+      <div class="ax-sec"><span>Scale</span><div class="tfs"><button type="button" data-log class="ch-tog">Log</button><button type="button" data-auto class="ch-tog">Auto fit</button></div></div>
+      <div class="ax-sec"><span>View</span><div class="tfs"><button type="button" id="chToolsTg" aria-pressed="false">✎ Drawing tools</button><button type="button" data-full="1">⛶ Fullscreen</button></div></div>
+      <div class="ax-sec"><span>Source</span><div class="tfs"><button data-mode="native" class="on">xScanner chart</button><button data-mode="dex">DexScreener</button></div></div>
     </div>
     <div class="chbody">
       <aside class="ch-rail" id="chRail" aria-label="Chart tools">${RAIL.map(([id,t,s])=>`<button type="button" data-tool="${id}" title="${t}" class="${id==='cross'?'on':''}">${s}</button>`).join('')}</aside>
@@ -186,12 +193,9 @@ function chartBlockHTML(){
       </div>
     </div>
     <div class="chfoot muted">
-      <div class="ch-range">${[['1h',3600],['6h',21600],['1d',86400],['5d',432000],['All',0]].map(([l,s])=>`<button type="button" data-range="${s}">${l}</button>`).join('')}</div>
-      <button type="button" data-log class="ch-tog">log</button>
-      <button type="button" data-auto class="ch-tog">auto</button>
-      <span id="chSrc">Candles · refreshes every 15s while open</span>
+      <span id="chSrc">Candles · live</span>
       <span id="chLim" class="chlim hidden" title="">Limited history</span>
-      <span id="chClock"></span>
+      <span id="chClock" hidden></span>
       <a class="ch-credit" href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener noreferrer" title="Charting library: TradingView Lightweight Charts (Apache-2.0)">Charts by TradingView</a>
     </div>
   </div>`;
@@ -432,12 +436,29 @@ function bindTools(){
     CH.chart.timeScale().setVisibleRange({from:CH.lastT-sec,to:CH.lastT+Math.max(60,sec*0.02)});
   });
   document.querySelectorAll('.chartcard [data-log]').forEach(b=>b.onclick=()=>{CH.log=!CH.log;applyLog()});
+  /* ax2: one-row Axiom bar: everything secondary lives in the ⋯ menu */
+  const more=document.getElementById('chMore'),menu=document.getElementById('chMenu');
+  if(more&&menu){
+    const close=()=>{menu.classList.add('hidden');more.setAttribute('aria-expanded','false')};
+    more.onclick=e=>{e.stopPropagation();const open=menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);more.setAttribute('aria-expanded',open?'true':'false')};
+    menu.addEventListener('click',e=>{if(e.target.closest('button')&&!e.target.closest('[data-role="style"],[data-ema],[data-tape]'))setTimeout(close,0)});
+    if(!window.__axMenuDoc){window.__axMenuDoc=true;document.addEventListener('click',e=>{const m=document.getElementById('chMenu');if(m&&!m.classList.contains('hidden')&&!e.target.closest('#chMenu,#chMore')){m.classList.add('hidden');const b=document.getElementById('chMore');if(b)b.setAttribute('aria-expanded','false')}});
+      document.addEventListener('keydown',e=>{if(e.key==='Escape'){const c=document.querySelector('.chartcard.ch-full');if(c)toggleFull(false)}})}
+  }
+  document.querySelectorAll('.chartcard [data-full]').forEach(b=>b.onclick=()=>toggleFull())
   document.querySelectorAll('.chartcard [data-auto]').forEach(b=>b.onclick=()=>fitTime());
   document.querySelectorAll('.chartcard [data-unit]').forEach(b=>b.onclick=()=>{setUnit(b.dataset.unit)});
   syncUnitButtons();
   document.querySelectorAll('.chartcard [data-style]').forEach(b=>b.onclick=()=>{CH.style=b.dataset.style;applyStyle()});
   document.querySelectorAll('.chartcard [data-ema]').forEach(b=>b.onclick=()=>{CH.ema=!CH.ema;applyEma()});
   document.querySelectorAll('.chartcard [data-tape]').forEach(b=>b.onclick=()=>{CH.tapeMk=!CH.tapeMk;b.classList.toggle('on',CH.tapeMk);try{localStorage.setItem('xs_chart_tape_v1',CH.tapeMk?'1':'0')}catch(e){}CH.tapeRef=null;syncTape()});
+}
+function toggleFull(on){
+  const card=document.querySelector('.chartcard');if(!card)return;
+  on=on==null?!card.classList.contains('ch-full'):on;card.classList.toggle('ch-full',on);
+  document.documentElement.classList.toggle('ch-full-on',on);
+  document.querySelectorAll('.chartcard [data-full]').forEach(b=>{b.textContent=on?'✕ Exit fullscreen':'⛶ Fullscreen'});
+  try{const el=document.getElementById('chNative');requestAnimationFrame(()=>{try{CH.chart&&CH.chart.applyOptions({width:el.clientWidth,height:el.clientHeight})}catch(e){}})}catch(e){}
 }
 function tickClock(){
   const el=document.getElementById('chClock');
@@ -825,7 +846,7 @@ async function loadBars(c,tf,seq,showLoading,ac){
   if(chgEl)chgEl.innerHTML=chg==null?'':`${pct(chg)} <small class="muted">over ${winTxt}</small>`;
   const srcEl=document.getElementById('chSrc');
   if(srcEl){const nm={jupiter:'Jupiter (real candles)',geckoterminal:'GeckoTerminal','geckoterminal-direct':'GeckoTerminal (your browser)','geckoterminal+snapshots':'GeckoTerminal + our price snapshots',snapshots:'our own price snapshots (no volume)',derived:'approximate, from DexScreener 5m/1h/24h changes'}[j.source]||j.source||'GeckoTerminal';
-    srcEl.textContent='Candles: '+nm+(j.approximate?' · approximate':'')+' · 15s'}
+    srcEl.textContent='Candles: '+nm+(j.approximate?' · approximate':'')+' · '+tfLabel(tf)+' · live'}
   const lim=document.getElementById('chLim');
   const thin=cd.length<=1;   /* ui32: badge only for a single bar */
   const on=thin;

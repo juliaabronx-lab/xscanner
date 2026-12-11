@@ -371,7 +371,7 @@ const mk=d.market||{},sc=d.security||{},cv=d.curve;
   const sec=sc.top10_pct;
   const cvEl=cv&&cv.progress!=null?`<span class="cvpill ${cv.complete||cv.progress>=100?'done':''}" title="${esc(cv.note||'Bonding curve')}"><i style="width:${Math.min(100,cv.progress)}%"></i><em>${cv.complete?'migrated':cv.progress>=100?'~100%':cv.progress.toFixed(0)+'%'}</em></span>`:'';
   $('#tokBody .tk-head').innerHTML=`<div class="tk-id">${tokImgDirect({m:d.mint,img:d.img,s:d.symbol},'tkimg')}<div><h2>$${esc(d.symbol||'?')} <small class="muted">${esc(d.name||'')}</small> <button class="star" data-star="${esc(d.mint)}"></button></h2>
-    <div class="tca"><code title="${esc(d.mint)}">${esc(shortCa(d.mint))}</code><button class="cpy mini" data-cp="${esc(d.mint)}" title="Copy CA" aria-label="Copy contract address">${ICO.copy}</button>${d.socials?.twitter?ext(d.socials.twitter,'𝕏','soc'):''}${d.socials?.telegram?ext(d.socials.telegram,'TG','soc'):''}${d.socials?.website?ext(d.socials.website,'↗','soc'):''}<span class="page">${age}</span></div></div></div>
+    <div class="tca"><code title="${esc(d.mint)}">${esc(shortCa(d.mint))}</code><button class="cpy mini" data-cp="${esc(d.mint)}" title="Copy CA" aria-label="Copy contract address">${ICO.copy}</button>${d.socials?.twitter?ext(d.socials.twitter,'𝕏','soc'):''}${d.socials?.telegram?ext(d.socials.telegram,'TG','soc'):''}${d.socials?.website?ext(d.socials.website,'↗','soc'):''}<span class="page">${age}</span><button type="button" class="tk-lnk-tg" aria-label="Open links: Jupiter, Axiom, Photon, DexScreener, Solscan, RugCheck" title="Links">⋯</button></div></div></div>
     ${stat('Market cap','<span id="tkMcVal">'+usd(mk.mc)+'</span>',pc1(mk.pc1))}
     <div id="tkStats" class="tk-stats">${stat('Price','<span id="tkPxVal">'+(function(v){if(v==null||!isFinite(+v))return'—';const t=typeof fmtNum==='function'?fmtNum(v):String(v);return t==='—'?t:'$'+t})(mk.px)+'</span>',pc1(mk.pc5))+stat('Liquidity',usd(mk.lq))+stat('24h Vol',usd(mk.v24))+stat('Holders',sc.holders!=null?(+sc.holders).toLocaleString():'—')+stat('Top 10',pTxt(sec,0))+stat('Dev',pTxt(sc.dev?.balance_pct,1))+stat('Bundle',sc.insiders?((sc.insiders.networks||0)+' net'):'—')}</div>
     <div id="tkLinks" class="tk-links">${(d.links||[]).map(l=>`<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('')}</div>
@@ -567,13 +567,21 @@ async function tapePoll(){
   if(seq===TK.seq&&TK.mint&&(!tapeHas(TK.tape)||(TK.tape&&TK.tape.pending))){
     clearTimeout(TK.tapeRetry);TK.tapeRetry=setTimeout(()=>{if(seq===TK.seq&&TK.mint)tapePoll()},tapeHas(TK.tape)?10000:3000)}
 }
-document.addEventListener('click',e=>{const b=e.target.closest('#tkTabs button');if(b){TK.tab=b.dataset.t;tkPane();return}
+document.addEventListener('click',e=>{const lt=e.target.closest('.tk-lnk-tg');if(lt){const h=lt.closest('.tk-head');if(h)h.classList.toggle('links-on');return}
+  const b=e.target.closest('#tkTabs button');if(b){TK.tab=b.dataset.t;tkPane();return}
   const a=e.target.closest('a[data-tok]');if(a&&!e.metaKey&&!e.ctrlKey){e.preventDefault();openToken(a.dataset.tok)}});
 async function tokLoad(m){
   const seq=TK.seq;
   for(let i=0;i<3&&seq===TK.seq;i++){
     try{const d=await api('/api/token/'+m);if(seq!==TK.seq)return;
-      if(d.found===false){try{window.paperStashInstant&&window.paperStashInstant()}catch(e){}$('#tokBody').innerHTML=`<div class="card"><h3>No market found</h3><p class="muted">${esc((d.notes||[])[0]||'This token has no trading pair yet.')}</p><p><a href="#pulse" onclick="location.hash='pulse';history.pushState({},'','/#pulse');show('pulse');return false">← Back to Pulse</a></p></div>`;return}
+      if(d.found===false){
+        const lk=(TK.lookup&&typeof TK.lookup==='object')?TK.lookup:await lookupLoad(m);if(seq!==TK.seq)return;
+        const st=tokStubFromLookup(m,lk);
+        if(st){const first=!TK.cur||TK.cur.mint!==m;TK.cur=st;tokPaint(st);
+          if(first||!CH.coin){CH.h=chartH();mountChart({pool:st.pool,mint:m,symbol:st.symbol})}
+          if(!TK.tapeTimer){TK.tape=null;TK.tapeStarted=Date.now();tapePoll();clearInterval(TK.tapeTimer);TK.tapeTimer=setInterval(tapePoll,10000)}
+          clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},6000);return}
+        try{window.paperStashInstant&&window.paperStashInstant()}catch(e){}$('#tokBody').innerHTML=`<div class="card"><h3>No market found</h3><p class="muted">${esc((d.notes||[])[0]||'This token has no trading pair yet.')}</p><p><a href="#pulse" onclick="location.hash='pulse';history.pushState({},'','/#pulse');show('pulse');return false">← Back to Pulse</a></p></div>`;return}
       const stub=TK.cur&&TK.cur.stub&&TK.cur.mint===m?TK.cur:null;
       const first=!TK.cur||TK.cur.mint!==m;
       if(d.pending&&d.pending.includes('market')&&!d.market){if(!stub)TK.cur=null;clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},1500);return}
@@ -588,14 +596,27 @@ async function tokLoad(m){
       clearTimeout(TK.detailTimer);TK.detailTimer=setTimeout(()=>{if(view==='token'&&seq===TK.seq)tokLoad(m)},(d.pending||[]).length?4000:12000);return}
     catch(e){if(i===2){try{window.paperStashInstant&&window.paperStashInstant()}catch(e2){}$('#tokBody').innerHTML=`<div class="card"><h3>Could not load this token</h3><p class="muted">${esc(e.message)}</p><p><button class="ghost" data-m="${esc(m)}" onclick="openToken(this.dataset.m)">Retry</button></p></div>`;return}await sleep(1500)}}}
 async function lookupLoad(m){
-  const seq=TK.seq;
-  for(let i=0;i<4&&seq===TK.seq;i++){
-    try{const r=await fetch('/api/lookup/'+m);const j=await r.json().catch(()=>({}));if(seq!==TK.seq)return;
-      if(r.ok){TK.lookup=j;tkStoryPaint();if(TK.cur)tokPaint(TK.cur);return}
-      if(r.status===429){await sleep(6000);continue}
-      TK.lookup='err';tkStoryPaint();return}
-    catch(e){await sleep(2000)}}
-  if(seq===TK.seq){TK.lookup='err';tkStoryPaint()}}
+  /* ax2: one in-flight lookup per token, soft mode (no 429 noise), Retry-After honoured, at most 4 tries */
+  const seq=TK.seq;if(TK.lookupP&&TK.lookupM===m)return TK.lookupP;TK.lookupM=m;
+  TK.lookupP=(async()=>{
+    for(let i=0;i<4&&seq===TK.seq;i++){
+      try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r,j;
+        try{r=await fetch('/api/lookup/'+m+'?soft=1',{signal:ac.signal});j=await r.json().catch(()=>({}))}finally{clearTimeout(to)}
+        if(seq!==TK.seq)return null;
+        if(r.ok&&!j.pending){TK.lookup=j;tkStoryPaint();if(TK.cur)tokPaint(TK.cur);return j}
+        if(r.ok&&j.pending){await sleep(Math.min(20000,(+j.retry_s||8)*1000*(i+1)));continue}
+        if(r.status===429){await sleep(8000*(i+1));continue}
+        TK.lookup='err';tkStoryPaint();return null}
+      catch(e){await sleep(3000)}}
+    if(seq===TK.seq){TK.lookup='err';tkStoryPaint()}return null})();
+  try{return await TK.lookupP}finally{if(TK.lookupM===m)TK.lookupP=null}}
+/* ax2: /api/token said "no market", but the lookup scan knows the pool: paint a stub page with a live chart instead of a
+   dead end (r/acc); the normal detail poll upgrades it. */
+function tokStubFromLookup(m,j){
+  if(!j||typeof j!=='object'||!j.pool)return null;
+  return {mint:m,found:true,stub:true,fallback:true,name:j.name,symbol:j.symbol,pool:j.pool,pending:['market'],notes:['Showing this token from its last scan while market details load.'],
+    market:{px:+j.price_usd||null,mc:+j.mcap||null,lq:+j.liq||null,v24:+j.vol24||null,b1:j.buys1h,s1:j.sells1h,b5:j.buys5,s5:j.sells5,pc5:j.pc5,pc1:j.pc1,pc24:j.pc24,dex:j.dex,flow_src:'lookup'},
+    security:{},socials:{},links:[],pairs:[]}}
 function leaveToken(){TK.seq++;clearInterval(TK.tapeTimer);clearTimeout(TK.tapeRetry);clearTimeout(TK.detailTimer);TK.tapeTimer=null;TK.cur=null;TK.tape=null;TK.tapeStarted=null;TK.lookup=null;TK.seen.clear();try{window.paperLeaveToken&&window.paperLeaveToken()}catch(e){}try{unmountChart()}catch(e){}CH.h=0}
 window.openToken=function(m,opts){
   opts=opts||{};if(!B58.test(m||''))return;

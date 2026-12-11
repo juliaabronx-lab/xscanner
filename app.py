@@ -931,7 +931,18 @@ def _recent_lookup(mint):
 
 
 @app.get("/api/lookup/{mint}")
-def lookup_coin(mint: str, request: Request):
+def lookup_coin(mint: str, request: Request, soft: int = 0):
+    """ax2: soft=1 (the token page) turns a 'busy, try again' 429 into a 200 {pending, retry_s}, so a normal page load no
+    longer fills the console with 429s while the page waits politely and retries once."""
+    try:
+        return _lookup_coin(mint, request)
+    except HTTPException as e:
+        if soft and e.status_code == 429:
+            return JSONResponse({"pending": True, "detail": e.detail, "retry_s": 8}, headers={"Retry-After": "8", **_NOSTORE})
+        raise
+
+
+def _lookup_coin(mint: str, request: Request):
     mint = (mint or "").strip()
     if not lk.valid_mint(mint):
         raise HTTPException(400, "That doesn't look like a Solana token address. Paste the contract (mint) address: 32-44 letters/numbers, no 0, O, I or l.")

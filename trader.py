@@ -426,6 +426,26 @@ JUP_HOLD_S = 45.0     # fix19: while Jupiter is rate-limited, hold its last pric
 _tick_jup = {}        # mint -> (t, payload) of the last Jupiter-sourced tick
 JUP_PRICE = "https://lite-api.jup.ag/price/v3?ids="
 DS_TOKEN = "https://api.dexscreener.com/tokens/v1/solana/"
+# ax2: keyless last-trade price from Jupiter's chart API (a different host and pace bucket from the price API, which the
+# live server kept hitting 429 on, so every tick came back stale DexScreener or 'quote unavailable').
+JUP_LAST = "https://datapi.jup.ag/v2/charts/{m}?interval=1_SECOND&to={to}&candles=3&type=price"
+DS_META_S = 15.0       # DexScreener is only needed for market cap / liquidity once a Jupiter price is in hand
+
+
+def _jup_last_trade(mint):
+    """(price, trade_time) of the newest real trade, or (None, None). Short timeout; URL rounded to 2 s so concurrent
+    viewers share one in-flight request (net.get_json dedups by URL)."""
+    to = int(time.time() // 2 * 2 + 2) * 1000
+    try:
+        j = net.get_json(JUP_LAST.format(m=mint, to=to), timeout=3, headers={**UA, "User-Agent": "Mozilla/5.0 (xScanner read-only)"},
+                         fresh_s=TICK_TTL_S, errors="raise", scope="tick")
+    except Exception:
+        return None, None
+    cs = [c for c in ((j or {}).get("candles") or []) if isinstance(c, dict) and num(c.get("close"))]
+    if not cs:
+        return None, None
+    c = max(cs, key=lambda c: c.get("time") or 0)
+    return num(c.get("close")), c.get("time")
 _tick_lock = threading.Lock()
 _tick_cache = {}      # mint -> (fetched_at, payload)
 _tick_flight = {}     # mint -> (Event, box)
@@ -542,9 +562,14 @@ def tick(mint, ready=None, sol_usd=None):
             code = getattr(e, "code", None)
             if code in (429, 503):
                 stale, retry_s = True, 4
+        jup_src, trade_t = "jupiter", None
+        if not jup_px:
+            lp, lt = _jup_last_trade(mint)      # ax2: real last trade from the chart API when the price API is rate-limited
+            if lp and lp > 0:
+                jup_px, jup_src, trade_t, stale, retry_s = lp, "jupiter-trade", lt, False, None
         ds_pair = None
         try:
-            d = net.get_json(DS_TOKEN + mint, timeout=4, headers=UA, fresh_s=TICK_TTL_S, errors="raise", scope="tick")
+            d = net.get_json(DS_TOKEN + mint, timeout=4, headers=UA, fresh_s=(DS_META_S if jup_px else TICK_TTL_S), errors="raise", scope="tick")
             pairs = d if isinstance(d, list) else []
             ds_pair = best_pair(pairs, mint)
         except Exception as e:
@@ -559,7 +584,8 @@ def tick(mint, ready=None, sol_usd=None):
             elif mc is None and prev and prev.get("mc") and prev.get("px"):
                 mc = jup_px * (prev["mc"] / prev["px"])
             lq = (ds_pair.get("liquidity") or {}).get("usd") if ds_pair else None
-            payload = _tick_payload(mint, jup_px, mc, lq, sol_usd, "jupiter", supply=(prev or {}).get("supply"))
+            payload = _tick_payload(mint, jup_px, mc, lq, sol_usd, jup_src, supply=(prev or {}).get("supply"))
+            if trade_t: payload["trade_t"] = trade_t
         elif (_tick_jup.get(mint) and now - _tick_jup[mint][0] < JUP_HOLD_S):
             # Jupiter blinked (429 / timeout): DexScreener's price lags and differs by a few %, so splicing it into a
             # Jupiter candle series drew fake 2-3% jumps. Hold the last Jupiter price (flat candle) until Jupiter answers.
@@ -585,7 +611,7 @@ def tick(mint, ready=None, sol_usd=None):
         elif stale:
             payload["stale"] = True
             payload["retry_s"] = retry_s or 4
-        if payload.get("ok") and payload.get("px") and payload.get("source") == "jupiter" and not payload.get("held"):
+        if payload.get("ok") and payload.get("px") and payload.get("source") in ("jupiter", "jupiter-trade") and not payload.get("held"):
             _tick_jup[mint] = (now, {k: v for k, v in payload.items() if k not in ("cached", "stale", "retry_s")})
             if len(_tick_jup) > 256:
                 for k in sorted(_tick_jup, key=lambda k: _tick_jup[k][0])[:80]: _tick_jup.pop(k, None)

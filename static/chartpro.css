@@ -111,3 +111,73 @@ html.fx-off .ch-skel i{animation:none}
   #tokBody .tk-links::-webkit-scrollbar{display:none}
   #tokBody .tk-links a{flex:none;font-size:11px;padding:3px 8px}
 }
+
+/* ax2: ONE Axiom-style chart bar. Desktop 32px, phones 36px; the row swipes sideways (no scrollbar); ⋯ is pinned right and
+   opens the menu with chart type, overlays, range, log/auto, drawing tools, fullscreen and the DexScreener view. */
+.chartcard{position:relative}
+.chartcard .chhead.ax{display:flex!important;align-items:center!important;flex-wrap:nowrap!important;height:32px!important;min-height:32px!important;padding:0 0 0 8px!important;gap:0!important;overflow:hidden!important;grid-template-columns:none!important}
+.chhead.ax .ax-row{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;height:100%}
+.chhead.ax .ax-row::-webkit-scrollbar{display:none}
+.chhead.ax .ax-row>*{flex:none}
+.chhead.ax .tfs{display:flex;flex-wrap:nowrap;gap:1px;max-width:none!important;overflow:visible!important}
+.chhead.ax .tfs button{height:24px;padding:0 7px;white-space:nowrap;flex:none}
+.chhead.ax .chdiv{display:inline-block!important;width:1px;height:16px;background:#232733;margin:0 2px}
+.chhead.ax .ax-end{flex:none;display:flex;align-items:center;gap:4px;height:100%;padding:0 4px 0 6px;background:#0b0d11;box-shadow:-10px 0 10px -6px #0b0d11}
+.chhead.ax .ch-instant{height:24px;padding:0 8px;white-space:nowrap;border-radius:5px;font:600 11px var(--font-mono,ui-monospace,monospace)}
+.ax-more{width:32px;height:26px;border:1px solid #232733;background:#11141a;color:#c8cbd3;border-radius:5px;font:700 15px/1 system-ui,sans-serif;cursor:pointer;letter-spacing:1px}
+.ax-more[aria-expanded="true"]{background:#1d212a;color:#fff}
+.ax-menu{position:absolute;right:6px;top:34px;z-index:60;width:min(300px,calc(100% - 12px));background:#11141a;border:1px solid #232733;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.55);padding:6px 8px;display:flex;flex-direction:column;gap:6px}
+.ax-menu.hidden{display:none}
+.ax-menu .ax-sec{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ax-menu .ax-sec>span{font:500 10.5px var(--font-mono,ui-monospace,monospace);color:#6f7480;flex:none}
+.ax-menu .tfs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:3px;background:transparent;border:0;padding:0}
+.ax-menu .tfs button{padding:4px 8px;border-radius:5px;font:600 11px var(--font-mono,ui-monospace,monospace);color:#9aa0ab;background:#161a22;border:0}
+.ax-menu .tfs button.on{background:#1d212a;color:#eef0f3}
+.chfoot{display:flex;align-items:center;gap:10px;min-height:22px;padding:2px 10px;font-size:10.5px}
+.chfoot .ch-range,.chfoot [data-log],.chfoot [data-auto]{display:none!important}
+.chartcard.ch-full{position:fixed!important;inset:0!important;z-index:90!important;margin:0!important;border-radius:0!important;display:flex;flex-direction:column}
+.chartcard.ch-full .chbody{flex:1 1 auto;min-height:0}
+.chartcard.ch-full .chwrap{height:calc(100dvh - 60px)!important;min-height:0!important}
+html.ch-full-on body{overflow:hidden}
+@media (max-width:700px){
+  .chartcard .chhead.ax{height:36px!important;min-height:36px!important;padding-left:6px!important}
+  .chhead.ax .ax-dsk{display:none!important}
+  .chhead.ax .tfs button{height:26px;padding:0 8px;font-size:11.5px}
+  .ax-menu{top:38px}
+}
+
+/* ax2: compact phone token header (~70px): avatar + $TICKER + age | MCap on row 1, swipeable stat strip on row 2,
+   outbound links behind ↗, bonding curve as a 2px strip with its % label. */
+.tk-lnk-tg{display:none}
+@media (max-width:700px){
+  #tokBody .tk-head{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"id mc" "st st" "ln ln"!important;
+    height:auto!important;min-height:0!important;padding:3px 8px 4px!important;margin:0 0 2px!important;gap:1px 10px!important;overflow:visible!important;position:relative;flex-wrap:nowrap!important}
+  #tokBody .tk-head .tk-id{grid-area:id;min-width:0;gap:7px}
+  #tokBody .tk-head .tkimg{width:28px!important;height:28px!important;border-radius:6px}
+  #tokBody .tk-head .tk-id h2{font-size:14px!important;line-height:1.1;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+  #tokBody .tk-head .tk-id h2 small{font-size:10.5px;overflow:hidden;text-overflow:ellipsis;max-width:28vw;display:inline-block;vertical-align:bottom}
+  #tokBody .tk-head .tk-id h2 .star{background:transparent!important;border:0!important;width:18px;height:18px;padding:0;color:#8b909c;box-shadow:none}
+  #tokBody .tk-head .tca{font-size:10px;gap:4px;margin-top:0}
+  #tokBody .tk-head .tca code{font-size:10px}
+  #tokBody .tk-head .tca .cpy,#tokBody .tk-head .tca .soc{transform:scale(.85)}
+  #tokBody .tk-head>.tks{grid-area:mc;text-align:right;align-self:center}
+  #tokBody .tk-head>.tks span{font-size:9px;margin:0;line-height:1.05}
+  #tokBody .tk-head>.tks b{font-size:14px!important;line-height:1.1}
+  #tokBody .tk-head>.tks small{font-size:9.5px;line-height:1.05}
+  #tokBody .tk-head .tk-stats .tks span,#tokBody .tk-head .tk-stats .tks b{line-height:1.1}
+  #tokBody .tk-head .tk-stats{grid-area:st;padding-right:52px!important;display:flex!important;flex-wrap:nowrap!important;gap:14px!important;overflow-x:auto!important;scrollbar-width:none;max-width:100%!important;height:auto!important;margin:0!important}
+  #tokBody .tk-head .tk-stats::-webkit-scrollbar{display:none}
+  #tokBody .tk-head .tk-stats .tks{flex:none;border:0!important;background:transparent!important;padding:0!important}
+  #tokBody .tk-head .tk-stats .tks span{font-size:9px;margin:0}
+  #tokBody .tk-head .tk-stats .tks b{font-size:12px!important}
+  #tokBody .tk-head .tk-stats .tks small{display:none}
+  #tokBody .tk-head .tk-links{grid-area:ln;display:none!important;margin:2px 0 0!important;max-height:none}
+  #tokBody .tk-head.links-on .tk-links{display:flex!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px}
+  #tokBody .tk-head .tk-links a{flex:none;font-size:10.5px;padding:2px 7px}
+  .tk-lnk-tg{display:inline-flex;align-items:center;justify-content:center;height:18px;min-width:22px;padding:0 5px;border:1px solid #232733;background:transparent;color:#9aa0ab;border-radius:4px;font:600 11px/1 system-ui,sans-serif}
+  #tokBody .tk-head.links-on .tk-lnk-tg{background:#1d212a;color:#fff}
+  #tokBody .tk-head #tkCurve{position:absolute;left:0;right:0;bottom:0;height:2px;display:block}
+  #tokBody .tk-head #tkCurve .cvpill{position:absolute;inset:0;height:2px;min-width:0;width:100%;padding:0;border:0;border-radius:0;background:#1a1d24;overflow:visible}
+  #tokBody .tk-head #tkCurve .cvpill i{background:#00c087;height:2px}
+  #tokBody .tk-head #tkCurve .cvpill em{position:absolute;right:6px;top:-13px;font-size:9px;color:#8b909c;background:#0b0d11;padding:0 3px;line-height:12px}
+}

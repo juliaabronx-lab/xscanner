@@ -163,6 +163,21 @@ def _fallback(mint, ds_err=None):
         px = px or tr.num(ds.get("price")); mc = mc or tr.num(ds.get("mcap")); liq = tr.num(ds.get("liq"))
     except Exception:
         pass
+    lkc = None
+    try:                                   # ax2: a recent /api/lookup scan of this mint knows its pool, name and market
+        import lookup as lk
+        lkc = (lk.stale_cached(mint) or (None, None))[0]
+    except Exception:
+        lkc = None
+    if lkc and lkc.get("pool"):
+        mk = {"px": px or tr.num(lkc.get("price_usd")), "mc": mc or tr.num(lkc.get("mcap")), "lq": liq or tr.num(lkc.get("liq")),
+              "v24": tr.num(lkc.get("vol24")), "b1": lkc.get("buys1h"), "s1": lkc.get("sells1h"), "b5": lkc.get("buys5"), "s5": lkc.get("sells5"),
+              "pc5": tr.num(lkc.get("pc5")), "pc1": tr.num(lkc.get("pc1")), "pc24": tr.num(lkc.get("pc24")), "dex": lkc.get("dex"),
+              "flow_src": "lookup"}
+        return {"mint": mint, "found": True, "pending": ["market details", "security"], "fetched_at": int(time.time()),
+                "notes": ["%s: showing this token from its last scan. Full market details are retrying in the background." % why],
+                "name": lkc.get("name"), "symbol": lkc.get("symbol"), "pool": lkc.get("pool"), "stale": True, "fallback": True,
+                "market": mk, "pairs": [], "socials": {}, "links": deep_links(mint, lkc.get("pool"))}
     if not px:
         return None
     out = {"mint": mint, "found": True, "pending": ["market details", "security"], "fetched_at": int(time.time()),
@@ -206,6 +221,17 @@ def _build(mint, row, box, curve_acct, t0, store=True, missing=()):
         if ds_err or any(isinstance(box.get(k), tuple) and box.get(k) and box[k][0] == "__err__" for k in ("ds", "jup")):
             out["found"] = True; out["pending"].append("market"); out["unverified_pair"] = True
             out["notes"].append(PAIR_CHECK_FAILED % _why_pair(ds_err))
+            return out
+        # ax2: Jupiter's token search swallows a 429 as 'no result', and DexScreener can lag a fresh PumpSwap pool, so an
+        # active graduated coin (r/acc) dead-ended on "No market found". A real recent trade on Jupiter's chart API proves
+        # the market exists: show it with the price and let the page re-poll for the rest.
+        lp, lt = tr._jup_last_trade(mint)
+        if lp:
+            out["found"] = True; out["pending"].append("market"); out["unverified_pair"] = True
+            out["pool"] = curve_acct
+            out["market"] = {"px": lp, "last_trade_t": lt}
+            out["links"] = deep_links(mint, curve_acct)
+            out["notes"].append("Market sources are slow: showing the latest trade price from Jupiter; pair details are retrying.")
             return out
         out["found"] = False
         out["notes"].append("No market found for this token yet (DexScreener answered and has no pair, and it is not on our board).")

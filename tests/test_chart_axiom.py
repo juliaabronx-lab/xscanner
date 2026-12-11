@@ -147,7 +147,7 @@ class FrontendHelpers(unittest.TestCase):
 
     def test_asset_versions_bumped(self):
         h = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
-        self.assertIn("chart.js?v=ax1", h); self.assertIn("chartpro.css?v=ax1", h); self.assertIn("trader.js?v=ax1", h)
+        self.assertIn("chart.js?v=ax2", h); self.assertIn("chartpro.css?v=ax2", h); self.assertIn("trader.js?v=ax2", h)
 
 
 class TokenFlow(unittest.TestCase):
@@ -176,3 +176,39 @@ class TokenFlow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Ax2(unittest.TestCase):
+    def test_tick_uses_jupiter_last_trade_when_price_api_is_rate_limited(self):
+        import trader as tr, net
+        orig = net.get_json
+        def fake(url, timeout=8, headers=None, fresh_s=1, errors="dict", scope=""):
+            if "lite-api.jup.ag/price" in url: raise net.UpstreamError(429, "429")
+            if "datapi.jup.ag" in url: return {"candles": [{"time": 100, "close": 2.0}, {"time": 160, "close": 2.5}]}
+            if "dexscreener" in url: return []
+            return {}
+        net.get_json = fake
+        try:
+            tr._tick_cache.pop(MINT, None); tr._tick_jup.pop(MINT, None)
+            q = tr.tick(MINT)
+        finally:
+            net.get_json = orig
+        self.assertTrue(q.get("ok")); self.assertEqual(q.get("px"), 2.5); self.assertEqual(q.get("source"), "jupiter-trade")
+        self.assertFalse(q.get("stale")); self.assertEqual(q.get("trade_t"), 160)
+
+    def test_lookup_soft_mode_and_token_last_trade_fallback(self):
+        a = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
+        self.assertIn("def lookup_coin(mint: str, request: Request, soft: int = 0):", a)
+        t = open(os.path.join(ROOT, "tokenpage.py"), encoding="utf-8").read()
+        self.assertIn("lp, lt = tr._jup_last_trade(mint)", t)
+        j = js("trader.js")
+        self.assertIn("'?soft=1'", j); self.assertIn("tokStubFromLookup(m,lk)", j)
+
+    def test_single_row_toolbar_and_compact_header(self):
+        s = js("chart.js"); c = js("chartpro.css")
+        self.assertIn('class="chhead ax"', s); self.assertIn('id="chMore"', s); self.assertIn('id="chMenu"', s)
+        self.assertNotIn("' · 15s'}", s)
+        self.assertIn(".chartcard .chhead.ax{display:flex!important", c)
+        self.assertIn("height:36px!important", c)
+        self.assertIn('grid-template-areas:"id mc" "st st" "ln ln"', c)
+        self.assertIn("Charts by TradingView", s)
