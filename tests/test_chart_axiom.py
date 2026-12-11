@@ -147,7 +147,7 @@ class FrontendHelpers(unittest.TestCase):
 
     def test_asset_versions_bumped(self):
         h = open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8").read()
-        self.assertIn("chart.js?v=ax2", h); self.assertIn("chartpro.css?v=ax2", h); self.assertIn("trader.js?v=ax2", h)
+        self.assertIn("chart.js?v=wn1", h); self.assertIn("chartpro.css?v=wn1", h); self.assertIn("trader.js?v=wn1", h)
 
 
 class TokenFlow(unittest.TestCase):
@@ -212,3 +212,42 @@ class Ax2(unittest.TestCase):
         self.assertIn("height:36px!important", c)
         self.assertIn('grid-template-areas:"id mc" "st st" "ln ln"', c)
         self.assertIn("Charts by TradingView", s)
+
+
+class Wn1(unittest.TestCase):
+    def _tick(self, trade_time):
+        import trader as tr, net
+        orig = net.get_json
+        def fake(url, timeout=8, headers=None, fresh_s=1, errors="dict", scope=""):
+            if "lite-api.jup.ag/price" in url: raise net.UpstreamError(429, "429")
+            if "datapi.jup.ag" in url: return {"candles": [{"time": trade_time, "close": 3.0}]}
+            if "dexscreener" in url: raise net.UpstreamError(429, "429")
+            return {}
+        net.get_json = fake
+        try:
+            tr._tick_cache.pop(MINT, None); tr._tick_jup.pop(MINT, None)
+            return tr.tick(MINT)
+        finally:
+            net.get_json = orig
+
+    def test_fresh_jupiter_trade_is_not_stale_even_if_dexscreener_429s(self):
+        import time
+        q = self._tick(int(time.time()) - 2)
+        self.assertEqual(q.get("source"), "jupiter-trade"); self.assertFalse(q.get("stale"))
+
+    def test_old_jupiter_trade_with_dexscreener_429_stays_stale(self):
+        import time
+        q = self._tick(int(time.time()) - 600)
+        self.assertEqual(q.get("source"), "jupiter-trade"); self.assertTrue(q.get("stale"))
+
+    def test_trade_fresh_helper(self):
+        import trader as tr
+        self.assertTrue(tr._trade_fresh(1000, 1003)); self.assertTrue(tr._trade_fresh(1000000, 1003.0 + 999000 - 3))
+        self.assertTrue(tr._trade_fresh(1000_000, 1000_005)); self.assertTrue(tr._trade_fresh(1_700_000_000_000, 1_700_000_002))
+        self.assertFalse(tr._trade_fresh(1000, 1100)); self.assertFalse(tr._trade_fresh(None, 1000))
+
+    def test_header_keeps_live_quote_and_token_avatar_is_same_origin(self):
+        s = js("trader.js")
+        self.assertIn("(window.XS_QUOTE||{})[d.mint]", s)
+        self.assertIn("if(!d.market||typeof d.market!=='object')d.market={}", s)
+        self.assertIn("const u=cls!=='tkimg'&&r.img&&hostOk(r.img)?r.img:imgUrl(r.m,symOf(r));", s)

@@ -44,7 +44,8 @@ const _avC=['#6c7cff','#14ab7d','#f3ba2f','#e8578a','#38bdf8','#a78bfa','#fb923c
 function avatarUri(m,sym){const t=String(sym||m||'?').replace(/^\$/,'').replace(/[^A-Za-z0-9]/g,'').slice(0,1).toUpperCase()||'?';
   let h=0;for(const ch of String(m||sym||''))h=(h*31+ch.charCodeAt(0))>>>0;const c=_avC[h%_avC.length];
   return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="${SVGNS}" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="${c}"/><text x="32" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="30" fill="#0b0d12" fill-opacity=".85">${t}</text></svg>`)}
-const tokImgDirect=(r,cls='pimgi')=>{const u=r.img&&hostOk(r.img)?r.img:imgUrl(r.m,symOf(r));const av=avatarUri(r.m,symOf(r));
+/* wn1: the token page avatar always goes through same-origin /api/img (direct ipfs.io logos hit ERR_BLOCKED_BY_RESPONSE.NotSameOrigin) */
+const tokImgDirect=(r,cls='pimgi')=>{const u=cls!=='tkimg'&&r.img&&hostOk(r.img)?r.img:imgUrl(r.m,symOf(r));const av=avatarUri(r.m,symOf(r));
   return `<img class="${cls}" src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="background:#1c2130 url(&quot;${esc(av)}&quot;) center/cover no-repeat" data-fb="${esc(imgUrl(r.m,symOf(r)))}" data-av="${esc(av)}" onerror="if(!this.dataset.f){this.dataset.f=1;this.src=this.dataset.fb}else if(this.dataset.f==='1'){this.dataset.f=2;this.src=this.dataset.av}else{this.style.visibility='hidden'}">`};
 const jupLink=m=>'https://jup.ag/swap/SOL-'+m;
 const axLink=(r)=>'https://axiom.trade/meme/'+(r.p||r.m)+'?chain=sol';
@@ -386,9 +387,13 @@ if(typeof document!=='undefined')document.addEventListener('xstape',()=>{try{if(
 /* axiom-pro: a refresh where one source blinked (429 / timeout) must not flip header numbers to '—' and back. Keep the last
    good value per field for this mint for up to 2 minutes. */
 function stickyMarket(d){
-  if(!d||!d.market)return d;const m=d.market,box=TK.mkKeep&&TK.mkKeep.mint===d.mint?TK.mkKeep:(TK.mkKeep={mint:d.mint,v:{},t:{}});const now=Date.now();
+  if(!d)return d;if(!d.market||typeof d.market!=='object')d.market={};const m=d.market,box=TK.mkKeep&&TK.mkKeep.mint===d.mint?TK.mkKeep:(TK.mkKeep={mint:d.mint,v:{},t:{}});const now=Date.now();
   for(const k of ['px','mc','lq','v5','v1','v6','v24','b5','s5','b1','s1','b24','s24','pc5','pc1','pc6','pc24','nf1','bv1','sv1','tr1']){
     if(m[k]!=null&&isFinite(+m[k])){box.v[k]=m[k];box.t[k]=now}else if(box.v[k]!=null&&now-box.t[k]<120000)m[k]=box.v[k]}
+  /* wn1: a fresh /api/token poll with no px/mc must not blank the live tick price/MCap the chart is holding (new Pulse tokens) */
+  try{const q=(window.XS_QUOTE||{})[d.mint];if(q&&q.t&&now/1000-q.t<120){
+    if(!(m.px!=null&&isFinite(+m.px)&&+m.px>0)&&+q.px>0)m.px=+q.px;
+    if(!(m.mc!=null&&isFinite(+m.mc)&&+m.mc>0)&&+q.mc>0)m.mc=+q.mc}}catch(e){}
   return d}
 function tokPaint(d){try{paintSol(d&&d.sol_usd)}catch(e){}
   try{stickyMarket(d)}catch(e){}

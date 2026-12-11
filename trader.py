@@ -446,6 +446,20 @@ def _jup_last_trade(mint):
         return None, None
     c = max(cs, key=lambda c: c.get("time") or 0)
     return num(c.get("close")), c.get("time")
+TRADE_FRESH_S = 15     # wn1: a jupiter-trade tick whose trade is this recent is live, not stale
+
+
+def _trade_fresh(trade_t, now=None):
+    """True when trade_t (epoch s or ms) is within TRADE_FRESH_S of now (small future skew allowed)."""
+    t = num(trade_t)
+    if not t:
+        return False
+    if t > 1e12:
+        t = t / 1000.0
+    now = time.time() if now is None else now
+    return -5 <= now - t <= TRADE_FRESH_S
+
+
 _tick_lock = threading.Lock()
 _tick_cache = {}      # mint -> (fetched_at, payload)
 _tick_flight = {}     # mint -> (Event, box)
@@ -608,7 +622,8 @@ def tick(mint, ready=None, sol_usd=None):
             else:
                 payload = {"ok": False, "mint": mint, "error": "quote unavailable",
                            "stale": stale, "retry_s": retry_s or 3}
-        elif stale:
+        elif stale and not (jup_src == "jupiter-trade" and _trade_fresh(trade_t, now)):
+            # wn1: a DexScreener 429 (metadata only) must not mark a fresh real Jupiter trade as stale
             payload["stale"] = True
             payload["retry_s"] = retry_s or 4
         if payload.get("ok") and payload.get("px") and payload.get("source") in ("jupiter", "jupiter-trade") and not payload.get("held"):
