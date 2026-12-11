@@ -1,0 +1,15 @@
+# gitleaks config for xScanner CI. Keeps every default rule on and only silences the one noisy rule in the one place
+# it is known to be a false positive: Solana mint addresses (32-44 char base58 strings) in generated data snapshots
+# look like "generic API keys". Real secrets in these paths would still be caught by every other rule.
+title = "xScanner gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Solana mint addresses in generated data snapshots / recorded measurements (not secrets)"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^deploy/data/.*''',
+  '''^tests/measurements/.*''',
+]
