@@ -320,9 +320,16 @@
   root.addEventListener('keydown', e => { const h = e.target.closest?.('.rz'), d = {ArrowRight: .05, ArrowUp: .05, ArrowLeft: -.05, ArrowDown: -.05}[e.key]; if (h && d) { e.preventDefault(); const z = SIZE[h.dataset.rz]; z.set(z.get() + d); saveUI() } });
   function drag(el, grip, move, done) {
     el.addEventListener('pointerdown', e => {
-      const h = e.target.closest(grip); if (!h || e.target.closest('button') || e.button) return; e.preventDefault(); h.setPointerCapture(e.pointerId);
-      const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, go = m => move({x: m.clientX - dx, y: m.clientY - dy});
-      h.addEventListener('pointermove', go); const end = () => { h.removeEventListener('pointermove', go); h.removeEventListener('pointerup', end); h.removeEventListener('pointercancel', end); const q = el.getBoundingClientRect(); done({x: q.left, y: q.top}); saveUI() }; h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+      const h = e.target.closest(grip); if (!h || e.target.closest('.rz') || e.button) return; const onButton = e.target.closest('button'); if (!onButton) e.preventDefault();
+      const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false;
+      // a press on a button is a click until the pointer travels a few pixels, then it moves the card instead
+      const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId) } move({x: m.clientX - dx, y: m.clientY - dy}) };
+      const end = () => {
+        for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) removeEventListener(n, f, true); if (!moved) return;
+        const stop = c => { c.stopPropagation(); c.preventDefault() }; root.addEventListener('click', stop, {capture: true, once: true}); setTimeout(() => root.removeEventListener('click', stop, true), 50);
+        const q = el.getBoundingClientRect(); done({x: q.left, y: q.top}); saveUI();
+      };
+      for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) addEventListener(n, f, true);
     });
   }
   drag(P, '.hd', at => { UI.pos[SITE] = at; place() }, at => { UI.pos[SITE] = at }); drag(BAR, '.bar', at => { UI.barPos = at; placeBar() }, at => { UI.barPos = at }); drag(LC, '.lc', at => { UI.livePos = at; live_card() }, at => { UI.livePos = at });
