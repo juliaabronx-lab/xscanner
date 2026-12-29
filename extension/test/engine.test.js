@@ -1,0 +1,74 @@
+// Rules, site addresses and curve addresses. Run: node --test extension/test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import * as E from '../lib/engine.js';
+import {curveOf} from '../lib/curve.js';
+import '../lib/sites.js';
+import '../lib/fmt.js';
+
+const A = '9cmXfuC26anZtH9AUWVzpUxU1UJ7PPogYxftYTepump', B = 'BZZQEGic41EBG1KFERV2jz3H6nYmZnWP8Qo9gqGcpump', T0 = 1_800_000_000;
+const tok = m => ({mint: m, symbol: m.slice(0, 4), name: 'x', icon: '', supply: 1e9});
+const near = (a, b, d = 1e-6) => assert.ok(Math.abs(a - b) <= d, `${a} is not ${b}`);
+
+test('same results as the Python rules over random trading', () => {
+  let seed = 7; const rnd = () => (seed = seed * 1103515245 + 12345 & 0x7fffffff) / 0x7fffffff, ops = []; let px = {[A]: 0.001, [B]: 0.00004};
+  for (let i = 0; i < 1500; i++) {
+    const m = rnd() < .5 ? A : B; px[m] *= Math.exp((rnd() - .5) * .35); const q = {px: px[m], sol: 100, liq: rnd() < .1 ? null : 40000}, r = rnd();
+    ops.push(r < .3 ? ['buy', m, q, +(rnd() * 2).toFixed(3)] : r < .5 ? ['sell', m, q, Math.ceil(rnd() * 100)] : r < .62 ? ['place', m, q, {side: 'buy', type: 'limit', px: q.px * (.6 + rnd() * .8), sol: +(rnd()).toFixed(3)}]
+      : r < .8 ? ['place', m, q, {side: 'sell', type: ['tp', 'sl', 'trail'][Math.floor(rnd() * 3)], px: q.px * (.6 + rnd()), trail_pct: 5 + rnd() * 40, pct: Math.ceil(rnd() * 100)}] : r < .83 ? ['cancel', m, q, rnd()] : ['run', m, q, 0]);
+  }
+  const b = E.newBook('practice', T0, 25); Object.assign(b.settings, {auto_tp_pct: 60, auto_sl_pct: 25}); const out = [];
+  ops.forEach(([op, m, q, x], i) => {
+    const now = T0 + i * 1800; let r = 'ok';
+    try {
+      if (op === 'buy') E.buy(b, tok(m), x, q, now); if (op === 'sell') E.sell(b, m, q, now, {pct: x}); if (op === 'place') E.place(b, tok(m), x, q, now); if (op === 'run') r = E.runOrders(b, {[m]: q}, now).trades.length;
+      if (op === 'cancel') E.cancel(b, b.orders.length ? b.orders[Math.floor(x * b.orders.length)].id : 'none');
+    } catch (e) { if (!(e instanceof E.Reject)) throw e; r = 'no' }
+    out.push([r, b.cash, b.reserved, b.realized, b.fees, b.drawdown, b.wins, b.losses, b.held_s, b.orders.length, ...[A, B].map(k => b.positions[k]?.qty ?? 0)]);
+  });
+  const py = spawnSync('python3', [fileURLToPath(new URL('twin.py', import.meta.url))], {input: JSON.stringify(ops), encoding: 'utf8', maxBuffer: 1e8});
+  assert.equal(py.status, 0, py.stderr); const want = JSON.parse(py.stdout); assert.equal(want.length, out.length);
+  out.forEach((row, i) => row.forEach((v, k) => typeof v === 'string' ? assert.equal(v, want[i][k], `step ${i}`) : near(v, want[i][k], 1e-6 * Math.max(1, Math.abs(v)))));
+  assert.ok(b.wins > 5 && b.losses > 5 && out.filter(r => r[0] === 'no').length > 20);
+});
+
+test('money is never created: balance equals start plus closed profit', () => {
+  const b = E.newBook('practice', T0), q = {px: .001, sol: 100, liq: 50000, pool: 1.25};
+  E.buy(b, tok(A), 2, q, T0); E.sell(b, A, q, T0 + 5, {pct: 40}); E.sell(b, A, {...q, px: .003}, T0 + 9, {pct: 100});
+  near(b.cash, 10 + b.realized, 1e-9); near(b.funded, 10);
+});
+
+test('pool fees make a flat round trip cost what it costs for real', () => {
+  const b = E.newBook('practice', T0), q = {px: .00004, sol: 100, liq: 1e9, pool: 1.25};
+  E.buy(b, tok(A), 1, q, T0); const t = E.sell(b, A, q, T0, {pct: 100}); near(t.pnl, -0.0464, 0.001);
+});
+test('pump.fun fee tiers fall as a coin grows', () => {
+  const f = mc => E.poolFee({pad: 'pump.fun', supply: 1e9}, mc * 100 / 1e9, 100);
+  assert.equal(f(100), 1.25); near(f(9820), .95); near(f(34380), .7); assert.equal(f(1e6), .3); assert.ok(f(20000) < f(12000));
+  assert.equal(E.poolFee({pad: 'met-dbc', grad: false}, 1, 1), 1); assert.equal(E.poolFee({pad: 'met-dbc', grad: true}, 1, 1), .3);
+});
+test('hard mode: one claim a day, fixed costs, no resets', () => {
+  const b = E.newBook('hard', T0); assert.equal(b.cash, 0); E.claim(b, T0); assert.equal(b.cash, 1);
+  assert.throws(() => E.claim(b, T0 + 100), /23h 59m/); E.claim(b, T0 + 86400); assert.equal(b.cash, 2);
+  E.settings(b, {fee_pct: 0, delay_s: 0, max_impact_pct: 30}); assert.deepEqual([b.settings.fee_pct, b.settings.delay_s, b.settings.max_impact_pct], [1, .8, 30]); assert.throws(() => E.reset(b, 10, T0), E.Reject);
+});
+test('settings are checked', () => {
+  const b = E.newBook('practice', T0);
+  for (const s of [{fee_pct: 9}, {fee_pct: ''}, {buys: [1, 2, 3]}, {buys: [0, 1, 2, 3]}, {sells: [10, 20, 30, 101]}]) assert.throws(() => E.settings(b, s), E.Reject);
+  E.settings(b, {buys: ['0.2', '1', '2', '3']}); assert.deepEqual(b.settings.buys, [.2, 1, 2, 3]);
+});
+
+test('the coin is read from each site address', () => {
+  const k = u => TDSites.find(u)?.key;
+  assert.equal(k(`https://pump.fun/coin/${A}`), A); assert.equal(k(`https://pump.fun/coin/${A}?x=1`), A); assert.equal(k(`https://pump.fun/profile/${A}`), null); assert.equal(k('https://pump.fun/board'), null);
+  assert.equal(k(`https://gmgn.ai/sol/token/${A}`), A); assert.equal(k(`https://gmgn.ai/sol/token/abc123_${A}`), A); assert.equal(k(`https://gmgn.ai/sol/address/${A}`), null); assert.equal(k('https://gmgn.ai/bsc/token/0x55d398326f99059ff775485246999027b3197955'), null);
+  assert.equal(k(`https://axiom.trade/meme/${B}?chain=sol`), B); assert.equal(k(`https://axiom.trade/meme/${B}?chain=bnb`), null); assert.equal(k('https://axiom.trade/pulse?chain=sol'), null);
+  assert.equal(TDSites.find(`https://pump.fun.evil.com/coin/${A}`), null);
+});
+test('a bonding curve address is worked out from the coin', async () => {
+  assert.equal(await curveOf(B), '448jgNkBGQLKA1N2CXExvoXzjGh59MxNukTaXpVf4HhZ'); assert.notEqual(await curveOf(A), '448jgNkBGQLKA1N2CXExvoXzjGh59MxNukTaXpVf4HhZ');
+  assert.deepEqual(TDSites.mentioned(`<a href="/x/${B}">${B}</a> So11111111111111111111111111111111111111112`), [B]);
+});
+test('names from strangers are escaped', () => { assert.equal(TD.esc('<img src=x onerror="a">'), '&lt;img src=x onerror=&quot;a&quot;&gt;'); assert.equal(TD.price(0.0000123), '$0.0₄123') });

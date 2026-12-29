@@ -1,0 +1,139 @@
+/* The only place that changes a paper balance. Panels in every tab send it sizes; it finds the price, applies the rules in
+   lib/engine.js one action at a time, and saves before answering, so a refresh or a second tab can't lose or repeat a trade. */
+import * as E from './lib/engine.js';
+import * as M from './lib/market.js';
+import './lib/fmt.js';
+
+const KEEP_TRADES = 3000, store = chrome.storage.local, now = () => Date.now() / 1000, sleep = ms => new Promise(r => setTimeout(r, ms));
+const mem = {books: null, trades: null, done: new Map()};
+let queue = Promise.resolve();
+/** Run one change at a time. */
+const alone = fn => { const p = queue.then(fn); queue = p.catch(() => {}); return p };
+
+async function open() {
+  if (mem.books) return;
+  const d = await store.get(['book_practice', 'book_hard', 'trades_practice', 'trades_hard']);
+  const books = {}, trades = {};
+  for (const m of E.MODES) { books[m] = d['book_' + m] || E.newBook(m, now()); books[m].settings = {...structuredClone(E.DEFAULTS), ...books[m].settings}; trades[m] = d['trades_' + m] || [] }
+  mem.trades = trades; mem.books = books;
+}
+/** Save first, then show it. If the disk refuses, nothing has happened. */
+async function commit(mode, book, fills = []) {
+  book.ver++;
+  const trades = [...mem.trades[mode], ...fills].slice(-KEEP_TRADES);
+  try { await store.set({['book_' + mode]: book, ...(fills.length ? {['trades_' + mode]: trades} : {})}) }
+  catch { throw new E.Reject("Your browser couldn't save this, so it was not done. Free some disk space and try again.") }
+  mem.books[mode] = book; mem.trades[mode] = trades;
+  watchOrders();
+}
+const copy = mode => structuredClone(mem.books[mode]);
+const held = b => [...Object.values(b.positions), ...b.orders];
+const quotes = b => Object.fromEntries(held(b).map(t => [t.mint, M.quote(t.token || b.positions[t.mint] || t)]).filter(x => x[1]));
+const view = mode => ({...E.view(mem.books[mode], quotes(mem.books[mode]))});
+const modeOf = m => E.MODES.includes(m.mode) ? m.mode : 'practice';
+
+function watchOrders() {
+  const any = E.MODES.some(m => mem.books[m].orders.length);
+  chrome.alarms.get('orders').then(a => any && !a ? chrome.alarms.create('orders', {periodInMinutes: 0.5}) : !any && a ? chrome.alarms.clear('orders') : null);
+}
+async function runOrders() {
+  await alone(async () => {
+    await open();
+    for (const mode of E.MODES) {
+      if (!mem.books[mode].orders.length) continue;
+      const b = copy(mode), {trades, changed} = E.runOrders(b, quotes(b), now());
+      if (!changed) continue;
+      await commit(mode, b, trades);
+      for (const t of trades) chrome.notifications.create({type: 'basic', iconUrl: 'icons/128.png', title: 'Paper order filled', message: TD.fillText(t), silent: true}).catch(() => {});
+    }
+  });
+}
+async function tick(extra = []) {
+  await open();
+  await M.refresh([...E.MODES.flatMap(m => held(mem.books[m]).map(t => t.mint)), ...extra]);
+  await runOrders();
+}
+
+/** Place a market trade the way a real one lands: a short wait, a new price, and a slippage limit that can fail it. */
+async function market(mode, tok, side, fill, seen) {
+  const wait = mem.books[mode].settings.delay_s;
+  if (wait) await sleep(wait * 1000);
+  const q = await M.freshQuote(tok);
+  return alone(async () => {
+    const b = copy(mode), t = fill(b, q), cap = b.settings.max_impact_pct;
+    const worse = seen ? (side === 'buy' ? t.fill / seen - 1 : 1 - t.fill / seen) * 100 : 0;
+    if (worse > cap) throw new E.Reject(`Not filled: the price moved ${worse.toFixed(1)}% against you before it landed, over your ${cap}% slippage limit.`);
+    if (seen) t.slip_pct = worse;
+    await commit(mode, b, [t]);
+    return {trade: t, book: view(mode)};
+  });
+}
+const change = (mode, fn) => alone(async () => { const b = copy(mode), out = fn(b); await commit(mode, out?.v ? out : b); return {book: view(mode)} });
+async function coin(mint) { const t = await M.token(mint, 600); if (!t) throw new E.Reject('No market was found for this coin yet. Try again in a few seconds.'); return t }
+
+const OPS = {
+  resolve: async m => { const t = await M.resolve(String(m.key), Array.isArray(m.seen) ? m.seen.map(String) : []); if (t) { await M.refresh([t.mint]); t.px = M.quote(t)?.px ?? t.px } return t },
+  live: async m => {
+    const mode = modeOf(m), mint = m.mint || null;
+    await tick(mint ? [mint] : []);
+    const q = mint && M.quote({mint});
+    return {book: view(mode), q, recent: mem.trades[mode].slice(-8), token: mint && m.info ? await M.token(mint) : null};
+  },
+  buy: async m => { const mode = modeOf(m), t = await coin(m.mint); const seen = M.quote(t)?.px; return market(mode, t, 'buy', (b, q) => E.buy(b, t, m.sol, q, now()), seen) },
+  sell: async m => {
+    const mode = modeOf(m), p = mem.books[mode].positions[m.mint]; if (!p) throw new E.Reject("You don't hold this coin.");
+    const seen = M.quote(p)?.px;
+    return market(mode, p, 'sell', (b, q) => {
+      if (!m.initials) return E.sell(b, m.mint, q, now(), {pct: m.pct});
+      const pos = b.positions[m.mint], need = pos ? pos.bought - pos.sold : 0; if (!pos) throw new E.Reject("You don't hold this coin.");
+      if (need <= 0) throw new E.Reject('You already took out what you paid.');
+      let lo = 0, hi = pos.qty;                              // the smallest sale that returns the money after fees and impact
+      if (E.previewSell(b, hi, q).sol <= need) throw new E.Reject('This coin is not in profit after fees, so that would sell everything.');
+      for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (E.previewSell(b, mid, q).sol < need) lo = mid; else hi = mid }
+      return E.sell(b, m.mint, q, now(), {qty: hi});
+    }, seen);
+  },
+  order: async m => {
+    const mode = modeOf(m), held = mem.books[mode].positions[m.mint], t = held && m.side === 'sell' ? held : await coin(m.mint), q = await M.freshQuote(t);
+    return change(mode, b => { E.place(b, t, m, q, now()) });
+  },
+  cancel: m => change(modeOf(m), b => { E.cancel(b, m.id) }),
+  settings: m => change(modeOf(m), b => { E.settings(b, m.settings || {}) }),
+  claim: m => change(modeOf(m), b => { E.claim(b, now()) }),
+  reset: m => alone(async () => {
+    const b = E.reset(copy('practice'), m.sol, now()), keep = mem.trades.practice; mem.trades.practice = [];
+    try { await commit('practice', b); await store.set({trades_practice: []}) } catch (e) { mem.trades.practice = keep; throw e }
+    return {book: view('practice')};
+  }),
+  trades: async m => ({rows: [...mem.trades[modeOf(m)]].reverse()}),
+  candles: m => M.candles(String(m.mint), +m.from, +m.to),
+  portfolio: async m => { await chrome.tabs.create({url: chrome.runtime.getURL('portfolio.html') + (m.mode === 'hard' ? '#hard' : '')}); return {} },
+  export: async () => ({app: 'trenchdojo', v: 1, at: new Date().toISOString(), books: mem.books, trades: mem.trades}),
+  import: m => alone(async () => {
+    const d = m.data, ok = d?.app === 'trenchdojo' && d.v === 1 && E.MODES.every(k => {
+      const b = d.books?.[k]; return b?.mode === k && Array.isArray(d.trades?.[k]) && Array.isArray(b.orders) && Array.isArray(b.closed) && b.positions && b.daily && b.settings
+        && ['cash', 'reserved', 'funded', 'realized', 'fees', 'wins', 'losses', 'won', 'lost', 'peak', 'drawdown', 'held_s', 'ver', 'last_claim'].every(f => E.num(b[f]) !== null)
+        && Object.values(b.positions).every(p => ['qty', 'cost', 'avg', 'bought', 'sold', 'opened'].every(f => E.num(p[f]) !== null));
+    });
+    if (!ok) throw new E.Reject("That file isn't a TrenchDojo backup.");
+    for (const k of E.MODES) { mem.trades[k] = []; const b = d.books[k]; b.ver = Math.max(b.ver, mem.books[k].ver); await commit(k, b, d.trades[k]) }
+    return {};
+  }),
+};
+
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (sender.id !== chrome.runtime.id || !Object.hasOwn(OPS, m?.op)) return false;
+  (async () => {
+    await open();
+    // A repeated click carries the same id and gets the first answer again.
+    if (m.rid && mem.done.has(m.rid)) return mem.done.get(m.rid);
+    const p = OPS[m.op](m);
+    if (m.rid) { mem.done.set(m.rid, p); if (mem.done.size > 100) mem.done.delete(mem.done.keys().next().value) }
+    return p;
+  })().then(data => reply({data}), e => { if (!(e instanceof E.Reject)) console.error(m.op, e); reply({error: e instanceof E.Reject ? e.message : 'Something went wrong. Try again.'}) });
+  return true;
+});
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'orders') tick().catch(() => {}) });
+chrome.action.onClicked.addListener(() => chrome.tabs.create({url: chrome.runtime.getURL('portfolio.html')}));
+chrome.runtime.onInstalled.addListener(d => { if (d.reason === 'install') chrome.tabs.create({url: chrome.runtime.getURL('portfolio.html#welcome')}) });
+open().then(watchOrders);

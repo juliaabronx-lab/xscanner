@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portfolio · TrenchDojo</title>
+<link rel="icon" href="icons/32.png">
+<link rel="stylesheet" href="portfolio.css">
+</head>
+<body>
+<header class="top">
+  <span class="brand"><img src="icons/icon.svg" alt="" width="26" height="26"><b>TrenchDojo</b></span>
+  <div class="seg mode" role="group" aria-label="Mode"><button type="button" data-mode="practice">Practice</button><button type="button" data-mode="hard">Hard</button></div>
+  <nav aria-label="Trading sites"><span class="dim">Trade on</span> <a href="https://axiom.trade/" target="_blank" rel="noopener">Axiom</a> <a href="https://gmgn.ai/?chain=sol" target="_blank" rel="noopener">GMGN</a> <a href="https://pump.fun/" target="_blank" rel="noopener">Pump.fun</a></nav>
+</header>
+<main id="main"></main>
+<footer class="foot"><span>Play money only. Not financial advice. Not connected to Axiom, GMGN or Pump.fun.</span><span>Prices from Jupiter and DexScreener. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>.</span></footer>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<dialog id="dlg"><form method="dialog"><button class="icon x" aria-label="Close">×</button></form><div id="dlgBody"></div></dialog>
+<input type="file" id="file" accept="application/json,.json" hidden>
+<script src="lib/fmt.js"></script>
+<script src="vendor/lightweight-charts.js"></script>
+<script src="portfolio.js"></script>
+</body>
+</html>
