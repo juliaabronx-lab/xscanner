@@ -11,7 +11,7 @@ const now = () => Date.now() / 1000;
 
 async function get(url) {
   const r = await fetch(url, {signal: AbortSignal.timeout(7000), credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store'});
-  if (r.status === 429 && url.startsWith(JUP)) pausedUntil = now() + 8;
+  if (r.status === 429 && new URL(url).origin === JUP) pausedUntil = now() + 8;
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
