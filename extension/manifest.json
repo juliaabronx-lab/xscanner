@@ -1,18 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "TrenchDojo: Memecoin Paper Trading",
-  "short_name": "TrenchDojo",
-  "version": "0.1.0",
+  "name": "Larping: Memecoin Paper Trading",
+  "short_name": "Larping",
+  "version": "0.2.0",
   "description": "Practise memecoin trading on Axiom, GMGN and Pump.fun with live prices and play money. No wallet and no sign-up.",
   "minimum_chrome_version": "111",
   "icons": {"16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png"},
-  "action": {"default_title": "TrenchDojo portfolio", "default_icon": {"16": "icons/16.png", "32": "icons/32.png"}},
+  "action": {"default_title": "Larping portfolio", "default_icon": {"16": "icons/16.png", "32": "icons/32.png"}},
   "background": {"service_worker": "background.js", "type": "module"},
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": ["https://lite-api.jup.ag/*", "https://datapi.jup.ag/*", "https://api.dexscreener.com/*"],
   "content_scripts": [{
     "matches": ["https://axiom.trade/*", "https://gmgn.ai/*", "https://pump.fun/*"],
-    "js": ["lib/fmt.js", "lib/sites.js", "panel.js"],
+    "js": ["lib/fmt.js", "lib/sites.js", "lib/theme.js", "lib/cards.js", "panel.js"],
     "run_at": "document_idle"
   }],
   "content_security_policy": {"extension_pages": "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://lite-api.jup.ag https://datapi.jup.ag https://api.dexscreener.com; object-src 'none'"}

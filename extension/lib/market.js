@@ -61,6 +61,7 @@ export function quote(tok, maxAge = MAX_AGE) {
   if (!r || !s || now() - r.t > maxAge || now() - s.t > 120) return null;
   return {px: r.px, sol: s.px, liq: r.liq, t: r.t, pool: poolFee({...tok, ...(info.get(tok.mint)?.tok || {})}, r.px, s.px)};
 }
+export const solUsd = () => px.get(SOL)?.px ?? null;
 /** A price for a fill: fetched right now, never remembered. */
 export async function freshQuote(tok) { await refresh([tok.mint], 0.4); return quote(tok, 6) }
 

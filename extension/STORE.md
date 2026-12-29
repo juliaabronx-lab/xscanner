@@ -1,6 +1,6 @@
 # Chrome Web Store listing (draft)
 
-**Name:** TrenchDojo: Memecoin Paper Trading
+**Name:** Larping: Memecoin Paper Trading
 
 **Summary:** Practise memecoin trading on Axiom, GMGN and Pump.fun with live prices and play money. No wallet and no sign-up.
 
@@ -10,12 +10,13 @@
 
 Practise on the sites you already use, at live prices, without risking a coin.
 
-- Buy and sell from a panel that follows the coin you open
+- One-click buy and sell buttons in a panel that follows the coin you open
+- Three presets, each with its own amounts, slippage, priority fee and bribe
 - Limit buys, take profits, stop losses and trailing stops
-- Realistic fills: site fee, pool fee, priority fee, landing time, price impact and slippage limits
+- Realistic fills: site fee, pool fee, priority fee, bribe, landing time, price impact and slippage limits
 - Practice mode with any balance, or Hard mode with 1 paper SOL a day and no resets
 - Look back at each trade on its chart, with your buys and sells marked
-- Statistics, profit calendar, share pictures, CSV download and backup
+- PnL cards you can customize, a live PnL card, a PnL calendar, performance statistics, CSV download and backup
 
 All trades are simulated. The sites' own buttons still use real money. Not affiliated with Axiom, GMGN or Pump.fun. Not financial advice.
 

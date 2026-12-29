@@ -19,7 +19,7 @@ test('same results as the Python rules over random trading', () => {
     ops.push(r < .3 ? ['buy', m, q, +(rnd() * 2).toFixed(3)] : r < .5 ? ['sell', m, q, Math.ceil(rnd() * 100)] : r < .62 ? ['place', m, q, {side: 'buy', type: 'limit', px: q.px * (.6 + rnd() * .8), sol: +(rnd()).toFixed(3)}]
       : r < .8 ? ['place', m, q, {side: 'sell', type: ['tp', 'sl', 'trail'][Math.floor(rnd() * 3)], px: q.px * (.6 + rnd()), trail_pct: 5 + rnd() * 40, pct: Math.ceil(rnd() * 100)}] : r < .83 ? ['cancel', m, q, rnd()] : ['run', m, q, 0]);
   }
-  const b = E.newBook('practice', T0, 25); Object.assign(b.settings, {auto_tp_pct: 60, auto_sl_pct: 25}); const out = [];
+  const b = E.newBook('practice', T0, 25); Object.assign(b.settings, {adv: true, auto_tp_pct: 60, auto_sl_pct: 25}); for (const k of ['b', 's']) b.settings.presets[0][k] = {slip: 15, pri: 0.001, bribe: 0}; const out = [];
   ops.forEach(([op, m, q, x], i) => {
     const now = T0 + i * 1800; let r = 'ok';
     try {
@@ -42,7 +42,7 @@ test('money is never created: balance equals start plus closed profit', () => {
 
 test('pool fees make a flat round trip cost what it costs for real', () => {
   const b = E.newBook('practice', T0), q = {px: .00004, sol: 100, liq: 1e9, pool: 1.25};
-  E.buy(b, tok(A), 1, q, T0); const t = E.sell(b, A, q, T0, {pct: 100}); near(t.pnl, -0.0464, 0.001);
+  E.buy(b, tok(A), 1, q, T0); const t = E.sell(b, A, q, T0, {pct: 100}); near(t.pnl, -0.0483, 0.001);
 });
 test('pump.fun fee tiers fall as a coin grows', () => {
   const f = mc => E.poolFee({pad: 'pump.fun', supply: 1e9}, mc * 100 / 1e9, 100);
@@ -52,12 +52,18 @@ test('pump.fun fee tiers fall as a coin grows', () => {
 test('hard mode: one claim a day, fixed costs, no resets', () => {
   const b = E.newBook('hard', T0); assert.equal(b.cash, 0); E.claim(b, T0); assert.equal(b.cash, 1);
   assert.throws(() => E.claim(b, T0 + 100), /23h 59m/); E.claim(b, T0 + 86400); assert.equal(b.cash, 2);
-  E.settings(b, {fee_pct: 0, delay_s: 0, max_impact_pct: 30}); assert.deepEqual([b.settings.fee_pct, b.settings.delay_s, b.settings.max_impact_pct], [1, .8, 30]); assert.throws(() => E.reset(b, 10, T0), E.Reject);
+  E.settings(b, {fee_pct: 0, delay_s: 0, preset: {i: 0, b: {slip: 30, pri: 0, bribe: 0}}}); assert.deepEqual([b.settings.fee_pct, b.settings.delay_s, E.rules(b, 'b')], [1, .8, {slip: 30, pri: .001, bribe: .001}]); assert.throws(() => E.reset(b, 10, T0), E.Reject);
 });
 test('settings are checked', () => {
-  const b = E.newBook('practice', T0);
-  for (const s of [{fee_pct: 9}, {fee_pct: ''}, {buys: [1, 2, 3]}, {buys: [0, 1, 2, 3]}, {sells: [10, 20, 30, 101]}]) assert.throws(() => E.settings(b, s), E.Reject);
-  E.settings(b, {buys: ['0.2', '1', '2', '3']}); assert.deepEqual(b.settings.buys, [.2, 1, 2, 3]);
+  const b = E.newBook('practice', T0), was = JSON.stringify(b), eight = [1, 2, 3, 4, 5, 6, 7, 8];
+  for (const s of [{fee_pct: 9}, {fee_pct: ''}, {active: 3}, {preset: {i: 5}}, {preset: {i: 0, buys: [1, 2, 3]}}, {preset: {i: 0, buys: [0, ...eight.slice(1)]}}, {preset: {i: 0, sells: [...eight.slice(1), 101]}}, {fee_pct: 2, preset: {i: 0, b: {slip: 99}}}]) assert.throws(() => E.settings(b, s), E.Reject);
+  assert.equal(JSON.stringify(b), was);
+  E.settings(b, {active: 1, preset: {i: 1, buys: eight.map(String), s: {bribe: '0.01'}}}); assert.deepEqual([b.settings.presets[1].buys, E.rules(b, 's').bribe, b.settings.presets[0].buys[0]], [eight, .01, .1]);
+});
+test('a wallet from the first version keeps its settings', () => {
+  const b = E.newBook('practice', T0); b.settings = {priority_sol: .001, fee_pct: 2, max_impact_pct: 15, auto_tp_pct: 0, auto_sl_pct: 20, delay_s: 0, buys: [.2, .3, .4, .5], sells: [20, 40, 60, 100]}; E.upgrade(b);
+  assert.deepEqual([b.settings.fee_pct, b.settings.adv, b.settings.auto_sl_pct, b.settings.presets[0].buys.slice(0, 4)], [2, true, 20, [.2, .3, .4, .5]]); assert.equal(b.settings.buys, undefined);
+  E.buy(b, tok(A), 1, {px: .001, sol: 100, liq: 1e9}, T0); assert.equal(b.orders.length, 1); assert.deepEqual(E.upgrade(structuredClone(b)), b);
 });
 
 test('the coin is read from each site address', () => {

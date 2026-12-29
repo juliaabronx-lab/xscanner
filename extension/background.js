@@ -3,6 +3,7 @@
 import * as E from './lib/engine.js';
 import * as M from './lib/market.js';
 import './lib/fmt.js';
+const {TD} = globalThis;
 
 const KEEP_TRADES = 3000, store = chrome.storage.local, now = () => Date.now() / 1000, sleep = ms => new Promise(r => setTimeout(r, ms));
 const mem = {books: null, trades: null, done: new Map()};
@@ -14,7 +15,7 @@ async function open() {
   if (mem.books) return;
   const d = await store.get(['book_practice', 'book_hard', 'trades_practice', 'trades_hard']);
   const books = {}, trades = {};
-  for (const m of E.MODES) { books[m] = d['book_' + m] || E.newBook(m, now()); books[m].settings = {...structuredClone(E.DEFAULTS), ...books[m].settings}; trades[m] = d['trades_' + m] || [] }
+  for (const m of E.MODES) { books[m] = E.upgrade(d['book_' + m] || E.newBook(m, now())); trades[m] = d['trades_' + m] || [] }
   mem.trades = trades; mem.books = books;
 }
 /** Save first, then show it. If the disk refuses, nothing has happened. */
@@ -60,9 +61,9 @@ async function market(mode, tok, side, fill, seen) {
   if (wait) await sleep(wait * 1000);
   const q = await M.freshQuote(tok);
   return alone(async () => {
-    const b = copy(mode), t = fill(b, q), cap = b.settings.max_impact_pct;
+    const b = copy(mode), t = fill(b, q), cap = E.rules(b, side === 'buy' ? 'b' : 's').slip;
     const worse = seen ? (side === 'buy' ? t.fill / seen - 1 : 1 - t.fill / seen) * 100 : 0;
-    if (worse > cap) throw new E.Reject(`Not filled: the price moved ${worse.toFixed(1)}% against you before it landed, over your ${cap}% slippage limit.`);
+    if (worse > cap) throw new E.Reject(`Not filled: the price moved ${worse.toFixed(1)}% against you before it landed, over your ${cap}% slippage.`);
     if (seen) t.slip_pct = worse;
     await commit(mode, b, [t]);
     return {trade: t, book: view(mode)};
@@ -77,7 +78,7 @@ const OPS = {
     const mode = modeOf(m), mint = m.mint || null;
     await tick(mint ? [mint] : []);
     const q = mint && M.quote({mint});
-    return {book: view(mode), q, recent: mem.trades[mode].slice(-8), token: mint && m.info ? await M.token(mint) : null};
+    return {book: view(mode), q, sol_usd: M.solUsd(), recent: mem.trades[mode].slice(-8), token: mint && m.info ? await M.token(mint) : null};
   },
   buy: async m => { const mode = modeOf(m), t = await coin(m.mint); const seen = M.quote(t)?.px; return market(mode, t, 'buy', (b, q) => E.buy(b, t, m.sol, q, now()), seen) },
   sell: async m => {
@@ -106,17 +107,24 @@ const OPS = {
     return {book: view('practice')};
   }),
   trades: async m => ({rows: [...mem.trades[modeOf(m)]].reverse()}),
+  /** Our own font and card artwork, handed to the panel as text because a trading site can't load extension files itself. */
+  asset: async m => {
+    const file = {font: 'fonts/geist-latin.woff2', 1: 'art/1.webp', 2: 'art/2.webp', 3: 'art/3.webp'}[m.name]; if (!file) return null;
+    const a = new Uint8Array(await (await fetch(chrome.runtime.getURL(file))).arrayBuffer()); let s = '';
+    for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192));
+    return btoa(s);
+  },
   candles: m => M.candles(String(m.mint), +m.from, +m.to),
   portfolio: async m => { await chrome.tabs.create({url: chrome.runtime.getURL('portfolio.html') + (m.mode === 'hard' ? '#hard' : '')}); return {} },
-  export: async () => ({app: 'trenchdojo', v: 1, at: new Date().toISOString(), books: mem.books, trades: mem.trades}),
+  export: async () => ({app: 'larping', v: 1, at: new Date().toISOString(), books: mem.books, trades: mem.trades}),
   import: m => alone(async () => {
-    const d = m.data, ok = d?.app === 'trenchdojo' && d.v === 1 && E.MODES.every(k => {
+    const d = m.data, ok = ['larping', 'trenchdojo'].includes(d?.app) && d.v === 1 && E.MODES.every(k => {
       const b = d.books?.[k]; return b?.mode === k && Array.isArray(d.trades?.[k]) && Array.isArray(b.orders) && Array.isArray(b.closed) && b.positions && b.daily && b.settings
         && ['cash', 'reserved', 'funded', 'realized', 'fees', 'wins', 'losses', 'won', 'lost', 'peak', 'drawdown', 'held_s', 'ver', 'last_claim'].every(f => E.num(b[f]) !== null)
         && Object.values(b.positions).every(p => ['qty', 'cost', 'avg', 'bought', 'sold', 'opened'].every(f => E.num(p[f]) !== null));
     });
-    if (!ok) throw new E.Reject("That file isn't a TrenchDojo backup.");
-    for (const k of E.MODES) { mem.trades[k] = []; const b = d.books[k]; b.ver = Math.max(b.ver, mem.books[k].ver); await commit(k, b, d.trades[k]) }
+    if (!ok) throw new E.Reject(`That file isn't a ${TD.BRAND} backup.`);
+    for (const k of E.MODES) { mem.trades[k] = []; const b = E.upgrade(d.books[k]); b.ver = Math.max(b.ver, mem.books[k].ver); await commit(k, b, d.trades[k]) }
     return {};
   }),
 };

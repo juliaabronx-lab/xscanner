@@ -13,12 +13,28 @@ const MAX_POSITIONS = 40, MAX_ORDERS = 60, MAX_CLOSED = 300, MAX_DAYS = 400;
 const CURVE_SIDE_SOL = 30;            // SOL side assumed when a pool reports no liquidity (a new pump.fun curve starts near this)
 const DUST = 1e-9;
 
-export const DEFAULTS = {priority_sol: 0.001, fee_pct: 1, max_impact_pct: 15, auto_tp_pct: 0, auto_sl_pct: 0, delay_s: 0.8,
-  buys: [0.1, 0.25, 0.5, 1], sells: [25, 50, 75, 100]};
+const side = (slip, pri) => ({slip, pri, bribe: pri});
+const preset = (slip, pri) => ({buys: [0.1, 0.25, 0.5, 1, 2, 3, 5, 10], sells: [10, 25, 50, 100, 5, 15, 75, 90], b: side(slip, pri), s: side(slip, pri)});
+/** Three presets, each with its own buttons and its own slippage, priority fee and bribe for buys (b) and sells (s). */
+export const DEFAULTS = {fee_pct: 1, delay_s: 0.8, adv: false, auto_tp_pct: 100, auto_sl_pct: 30, active: 0, presets: [preset(20, 0.001), preset(30, 0.003), preset(40, 0.005)]};
 // Hard mode keeps the costs fixed, so results there are comparable.
-const LOCKED_IN_HARD = ['priority_sol', 'fee_pct', 'delay_s'];
-const RANGES = {priority_sol: [0, 0.1, 'Priority fee'], fee_pct: [0, 5, 'Site fee'], max_impact_pct: [0.5, 90, 'Slippage limit'],
-  auto_tp_pct: [0, 100000, 'Auto take profit'], auto_sl_pct: [0, 95, 'Auto stop loss'], delay_s: [0, 5, 'Landing time']};
+const LOCKED_IN_HARD = ['fee_pct', 'delay_s'], HARD_TIP = 0.001;
+const RANGES = {fee_pct: [0, 5, 'Site fee'], auto_tp_pct: [0, 100000, 'Take profit'], auto_sl_pct: [0, 95, 'Stop loss'], delay_s: [0, 5, 'Landing time']};
+const SIDE_RANGES = {slip: [0.5, 90, 'Slippage'], pri: [0, 0.1, 'Priority fee'], bribe: [0, 0.1, 'Bribe']};
+/** The costs in force for a buy ('b') or a sell ('s'). */
+export function rules(book, k) {
+  const r = book.settings.presets[book.settings.active][k];
+  return book.mode === 'hard' ? {slip: r.slip, pri: HARD_TIP, bribe: HARD_TIP} : r;
+}
+/** Bring a book saved by an earlier version up to date. */
+export function upgrade(book) {
+  const o = book.settings || {}, d = clone(DEFAULTS), s = book.settings = {...d, ...Object.fromEntries(Object.keys(d).filter(k => k in o).map(k => [k, o[k]]))};
+  if (!o.presets && o.buys) {
+    s.adv = o.auto_tp_pct > 0 || o.auto_sl_pct > 0; if (!s.adv) { s.auto_tp_pct = d.auto_tp_pct; s.auto_sl_pct = d.auto_sl_pct }
+    s.presets[0].buys.splice(0, 4, ...o.buys); s.presets[0].sells.splice(0, 4, ...o.sells);
+  }
+  return book;
+}
 
 /** A clear reason, safe to show to the person. */
 export class Reject extends Error {}
@@ -47,6 +63,9 @@ export function poolFee(tok, px, sol) {
   return PUMP.at(-1)[1];
 }
 
+/** The calendar day of a moment, in this computer's own time zone. */
+export function dayOf(t) { const d = new Date(t * 1000), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
+
 export function newBook(mode, now, start = START_SOL) {
   const cash = mode === 'practice' ? start : 0;
   return {v: 1, ver: 1, mode, epoch: 0, cash, reserved: 0, funded: cash, realized: 0, fees: 0, wins: 0, losses: 0, won: 0, lost: 0, peak: 0,
@@ -55,26 +74,26 @@ export function newBook(mode, now, start = START_SOL) {
 
 const checkQuote = q => { if (!q || !(q.px > 0) || !(q.sol > 0)) no('There is no live price for this coin right now. Try again in a moment.') };
 const sideUsd = q => q.liq > 0 ? q.liq / 2 : CURVE_SIDE_SOL * q.sol;
-function costs(book, sol, q) {
-  const s = book.settings, pri = Math.min(s.priority_sol, sol);
-  return [pri, (sol - pri) * (s.fee_pct + (q.pool || 0)) / 100];
+function costs(book, sol, q, k) {
+  const r = rules(book, k), pri = Math.min(r.pri + r.bribe, sol);
+  return [pri, (sol - pri) * (book.settings.fee_pct + (q.pool || 0)) / 100];
 }
 
 export function previewBuy(book, sol, q) {
   checkQuote(q);
-  const [pri, fee] = costs(book, sol, q), usd = (sol - pri - fee) * q.sol;
+  const [pri, fee] = costs(book, sol, q, 'b'), usd = (sol - pri - fee) * q.sol;
   if (usd <= 0) no('That amount is smaller than the fees.');
   const impact = usd / sideUsd(q), fill = q.px * (1 + impact);
   return {qty: usd / fill, fill, impact_pct: impact * 100, fees: pri + fee};
 }
 export function previewSell(book, qty, q) {
   checkQuote(q);
-  const fill = q.px / (1 + qty * q.px / sideUsd(q)), gross = qty * fill / q.sol, [pri, fee] = costs(book, gross, q);
+  const fill = q.px / (1 + qty * q.px / sideUsd(q)), gross = qty * fill / q.sol, [pri, fee] = costs(book, gross, q, 's');
   return {sol: gross - pri - fee, gross, fill, impact_pct: (1 - fill / q.px) * 100, fees: pri + fee};
 }
-function tooMuchImpact(book, pct) {
-  const cap = book.settings.max_impact_pct;
-  if (pct > cap) no(`This trade would move the price ${pct.toFixed(1)}%, over your ${cap}% slippage limit. Use a smaller size, or raise the limit in settings.`);
+function tooMuchImpact(book, pct, k) {
+  const cap = rules(book, k).slip;
+  if (pct > cap) no(`This trade would move the price ${pct.toFixed(1)}%, over your ${cap}% slippage. Use a smaller size, or raise your slippage.`);
 }
 const trade = (book, side, kind, tok, now, x) => ({id: uid(), ts: Math.floor(now), epoch: book.epoch, side, kind, mint: tok.mint, symbol: tok.symbol || '?',
   ...Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'number' ? r12(v) : v]))});
@@ -86,7 +105,7 @@ export function buy(book, tok, sol, q, now, {kind = 'market', funded = false} = 
   let pos = book.positions[tok.mint];
   if (!pos && Object.keys(book.positions).length >= MAX_POSITIONS) no(`You can hold ${MAX_POSITIONS} coins at once. Close one first.`);
   const p = previewBuy(book, sol, q);
-  tooMuchImpact(book, p.impact_pct);
+  tooMuchImpact(book, p.impact_pct, 'b');
   if (funded) book.reserved = r12(Math.max(0, book.reserved - sol)); else book.cash = r12(Math.max(0, book.cash - sol));
   pos ??= book.positions[tok.mint] = {...pick(tok), qty: 0, cost: 0, avg: 0, bought: 0, sold: 0, opened: Math.floor(now)};
   const paid = sol * q.sol / p.qty;                    // entry price including fees, so break-even is really break-even
@@ -108,12 +127,12 @@ export function sell(book, mint, q, now, {pct = null, qty = null, kind = 'market
   qty = Math.min(qty, pos.qty);
   if (pos.qty - qty <= pos.qty * 1e-9) qty = pos.qty;
   const p = previewSell(book, qty, q);
-  if (kind === 'market') tooMuchImpact(book, p.impact_pct);
+  if (kind === 'market') tooMuchImpact(book, p.impact_pct, 's');
   const share = qty / pos.qty, cost = pos.cost * share, pnl = p.sol - cost;
   pos.qty = r12(pos.qty - qty); pos.cost = r12(pos.cost - cost); pos.sold = r12(pos.sold + p.sol);
   book.cash = r12(book.cash + p.sol); book.fees = r12(book.fees + p.fees); book.realized = r12(book.realized + pnl);
   book.peak = Math.max(book.peak, book.realized); book.drawdown = r12(Math.max(book.drawdown, book.peak - book.realized));
-  const day = new Date(now * 1000).toISOString().slice(0, 10);
+  const day = dayOf(now);
   book.daily[day] = r12((book.daily[day] || 0) + pnl);
   for (const old of Object.keys(book.daily).sort().slice(0, -MAX_DAYS)) delete book.daily[old];
   const t = trade(book, 'sell', kind, pos, now, {qty, sol: p.sol, px: q.px, fill: p.fill, impact_pct: p.impact_pct, fees: p.fees, sol_usd: q.sol,
@@ -142,7 +161,7 @@ function autoExits(book, pos, now) {
   const s = book.settings;
   book.orders = book.orders.filter(o => !(o.auto && o.mint === pos.mint));
   for (const [type, pct, px] of [['tp', s.auto_tp_pct, pos.avg * (1 + s.auto_tp_pct / 100)], ['sl', s.auto_sl_pct, pos.avg * (1 - s.auto_sl_pct / 100)]])
-    if (pct > 0 && book.orders.length < MAX_ORDERS) book.orders.push(order('sell', type, pos, now, {px: r12(px), pct: 100, qty: null, auto: true}));
+    if (s.adv && pct > 0 && book.orders.length < MAX_ORDERS) book.orders.push(order('sell', type, pos, now, {px: r12(px), pct: 100, qty: null, auto: true}));
 }
 
 /** req: {side, type, px | trail_pct, sol | pct}. Buys reserve their SOL; sells may overlap (a stop and a target). */
@@ -211,21 +230,23 @@ export function runOrders(book, quotes, now) {
 
 // ---------------------------------------------------------------- account
 
+const inRange = (v, [lo, hi, label]) => { const n = num(v); if (n === null || n < lo || n > hi) no(`${label} must be between ${lo} and ${hi.toLocaleString('en-US')}.`); return n };
+/** raw: any of the plain settings, plus {preset: {i, buys, sells, b, s}} to change one preset. Nothing changes if any value is wrong. */
 export function settings(book, raw) {
-  const clean = {};
-  for (const [k, [lo, hi, label]] of Object.entries(RANGES)) {
-    if (!(k in raw) || (book.mode === 'hard' && LOCKED_IN_HARD.includes(k))) continue;
-    const v = num(raw[k]);
-    if (v === null || v < lo || v > hi) no(`${label} must be between ${lo} and ${hi}.`);
-    clean[k] = v;
+  const s = clone(book.settings), hard = book.mode === 'hard';
+  for (const [k, r] of Object.entries(RANGES)) if (k in raw && !(hard && LOCKED_IN_HARD.includes(k))) s[k] = inRange(raw[k], r);
+  if ('adv' in raw) s.adv = !!raw.adv;
+  if ('active' in raw) { if (![0, 1, 2].includes(raw.active)) no('Choose preset 1, 2 or 3.'); s.active = raw.active }
+  const p = raw.preset;
+  if (p) {
+    const t = s.presets[p.i]; if (!t) no('Choose preset 1, 2 or 3.');
+    for (const [k, lo, hi, label] of [['buys', MIN_TRADE, 10000, 'Buy amounts'], ['sells', 1, 100, 'Sell amounts']]) if (p[k]) {
+      if (!Array.isArray(p[k]) || p[k].length !== 8) no(`${label} need eight values.`);
+      t[k] = p[k].map(v => inRange(v, [lo, hi, label]));
+    }
+    for (const k of ['b', 's']) for (const [f, r] of Object.entries(SIDE_RANGES)) if (p[k] && f in p[k] && !(hard && f !== 'slip')) t[k][f] = inRange(p[k][f], r);
   }
-  for (const [k, lo, hi, label] of [['buys', MIN_TRADE, 10000, 'buy'], ['sells', 1, 100, 'sell']]) {
-    if (!(k in raw)) continue;
-    const vals = Array.isArray(raw[k]) ? raw[k].map(num) : [];
-    if (vals.length !== 4 || vals.some(v => v === null || v < lo || v > hi)) no(`Quick ${label} buttons need four values between ${lo} and ${hi}.`);
-    clean[k] = vals;
-  }
-  Object.assign(book.settings, clean);
+  book.settings = s;
 }
 
 export function reset(book, start, now) {
