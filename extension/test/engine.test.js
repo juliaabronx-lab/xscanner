@@ -19,7 +19,7 @@ test('same results as the Python rules over random trading', () => {
     ops.push(r < .3 ? ['buy', m, q, +(rnd() * 2).toFixed(3)] : r < .5 ? ['sell', m, q, Math.ceil(rnd() * 100)] : r < .62 ? ['place', m, q, {side: 'buy', type: 'limit', px: q.px * (.6 + rnd() * .8), sol: +(rnd()).toFixed(3)}]
       : r < .8 ? ['place', m, q, {side: 'sell', type: ['tp', 'sl', 'trail'][Math.floor(rnd() * 3)], px: q.px * (.6 + rnd()), trail_pct: 5 + rnd() * 40, pct: Math.ceil(rnd() * 100)}] : r < .83 ? ['cancel', m, q, rnd()] : ['run', m, q, 0]);
   }
-  const b = E.newBook('practice', T0, 25); Object.assign(b.settings, {adv: true, auto_tp_pct: 60, auto_sl_pct: 25}); for (const k of ['b', 's']) b.settings.presets[0][k] = {slip: 15, pri: 0.001, bribe: 0}; const out = [];
+  const b = E.newBook('practice', T0, 25); Object.assign(b.settings, {adv: false}); for (const k of ['b', 's']) b.settings.presets[0][k] = {slip: 15, pri: 0.001, bribe: 0}; const out = [];
   ops.forEach(([op, m, q, x], i) => {
     const now = T0 + i * 1800; let r = 'ok';
     try {
@@ -43,6 +43,22 @@ test('money is never created: balance equals start plus closed profit', () => {
 test('pool fees make a flat round trip cost what it costs for real', () => {
   const b = E.newBook('practice', T0), q = {px: .00004, sol: 100, liq: 1e9, pool: 1.25};
   E.buy(b, tok(A), 1, q, T0); const t = E.sell(b, A, q, T0, {pct: 100}); near(t.pnl, -0.0483, 0.001);
+});
+test('PnL before fees follows the price, and automatic exits sit where the chart shows them', () => {
+  const b = E.newBook('practice', T0), q = {px: .001, sol: 100, liq: 1e9, pool: 1}; Object.assign(b.settings, {adv: true, auto_tp_pct: 50, auto_sl_pct: 20});
+  E.buy(b, tok(A), 1, q, T0); near(b.orders[0].px, .0015); near(b.orders[1].px, .0008); const up = {...q, px: .00103};
+  let v = E.view(b, {[A]: up}); near(TD.pnlPct(TD.book(v).positions[0]), 3, .001); assert.ok(TD.pnlPct(v.positions[0]) < 1);
+  E.sell(b, A, up, T0, {pct: 50}); near(TD.pnlPct(TD.book(E.view(b, {[A]: up})).positions[0]), 3, .001); const t = E.sell(b, A, up, T0, {pct: 100}); near(t.gross_pct, 3, .001); near(TD.book(E.view(b, {})).closed[0].pnl_pct, 3, .001);
+  near(b.cash, 10 + b.realized, 1e-9);
+});
+test('bigger tips land faster', () => {
+  const b = E.newBook('practice', T0), at = v => { E.settings(b, {preset: {i: 0, b: {pri: v / 2, bribe: v / 2}}}); return E.landing(b, 'b') };
+  assert.deepEqual([at(.002), at(.02), at(.0002), at(0)], [.8, .3, 2.5, 3]); E.settings(b, {auto_delay: false, delay_s: 1.5}); assert.equal(E.landing(b, 'b'), 1.5);
+});
+test('a deposit adds money without changing profit', () => { const b = E.newBook('practice', T0); E.deposit(b, 5); assert.deepEqual([b.cash, b.funded], [15, 15]); assert.throws(() => E.deposit(b, -1), E.Reject); assert.throws(() => E.deposit(E.newBook('hard', T0), 1), E.Reject) });
+test('prices in tab titles', () => {
+  const f = TDSites.shown; const a = f('TWO $382K | Pump'); assert.deepEqual([a.v, a.lo, a.hi], [382000, 381500, 382500]); near(f('x $4.25M · Axiom').v, 4.25e6); near(f('CAT $0.0₃39 GMGN').v, .00039, 1e-9); near(f('CAT $1,234.5').v, 1234.5); assert.equal(f('Axiom'), null); assert.equal(f('$PEPE to $5coin'), null);
+  assert.equal(TDSites.find(`https://trade.padre.gg/trade/solana/${A}`).key, A); for (const s of ['Axiom', 'GMGN', 'Pump.fun', 'Terminal']) assert.equal(TDSites.find(TDSites.link(s, A)).key, A);
 });
 test('pump.fun fee tiers fall as a coin grows', () => {
   const f = mc => E.poolFee({pad: 'pump.fun', supply: 1e9}, mc * 100 / 1e9, 100);

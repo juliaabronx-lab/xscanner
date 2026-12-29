@@ -1,9 +1,10 @@
 # Larping extension
 
-Paper trading on top of Axiom, GMGN and Pump.fun, with live prices and play money. No server, wallet or sign-up.
+Paper trading on top of Axiom, GMGN, Pump.fun and Terminal, with live prices and play money. No server, wallet or sign-up.
 
 - `background.js` is the only place that changes a balance. It runs one action at a time and saves before it answers.
 - `lib/engine.js` holds the trading rules, the twin of `desk/engine.py`. `lib/market.js` gets prices. `lib/curve.js` proves which coin an Axiom link belongs to.
+- `bridge.js` runs in the page itself, to read the last price from the site's TradingView chart and draw your trades on it.
 - `lib/sites.js` reads the coin from the page address. Nothing depends on a site's layout.
 - `lib/theme.js` is the look and `lib/cards.js` the PnL card, share window and calendar, shared by both screens. `art/` holds our own card backgrounds.
 - The name is set in `lib/fmt.js` (`BRAND`) and `manifest.json`, the logo in `lib/fmt.js` (`LOGO`) and `icons/`.
@@ -13,4 +14,8 @@ Paper trading on top of Axiom, GMGN and Pump.fun, with live prices and play mone
 **Test:** `node --test extension/test/engine.test.js` (needs `python3`).
 **Package:** `sh extension/pack.sh out.zip`.
 
-A fill waits for the landing time, takes a new price, and adds price impact from the pool's liquidity, the site fee, the pool's own fee, the priority fee and the bribe. It fails if the price moves past the slippage limit. Pump.fun pool fees follow its published tiers approximately. Orders are checked every 1.5 seconds with a trading page open and every 30 seconds otherwise, and only while the browser is running.
+The panel follows the price the open page shows, from its chart or its tab title, as long as it agrees with Jupiter within 50%. Without one it uses Jupiter, about 1.5 seconds old. DexScreener is a last resort because it can trail a fast coin.
+
+A coin's PnL follows the price, before fees, unless "Count fees in PnL" is on. The balance, calendar and totals always include fees.
+
+A fill waits for the landing time (shorter with bigger tips), takes a new price, and adds price impact from the pool's liquidity, the site fee, the pool's own fee, the priority fee and the bribe. It fails if the price moves past the slippage limit. Pump.fun pool fees follow its published tiers approximately. Orders are checked every 1.5 seconds with a trading page open and every 30 seconds otherwise, and only while the browser is running.

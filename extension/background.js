@@ -57,7 +57,7 @@ async function tick(extra = []) {
 
 /** Place a market trade the way a real one lands: a short wait, a new price, and a slippage limit that can fail it. */
 async function market(mode, tok, side, fill, seen) {
-  const wait = mem.books[mode].settings.delay_s;
+  const wait = E.landing(mem.books[mode], side === 'buy' ? 'b' : 's');
   if (wait) await sleep(wait * 1000);
   const q = await M.freshQuote(tok);
   return alone(async () => {
@@ -100,6 +100,11 @@ const OPS = {
   },
   cancel: m => change(modeOf(m), b => { E.cancel(b, m.id) }),
   settings: m => change(modeOf(m), b => { E.settings(b, m.settings || {}) }),
+  /** The open coin page showed this price. */
+  tick: async m => { const mint = String(m.mint), ok = M.saw(mint, m.px); if (ok && E.MODES.some(k => mem.books[k].orders.some(o => o.mint === mint))) await runOrders(); return {ok} },
+  /** What to draw on the site's chart for one coin. */
+  marks: async m => { const b = mem.books[modeOf(m)]; return {trades: mem.trades[modeOf(m)].filter(t => t.mint === m.mint && t.epoch === b.epoch).slice(-80).map(t => ({t: t.ts, side: t.side, px: t.fill, sol: t.sol, usd: t.sol_usd, pct: t.pnl_pct}))} },
+  deposit: m => change(modeOf(m), b => { E.deposit(b, m.sol) }),
   claim: m => change(modeOf(m), b => { E.claim(b, now()) }),
   reset: m => alone(async () => {
     const b = E.reset(copy('practice'), m.sol, now()), keep = mem.trades.practice; mem.trades.practice = [];

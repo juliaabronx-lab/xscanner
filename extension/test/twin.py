@@ -6,7 +6,7 @@ spec = importlib.util.spec_from_file_location("engine", os.path.join(sys.path[0]
 E = importlib.util.module_from_spec(spec); spec.loader.exec_module(E)
 T0, out = 1_800_000_000, []
 A, B = "9cmXfuC26anZtH9AUWVzpUxU1UJ7PPogYxftYTepump", "BZZQEGic41EBG1KFERV2jz3H6nYmZnWP8Qo9gqGcpump"
-b = E.new_book(E.PRACTICE, T0, 25.0); b["settings"].update(auto_tp_pct=60.0, auto_sl_pct=25.0)
+b = E.new_book(E.PRACTICE, T0, 25.0); b["settings"].update(auto_tp_pct=0, auto_sl_pct=0)
 for i, (op, m, q, x) in enumerate(json.load(sys.stdin)):
     now, r, tok, q = T0 + i * 1800, "ok", {"mint": m, "symbol": m[:4], "name": "x", "icon": "", "supply": 1e9}, E.Quote(q["px"], q["sol"], q["liq"])
     try:

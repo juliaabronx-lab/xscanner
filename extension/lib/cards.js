@@ -17,14 +17,14 @@
     return w;
   }
   /** card: {title, note, pnl, rows: [[label, SOL amount | {text}, colour]]}. Amounts are paper SOL. */
-  async function draw(cv, card, {unit, rate, look}) {
+  async function draw(cv, card, {unit, rate, look, tag = TAG}) {
     const l = {...LOOK, ...look}, bg = await bitmap(l.bg) || await bitmap('1'); await document.fonts.load('500 40px ' + FONT).catch(() => {});
     if (cv.width !== W) { cv.width = W; cv.height = H } const x = cv.getContext('2d'); x.fillStyle = '#05060b'; x.fillRect(0, 0, W, H); if (bg) x.drawImage(bg, 0, 0, W, H);
     const wt = l.bold ? 700 : 500, usd = unit === 'usd' && rate, f = (w, s) => { x.font = `${w} ${s}px ${FONT}` }, val = (v, plus) => usd ? TD.bucks(v * rate, plus) : amt(v, plus);
     x.textBaseline = 'alphabetic'; x.fillStyle = l.text;
     // our mark, and the name with "Paper" beside it, so a card can never pass for a real trade
     x.save(); x.translate(92, 88); x.rotate(Math.PI / 4); x.fillStyle = l.text; x.beginPath(); x.moveTo(0, -46); x.lineTo(10, -34); x.lineTo(10, 10); x.lineTo(-10, 10); x.lineTo(-10, -34); x.fill(); x.fillRect(-24, 14, 48, 10); x.fillRect(-5.5, 27, 11, 17); x.restore();
-    f(500, 38); const tw = x.measureText(TAG).width; x.fillStyle = l.text; x.fillText(TAG, W - 54 - tw, 108); f(500, 58); const nw = x.measureText(BRAND.toUpperCase()).width; x.fillText(BRAND.toUpperCase(), W - 62 - tw - nw, 108);
+    f(500, 38); const tw = x.measureText(tag).width; x.fillStyle = l.text; x.fillText(tag, W - 54 - tw, 108); f(500, 58); const nw = x.measureText(BRAND.toUpperCase()).width; x.fillText(BRAND.toUpperCase(), W - 62 - tw - nw, 108);
     f(500, 58); x.fillText(card.title, 62, 226, 600); if (card.note) { f(500, 30); x.fillText(card.note, 90 + Math.min(600, (f(500, 58), x.measureText(card.title).width)), 224) }
     const good = card.pnl >= 0, c = good ? l.up : l.down, big = val(card.pnl, true); f(wt, 84); const mk = usd ? 0 : 88, bw = Math.max(555, x.measureText(big).width + mk + 56);
     if (l.box) { x.fillStyle = c; x.fillRect(60, 254, bw, 114) } x.fillStyle = l.box ? l.ink : c; if (!usd) solMark(x, 86, 284, 54, x.fillStyle); x.fillText(big, 86 + mk, 341);
@@ -67,7 +67,7 @@
     const paint = async () => {
       el.querySelector('[data-a=unit]').innerHTML = ICON.swap + (ui.unit === 'usd' ? 'USD' : 'SOL'); el.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === k)); el.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === ui.card.bg));
       for (const i of el.querySelectorAll('[data-k]')) if (i.type === 'checkbox') i.checked = ui.card[i.dataset.k]; else if (i !== el.getRootNode().activeElement) i.value = ui.card[i.dataset.k];
-      await draw(cv, make(k), {unit: ui.unit, rate: ctx.rate(), look: ui.card});
+      await draw(cv, make(k), {unit: ui.unit, rate: ctx.rate(), look: ui.card, tag: ctx.tag()});
     };
     const thumbs = async () => {
       const n = ++bgUp, keys = ['1', '2', '3', 'mine'], bits = await Promise.all(keys.map(bitmap)); if (n !== bgUp) return; const box = el.querySelector('.bgs');

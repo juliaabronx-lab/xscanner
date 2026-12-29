@@ -5,11 +5,12 @@
     BRAND: 'Larping', TAG: 'Paper',          // the name shown everywhere; manifest.json holds the store name
     LOGO: (n = 20) => `<svg class="logo" width="${n}" height="${n}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#526fff"/><g transform="rotate(45 16 16)" fill="#fff"><path d="M16 1.5l3 3.6V18h-6V5.1z"/><path d="M9 19.2h14v3H9z"/><path d="M14.4 23.2h3.2v4.6h-3.2z"/></g></svg>`,
     ICON: Object.fromEntries(Object.entries({
-      pen: 'M10.5 3l2.5 2.5L6 12.5l-3 .5.5-3zM9 14h5', ok: 'M3 8.5l3.2 3.2L13 4.5', gear: 'M8 1.8l5.3 3.1v6.2L8 14.2l-5.3-3.1V4.9zM8 6a2 2 0 100 4 2 2 0 000-4z', x: 'M4 4l8 8M12 4l-8 8', min: 'M4 8h8', open: 'M4 10l4-4 4 4', up: 'M8 10.5V2.5M5 5l3-3 3 3M3 10v3.5h10V10',
+      pen: 'M10.5 3l2.5 2.5L6 12.5l-3 .5.5-3zM9 14h5', ok: 'M3 8.5l3.2 3.2L13 4.5', gear: 'M8 1.8l5.3 3.1v6.2L8 14.2l-5.3-3.1V4.9zM8 6a2 2 0 100 4 2 2 0 000-4z', x: 'M4 4l8 8M12 4l-8 8', min: 'M4 8h8', open: 'M4 10l4-4 4 4', more: 'M4 6l4 4 4-4M4 2.5h8', less: 'M4 10l4-4 4 4M4 13.5h8', panel: 'M2.5 3h11v10h-11zM5 6h6M5 9h6', up: 'M8 10.5V2.5M5 5l3-3 3 3M3 10v3.5h10V10',
       cal: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v2.5M10.5 2v2.5', swap: 'M5 13V3M2.8 5.2L5 3l2.2 2.2M11 3v10M8.8 10.8L11 13l2.2-2.2', card: 'M2 3.5h12v9H2zM4.5 9.5l2-2.5 2 1.5 3-3', down: 'M8 2.5v8M5 7.8l3 3 3-3M3 13.5h10', copy: 'M5.5 5.5h7.5v8H5.5zM3 10.5v-8h7.5', left: 'M10 3.5L5.5 8l4.5 4.5', right: 'M6 3.5L10.5 8 6 12.5',
       slip: 'M3 13h10M4 4l3 5M8.5 3l1 5M12 6l-2 3', gas: 'M3 13.5V3h6v10.5M2 13.5h8M4.8 5.5h2.4M9 7h2v4.5a1.2 1.2 0 002.4 0V6L11.5 4', coin: 'M2.5 6.5a5.5 2.5 0 0011 0 5.5 2.5 0 00-11 0v3a5.5 2.5 0 0011 0v-3', clock: 'M8 2.2a5.8 5.8 0 100 11.6A5.8 5.8 0 008 2.2zM8 5v3.2l2 1.3', bolt: 'M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z', list: 'M3 4h10M3 8h10M3 12h6', wallet: 'M2.5 4.5h11v8.5h-11zM2.5 4.5L10 2.5v2M10.5 8.8h1', brush: 'M3 3h8v3.5H3zM11 4.5h2V8H8v2M7 10h2v4H7z',
     }).map(([k, d]) => [k, `<svg class="i" viewBox="0 0 16 16" fill="${k === 'bolt' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`])),
-    SOLM: '<svg class="sm" viewBox="0 0 16 13" aria-label="SOL"><defs><linearGradient id="lpsol" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#9945ff"/><stop offset="1" stop-color="#19fb9b"/></linearGradient></defs><path fill="url(#lpsol)" d="M3 0h13l-3 3H0zM0 5h13l3 3H3zM3 10h13l-3 3H0z"/></svg>',
+    DEFS: '<svg width="0" height="0" aria-hidden="true"><defs><linearGradient id="lpsol" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#9945ff"/><stop offset="1" stop-color="#19fb9b"/></linearGradient></defs></svg>',       // the SOL colours, put once on each screen
+    SOLM: '<svg class="sm" viewBox="0 0 16 13" aria-label="SOL"><path fill="url(#lpsol)" d="M3 0h13l-3 3H0zM0 5h13l3 3H3zM3 10h13l-3 3H0z"/></svg>',
     KIND: {market: 'Market', limit: 'Limit', tp: 'Take profit', sl: 'Stop loss', trail: 'Trailing stop'},
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]),
     price(v) {
@@ -51,10 +52,13 @@
     ago: s => s < 60 ? Math.max(0, s | 0) + 's' : s < 3600 ? (s / 60 | 0) + 'm' : s < 86400 ? (s / 3600 | 0) + 'h' : (s / 86400 | 0) + 'd',
     now: () => Date.now() / 1000,
     cap: (px, supply) => supply ? T.usd(px * supply) : T.price(px),
+    fees: false,      // whether a coin's PnL counts fees; the balance always does
+    /** Positions the way the person wants PnL shown: following the price like trading sites do, or with every fee taken off. */
+    book: b => T.fees ? b : {...b, positions: b.positions.map(p => p.gb == null || p.value == null ? p : {...p, bought: p.gb, sold: p.gs, pnl: p.value + p.gs - p.gb}), closed: b.closed.map(c => c.gb == null ? c : {...c, bought: c.gb, sold: c.gs, pnl: c.gs - c.gb, pnl_pct: c.gb ? (c.gs / c.gb - 1) * 100 : 0})},
     pnlPct: p => p.pnl == null || !p.bought ? null : p.pnl / p.bought * 100,
     orderText: o => o.side === 'buy' ? `Buy ${T.sol(o.sol)} SOL` : `${T.KIND[o.type]}, sell ${o.pct >= 100 ? 'all' : +o.pct.toFixed(1) + '%'}`,
     orderAt: o => T.cap(o.px, o.supply) + (o.type === 'trail' ? ` (${o.trail_pct}% below high)` : ''),
-    fillText: t => (t.kind === 'market' ? '' : T.KIND[t.kind] + ': ') + (t.side === 'buy' ? `Bought ${T.qty(t.qty)} ${t.symbol} for ${T.sol(t.sol)} SOL` : `Sold ${t.symbol} for ${T.sol(t.sol)} SOL (${T.pct(t.pnl_pct)})`),
+    fillText: t => (t.kind === 'market' ? '' : T.KIND[t.kind] + ': ') + (t.side === 'buy' ? `Bought ${T.qty(t.qty)} ${t.symbol} for ${T.sol(t.sol)} SOL` : `Sold ${t.symbol} for ${T.sol(t.sol)} SOL (${T.pct(T.fees ? t.pnl_pct : t.gross_pct ?? t.pnl_pct)})`),
     /** Ask the background worker. Rejects with a sentence that can be shown as is. */
     async ask(op, body = {}) {
       let r;

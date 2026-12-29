@@ -16,14 +16,23 @@ async function get(url) {
   return r.json();
 }
 
+/* Each coin keeps two numbers. `feed` is the price service's last answer. `px` is what we trade at: the price the open coin
+   page itself shows when there is a recent one, and the feed otherwise. */
 export function put(mint, p, liq, t) {
   p = num(p); liq = num(liq);
   if (!(p > 0)) return;
   const old = px.get(mint);
   // One reading 3x away from the last is often a bad tick. Wait for a second one before stops and fills can see it.
-  if (old && t - old.t < 10 && !(p > old.px / 3 && p < old.px * 3) && !old.odd) { old.odd = true; return }
-  px.set(mint, {px: p, liq: liq > 0 ? liq : old?.liq ?? null, t});
+  if (old && t - old.feedT < 10 && !(p > old.feed / 3 && p < old.feed * 3) && !old.odd) { old.odd = true; return }
+  const seen = old && t - old.seenT < 3;
+  px.set(mint, {feed: p, feedT: t, px: seen ? old.px : p, t: seen ? old.t : t, seenT: old?.seenT || 0, liq: liq > 0 ? liq : old?.liq ?? null});
   if (px.size > 1000) for (const k of [...px.keys()].slice(0, 300)) if (k !== SOL) px.delete(k);
+}
+/** A price read from the coin's own page. Believed only while it stays close to a recent answer from the price service. */
+export function saw(mint, p) {
+  const r = px.get(mint), t = now(); p = num(p);
+  if (!r || !(p > 0) || t - r.feedT > 20 || p > r.feed * 1.5 || p < r.feed / 1.5) return false;
+  r.px = p; r.t = r.seenT = t; return true;
 }
 
 async function dexPrices(mints) {
@@ -42,16 +51,19 @@ async function load(mints) {
       if (now() < pausedUntil) throw new Error('paused');
       const d = await get(`${JUP}/price/v3?ids=${part.join(',')}`), t = now();
       for (const m of part) if (d?.[m]) put(m, d[m].usdPrice, d[m].liquidity, t);
-    } catch { /* the backup below fills the gap */ }
-    const missing = part.filter(m => now() - (px.get(m)?.t || 0) > 5);
+    } catch { /* the backups below fill the gap */ }
+    // DexScreener can trail a fast coin by a minute, so it is asked only when nothing better has answered for a while.
+    const old = s => part.filter(m => now() - (px.get(m)?.feedT || 0) > s);
+    await Promise.all(old(4).filter(m => m !== SOL).slice(0, 3).map(async m => { const c = (await get(`https://datapi.jup.ag/v2/charts/${m}?interval=1_SECOND&to=${Date.now() + 2000}&candles=2&type=price`).catch(() => null))?.candles?.at(-1); if (c && now() - c.time < 30) put(m, c.close, null, now()) }));
+    const missing = old(12);
     if (missing.length) await dexPrices(missing);
   }
 }
 /** Bring these coins (and SOL) to at most `age` seconds old. Callers share one request at a time. */
-export async function refresh(mints, age = 1.8) {
+export async function refresh(mints, age = 1.4) {
   while (running) await running;
-  const need = [...new Set([SOL, ...mints])].filter(m => MINT.test(m) && now() - (px.get(m)?.t || 0) > age);
-  if (!need.length || need.every(m => m === SOL && now() - (px.get(m)?.t || 0) < 10)) return;
+  const need = [...new Set([SOL, ...mints])].filter(m => MINT.test(m) && now() - (px.get(m)?.feedT || 0) > age);
+  if (!need.length || need.every(m => m === SOL && now() - (px.get(m)?.feedT || 0) < 10)) return;
   running = load(need).finally(() => { running = null });
   await running;
 }
@@ -59,7 +71,7 @@ export async function refresh(mints, age = 1.8) {
 export function quote(tok, maxAge = MAX_AGE) {
   const r = px.get(tok.mint), s = px.get(SOL);
   if (!r || !s || now() - r.t > maxAge || now() - s.t > 120) return null;
-  return {px: r.px, sol: s.px, liq: r.liq, t: r.t, pool: poolFee({...tok, ...(info.get(tok.mint)?.tok || {})}, r.px, s.px)};
+  return {px: r.px, feed: r.feed, sol: s.px, liq: r.liq, t: r.t, pool: poolFee({...tok, ...(info.get(tok.mint)?.tok || {})}, r.px, s.px)};
 }
 export const solUsd = () => px.get(SOL)?.px ?? null;
 /** A price for a fill: fetched right now, never remembered. */

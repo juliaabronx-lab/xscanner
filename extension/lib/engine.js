@@ -16,9 +16,9 @@ const DUST = 1e-9;
 const side = (slip, pri) => ({slip, pri, bribe: pri});
 const preset = (slip, pri) => ({buys: [0.1, 0.25, 0.5, 1, 2, 3, 5, 10], sells: [10, 25, 50, 100, 5, 15, 75, 90], b: side(slip, pri), s: side(slip, pri)});
 /** Three presets, each with its own buttons and its own slippage, priority fee and bribe for buys (b) and sells (s). */
-export const DEFAULTS = {fee_pct: 1, delay_s: 0.8, adv: false, auto_tp_pct: 100, auto_sl_pct: 30, active: 0, presets: [preset(20, 0.001), preset(30, 0.003), preset(40, 0.005)]};
+export const DEFAULTS = {fee_pct: 1, delay_s: 0.8, auto_delay: true, adv: false, auto_tp_pct: 100, auto_sl_pct: 30, active: 0, presets: [preset(20, 0.001), preset(30, 0.003), preset(40, 0.005)]};
 // Hard mode keeps the costs fixed, so results there are comparable.
-const LOCKED_IN_HARD = ['fee_pct', 'delay_s'], HARD_TIP = 0.001;
+const LOCKED_IN_HARD = ['fee_pct', 'delay_s', 'auto_delay'], HARD_TIP = 0.001;
 const RANGES = {fee_pct: [0, 5, 'Site fee'], auto_tp_pct: [0, 100000, 'Take profit'], auto_sl_pct: [0, 95, 'Stop loss'], delay_s: [0, 5, 'Landing time']};
 const SIDE_RANGES = {slip: [0.5, 90, 'Slippage'], pri: [0, 0.1, 'Priority fee'], bribe: [0, 0.1, 'Bribe']};
 /** The costs in force for a buy ('b') or a sell ('s'). */
@@ -26,13 +26,20 @@ export function rules(book, k) {
   const r = book.settings.presets[book.settings.active][k];
   return book.mode === 'hard' ? {slip: r.slip, pri: HARD_TIP, bribe: HARD_TIP} : r;
 }
+/** Seconds until a trade lands. Bigger tips land faster, as on the real network: 0.002 SOL takes 0.8s, within 0.3s to 3s. */
+export function landing(book, k) {
+  const s = book.settings; if (!s.auto_delay && book.mode !== 'hard') return s.delay_s;
+  const r = rules(book, k); return Math.round(Math.min(3, Math.max(.3, .8 * Math.sqrt(.002 / Math.max(1e-6, r.pri + r.bribe)))) * 10) / 10;
+}
 /** Bring a book saved by an earlier version up to date. */
 export function upgrade(book) {
   const o = book.settings || {}, d = clone(DEFAULTS), s = book.settings = {...d, ...Object.fromEntries(Object.keys(d).filter(k => k in o).map(k => [k, o[k]]))};
+  if (!('auto_delay' in o) && o.delay_s != null && o.delay_s !== d.delay_s) s.auto_delay = false;
   if (!o.presets && o.buys) {
     s.adv = o.auto_tp_pct > 0 || o.auto_sl_pct > 0; if (!s.adv) { s.auto_tp_pct = d.auto_tp_pct; s.auto_sl_pct = d.auto_sl_pct }
     s.presets[0].buys.splice(0, 4, ...o.buys); s.presets[0].sells.splice(0, 4, ...o.sells);
   }
+  for (const p of Object.values(book.positions || {})) if (p.gb == null) { p.gb = p.bought; p.gs = p.sold; p.gc = p.cost; p.entry ??= p.avg }
   return book;
 }
 
@@ -107,10 +114,12 @@ export function buy(book, tok, sol, q, now, {kind = 'market', funded = false} = 
   const p = previewBuy(book, sol, q);
   tooMuchImpact(book, p.impact_pct, 'b');
   if (funded) book.reserved = r12(Math.max(0, book.reserved - sol)); else book.cash = r12(Math.max(0, book.cash - sol));
-  pos ??= book.positions[tok.mint] = {...pick(tok), qty: 0, cost: 0, avg: 0, bought: 0, sold: 0, opened: Math.floor(now)};
+  pos ??= book.positions[tok.mint] = {...pick(tok), qty: 0, cost: 0, avg: 0, entry: 0, bought: 0, sold: 0, gb: 0, gs: 0, gc: 0, opened: Math.floor(now)};
   const paid = sol * q.sol / p.qty;                    // entry price including fees, so break-even is really break-even
   pos.avg = r12((pos.avg * pos.qty + paid * p.qty) / (pos.qty + p.qty));
+  pos.entry = r12(((pos.entry || pos.avg) * pos.qty + p.fill * p.qty) / (pos.qty + p.qty));      // the price on the chart, without fees
   pos.qty = r12(pos.qty + p.qty); pos.cost = r12(pos.cost + sol); pos.bought = r12(pos.bought + sol);
+  pos.gb = r12(pos.gb + sol - p.fees); pos.gc = r12(pos.gc + sol - p.fees);      // the same amounts before fees, for PnL that follows the price
   book.fees = r12(book.fees + p.fees);
   autoExits(book, pos, now);
   return trade(book, 'buy', kind, tok, now, {qty: p.qty, sol, px: q.px, fill: p.fill, impact_pct: p.impact_pct, fees: p.fees, sol_usd: q.sol});
@@ -129,6 +138,7 @@ export function sell(book, mint, q, now, {pct = null, qty = null, kind = 'market
   const p = previewSell(book, qty, q);
   if (kind === 'market') tooMuchImpact(book, p.impact_pct, 's');
   const share = qty / pos.qty, cost = pos.cost * share, pnl = p.sol - cost;
+  const gc = pos.gc * share; pos.gc = r12(pos.gc - gc); pos.gs = r12(pos.gs + p.gross);
   pos.qty = r12(pos.qty - qty); pos.cost = r12(pos.cost - cost); pos.sold = r12(pos.sold + p.sol);
   book.cash = r12(book.cash + p.sol); book.fees = r12(book.fees + p.fees); book.realized = r12(book.realized + pnl);
   book.peak = Math.max(book.peak, book.realized); book.drawdown = r12(Math.max(book.drawdown, book.peak - book.realized));
@@ -136,7 +146,7 @@ export function sell(book, mint, q, now, {pct = null, qty = null, kind = 'market
   book.daily[day] = r12((book.daily[day] || 0) + pnl);
   for (const old of Object.keys(book.daily).sort().slice(0, -MAX_DAYS)) delete book.daily[old];
   const t = trade(book, 'sell', kind, pos, now, {qty, sol: p.sol, px: q.px, fill: p.fill, impact_pct: p.impact_pct, fees: p.fees, sol_usd: q.sol,
-    cost, pnl, pnl_pct: cost > 0 ? pnl / cost * 100 : 0});
+    cost, pnl, pnl_pct: cost > 0 ? pnl / cost * 100 : 0, gross_pct: gc > 0 ? (p.gross / gc - 1) * 100 : 0});
   if (share === 1) close(book, pos, now);
   return t;
 }
@@ -145,7 +155,7 @@ function close(book, pos, now) {
   const pnl = pos.sold - pos.bought;
   if (pnl > 0) { book.wins++; book.won = r12(book.won + pnl) } else { book.losses++; book.lost = r12(book.lost - pnl) }
   book.held_s += Math.max(0, Math.floor(now) - pos.opened);
-  book.closed.push({id: uid(), mint: pos.mint, symbol: pos.symbol, icon: pos.icon, supply: pos.supply, bought: pos.bought, sold: pos.sold, pnl: r12(pnl),
+  book.closed.push({id: uid(), mint: pos.mint, symbol: pos.symbol, icon: pos.icon, supply: pos.supply, bought: pos.bought, sold: pos.sold, gb: pos.gb, gs: pos.gs, pnl: r12(pnl),
     pnl_pct: r12(pos.bought ? pnl / pos.bought * 100 : 0), opened: pos.opened, closed: Math.floor(now)});
   book.closed = book.closed.slice(-MAX_CLOSED);
   delete book.positions[pos.mint];
@@ -156,11 +166,11 @@ function close(book, pos, now) {
 
 const order = (side, type, tok, now, x) => ({id: uid(), side, type, mint: tok.mint, symbol: tok.symbol || '?', icon: tok.icon || '', supply: tok.supply ?? null, created: Math.floor(now), ...x});
 
-/** Refresh the automatic take profit and stop loss after a buy, measured from the new average entry. */
+/** Refresh the automatic take profit and stop loss after a buy, measured from the new average entry on the chart. */
 function autoExits(book, pos, now) {
   const s = book.settings;
   book.orders = book.orders.filter(o => !(o.auto && o.mint === pos.mint));
-  for (const [type, pct, px] of [['tp', s.auto_tp_pct, pos.avg * (1 + s.auto_tp_pct / 100)], ['sl', s.auto_sl_pct, pos.avg * (1 - s.auto_sl_pct / 100)]])
+  for (const [type, pct, px] of [['tp', s.auto_tp_pct, pos.entry * (1 + s.auto_tp_pct / 100)], ['sl', s.auto_sl_pct, pos.entry * (1 - s.auto_sl_pct / 100)]])
     if (s.adv && pct > 0 && book.orders.length < MAX_ORDERS) book.orders.push(order('sell', type, pos, now, {px: r12(px), pct: 100, qty: null, auto: true}));
 }
 
@@ -236,6 +246,7 @@ export function settings(book, raw) {
   const s = clone(book.settings), hard = book.mode === 'hard';
   for (const [k, r] of Object.entries(RANGES)) if (k in raw && !(hard && LOCKED_IN_HARD.includes(k))) s[k] = inRange(raw[k], r);
   if ('adv' in raw) s.adv = !!raw.adv;
+  if ('auto_delay' in raw && !hard) s.auto_delay = !!raw.auto_delay;
   if ('active' in raw) { if (![0, 1, 2].includes(raw.active)) no('Choose preset 1, 2 or 3.'); s.active = raw.active }
   const p = raw.preset;
   if (p) {
@@ -254,6 +265,14 @@ export function reset(book, start, now) {
   start = num(start);
   if (start === null || start < MIN_START || start > MAX_START) no(`Choose a balance between ${MIN_START} and ${MAX_START.toLocaleString('en-US')} SOL.`);
   return {...newBook('practice', now, start), ver: book.ver, epoch: book.epoch + 1, settings: book.settings, created: book.created};
+}
+
+/** Add play money without losing any history. */
+export function deposit(book, sol) {
+  if (book.mode !== 'practice') no('Hard mode has no deposits.');
+  sol = num(sol);
+  if (sol === null || sol < MIN_START || sol > MAX_START || book.funded + sol > MAX_START * 10) no(`Add between ${MIN_START} and ${MAX_START.toLocaleString('en-US')} SOL.`);
+  book.cash = r12(book.cash + sol); book.funded = r12(book.funded + sol);
 }
 
 export function claim(book, now) {
