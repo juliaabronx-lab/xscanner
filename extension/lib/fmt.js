@@ -13,19 +13,35 @@
     SOLM: '<svg class="sm" viewBox="0 0 16 13" aria-label="SOL"><path fill="url(#lpsol)" d="M3 0h13l-3 3H0zM0 5h13l3 3H3zM3 10h13l-3 3H0z"/></svg>',
     KIND: {market: 'Market', limit: 'Limit', tp: 'Take profit', sl: 'Stop loss', trail: 'Trailing stop'},
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]),
-    price(v) {
-      if (bad(v)) return '–';
-      const a = Math.abs(v), sign = v < 0 ? '-' : '';
-      if (a === 0) return '$0';
-      if (a >= 1) return sign + '$' + a.toLocaleString('en-US', {maximumFractionDigits: a >= 1000 ? 0 : a >= 10 ? 2 : 4});
-      const z = -Math.floor(Math.log10(a)) - 1, d = Math.round(a * 10 ** (z + 4)).toString().slice(0, 4).replace(/0+$/, '') || '0';
-      return sign + '$0.' + (z > 3 ? '0' + [...String(z)].map(c => SUB[c]).join('') : '0'.repeat(z)) + d;
+    /** The currency everything in money is shown in. Prices come in as US dollars and are turned into it here, for display only. */
+    cur: {code: 'USD', sym: '$', rate: 1},
+    /** ui.cur is the currency picked, ui.fx a rate the person typed for it. fx: {date, usd: {MYR: 4.1, …}}. */
+    currency(ui, fx) {
+      const code = fx?.usd[ui.cur] ? ui.cur : 'USD', rate = code === 'USD' ? 1 : ui.fx?.[code] > 0 ? +ui.fx[code] : fx.usd[code]; let s = new Intl.NumberFormat('en-US', {style: 'currency', currency: code, currencyDisplay: 'narrowSymbol'}).formatToParts(1).find(p => p.type === 'currency').value;
+      if (/^[$£¥]$/.test(s) && !/^(USD|GBP|JPY)$/.test(code)) s = code.slice(0, code === 'SGD' ? 1 : 2) + s; if (/[a-z.]{3}$/i.test(s)) s += '\u00a0';      // "$" alone always means US dollars
+      return T.cur = {code, sym: s, rate};
     },
+    /** The choices for a currency list, the common ones first. */
+    currencies(ui, fx) {
+      const top = 'USD MYR SGD EUR GBP IDR INR JPY CNY AUD CAD PHP THB VND KRW BRL NGN AED TRY'.split(' '), names = new Intl.DisplayNames('en', {type: 'currency'}), all = Object.keys(fx?.usd || {USD: 1}), pick = ui.unit === 'usd' ? T.cur.code : 'SOL';
+      const opt = c => `<option value="${c}" ${c === pick ? 'selected' : ''}>${c} · ${T.esc(c === 'SOL' ? 'Solana' : names.of(c))}</option>`; return opt('SOL') + `<optgroup label="Common">${top.filter(c => all.includes(c)).map(opt).join('')}</optgroup><optgroup label="All currencies">${all.filter(c => !top.includes(c)).sort().map(opt).join('')}</optgroup>`;
+    },
+    pickCurrency(ui, c) { if (c === 'SOL') ui.unit = 'sol'; else { ui.unit = 'usd'; ui.cur = c } },
+    unitName: unit => unit === 'usd' ? T.cur.code : 'SOL',
+    price(v) {
+      if (bad(v)) return '–'; v *= T.cur.rate;
+      const a = Math.abs(v), sign = (v < 0 ? '-' : '') + T.cur.sym;
+      if (a === 0) return sign + '0';
+      if (a >= 1) return sign + a.toLocaleString('en-US', {maximumFractionDigits: a >= 1000 ? 0 : a >= 10 ? 2 : 4});
+      const z = -Math.floor(Math.log10(a)) - 1, d = Math.round(a * 10 ** (z + 4)).toString().slice(0, 4).replace(/0+$/, '') || '0';
+      return sign + '0.' + (z > 3 ? '0' + [...String(z)].map(c => SUB[c]).join('') : '0'.repeat(z)) + d;
+    },
+    /** US dollars in, short text in the chosen currency out. */
     usd(v) {
-      if (bad(v)) return '–';
-      const a = Math.abs(v), sign = v < 0 ? '-' : '';
-      for (const [n, s] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) if (a >= n * .9995) return sign + '$' + (a / n).toFixed(a / n >= 100 ? 0 : a / n >= 10 ? 1 : 2) + s;
-      return sign + '$' + a.toFixed(a >= 100 ? 0 : 2);
+      if (bad(v)) return '–'; v *= T.cur.rate;
+      const a = Math.abs(v), sign = (v < 0 ? '-' : '') + T.cur.sym;
+      for (const [n, s] of [[1e15, 'Q'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) if (a >= n * .9995) return sign + (a / n).toFixed(a / n >= 100 ? 0 : a / n >= 10 ? 1 : 2) + s;
+      return sign + a.toFixed(a >= 100 ? 0 : 2);
     },
     sol(v, plus) {
       if (bad(v)) return '–';
@@ -44,8 +60,8 @@
     },
     /** An amount of paper SOL in the unit the person chose. */
     money(v, unit, rate, plus) { if (unit !== 'usd') return T.SOLM + T.amt(v, plus); if (bad(v) || !rate) return '–'; const x = v * rate; return T.bucks(x, plus) },
-    /** Dollars, short: $1.23K, $4.10, $0.0₃12. */
-    bucks: (x, plus) => (x < 0 ? '-' : plus && x > 0 ? '+' : '') + (Math.abs(x) >= .01 || !x ? T.usd(Math.abs(x)) : '$' + T.amt(Math.abs(x))),
+    /** US dollars in, the chosen currency out, short: $1.23K, $4.10, $0.0₃12. */
+    bucks: (x, plus) => (x < 0 ? '-' : plus && x > 0 ? '+' : '') + (Math.abs(x) * T.cur.rate >= .01 || !x ? T.usd(Math.abs(x)) : T.cur.sym + T.amt(Math.abs(x) * T.cur.rate)),
     dayOf(t) { const d = new Date(t * 1000), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` },
     qty: v => v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : (+v).toPrecision(3),
     cls: v => v > 1e-9 ? 'up' : v < -1e-9 ? 'down' : '',

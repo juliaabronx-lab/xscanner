@@ -29,3 +29,4 @@ dialog{background:var(--bg);color:var(--t1);border:1px solid var(--line2);border
 /* looks */
 body.lp{font-size:13.5px}.t-armory .top{border-color:transparent}.t-armory{--lb:transparent;--lf:#b9f227}.t-glass{--lb:transparent;--lf:#fff}
 .lp .top .wm{font-size:18px;font-weight:700;letter-spacing:0}.t-classic{--lb:#526fff}body.t-glass{background:radial-gradient(70% 700px at 25% 0,#14403b,#0b1518)}.t-glass .top{background:none;position:static}.t-glass{--glass:1}.t-glass :is(.card,.list){background:#ffffff0d}.t-glass dialog{background:#1a2a2f}.t-midnight .hero{background:linear-gradient(180deg,#13201f,#10131e 60%)}
+.lp #cur{height:30px;max-width:210px;background:var(--field);border:1px solid var(--line2);border-radius:6px;padding:0 8px;color:var(--t2);cursor:pointer}.lp #cur :is(option,optgroup){background:#1a1c20;color:#eee}

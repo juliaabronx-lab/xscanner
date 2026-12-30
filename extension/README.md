@@ -7,6 +7,7 @@ Paper trading on top of Axiom, GMGN, Pump.fun and Terminal, with live prices and
 - `bridge.js` runs in the page itself, to read the last price from the site's TradingView chart and draw your trades on it.
 - `lib/sites.js` reads the coin from the page address. Nothing depends on a site's layout.
 - `lib/theme.js` is the look and `lib/cards.js` the PnL card, share window and calendar, shared by both screens. `art/` holds our own card backgrounds. `TD.LOOKS` lists the looks for the PnL card, calendar, bar and portfolio (Armory is the default). The trade panel always keeps its original layout; settings change its background color (`tint()` in `panel.js`). `tools/card-art.*` drew the newer card backgrounds.
+- `TD.cur` in `lib/fmt.js` is the display currency; amounts stay in paper SOL and prices in US dollars until shown. Rates come daily from the fawazahmed0 currency list, with `lib/rates.json` as the starting copy.
 - Fonts in `fonts/`: Geist, Chakra Petch and Onest, all under the SIL Open Font License 1.1; their notices are in `fonts/OFL.txt`.
 - The name is set in `lib/fmt.js` (`BRAND`) and `manifest.json`, the logo in `lib/fmt.js` (`LOGO`) and `icons/`.
 - `panel.js` is the panel on the page. `portfolio.*` is the results page.

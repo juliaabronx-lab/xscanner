@@ -2,10 +2,10 @@
 'use strict';
 const {esc, price, usd, sol, pct, amt, money, cls, ago, now, ask, KIND, BRAND, TAG, ICON, LOGO, SOLM, Cards} = TD, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const S = {mode: location.hash === '#hard' ? 'hard' : 'practice', b: null, rows: [], rate: null, per: 'MAX', tab: 'positions', welcome: location.hash === '#welcome', busy: false};
-const UI = {unit: 'sol', card: {}, theme: 'armory'}, sheet = new CSSStyleSheet(); sheet.replaceSync(TD.CSS); document.adoptedStyleSheets = [sheet];
+const UI = {unit: 'sol', card: {}, theme: 'armory', cur: 'USD', fx: {}}, sheet = new CSSStyleSheet(); sheet.replaceSync(TD.CSS); document.adoptedStyleSheets = [sheet];
 document.body.insertAdjacentHTML('beforeend', TD.DEFS); document.title = `Portfolio · ${BRAND}`; $('#brand').innerHTML = `${LOGO(26)}${BRAND}<small>${TAG}</small>`; $('.x').innerHTML = ICON.x;
 const LK = () => TD.LOOKS[UI.theme], dress = () => { UI.theme = TD.look(UI.theme); document.body.className = `lp t-${UI.theme}`; Cards.font(UI.theme) };
-const saveUI = async () => { const d = await chrome.storage.local.get('ui'); await chrome.storage.local.set({ui: {...d.ui, unit: UI.unit, card: UI.card}}); if (S.b) paint() };
+const saveUI = async () => { const d = await chrome.storage.local.get('ui'); await chrome.storage.local.set({ui: {...d.ui, unit: UI.unit, card: UI.card, cur: UI.cur}}); if (S.b) paint() };
 const ctx = {root: document.body, ui: UI, saveUI, toast, rate: () => S.rate, trades: () => S.rows, tag: () => TAG + (S.mode === 'hard' ? ' · Hard' : '')}, cash = (v, plus) => money(v, UI.unit, S.rate, plus);
 
 function toast(msg, kind = '') { const d = document.createElement('div'); d.className = 'toast ' + kind; d.innerHTML = ICON[kind === 'bad' ? 'x' : 'ok'] + `<span>${esc(msg)}</span>`; $('#toasts').append(d); setTimeout(() => d.remove(), 4500) }
@@ -28,9 +28,11 @@ const TABLES = {
   history: (b, n = 100) => table(['Token', 'Bought', 'Sold', 'Held', 'PnL', 'Action'], [...b.closed].reverse().slice(0, n).map(c => [coin(c, ago(now() - c.closed) + ' ago'), cash(c.bought), cash(c.sold), ago(c.closed - c.opened), pnl(c.pnl, c.pnl_pct), `<span class="act">${icon('reviewclosed', c.id, 'card', 'See on chart')}${icon('shareclosed', c.id, 'up', 'Share PnL')}</span>`]), '<b>Nothing closed yet</b>Finished trades show up here.'),
   trades: () => table(['Token', 'Type', 'Amount', 'Price', 'Slippage', 'Fees', 'PnL after fees', 'Age'], S.rows.slice(0, 150).map(t => [coin(t), tint(t.side === 'buy' ? 1 : -1, (t.side === 'buy' ? 'Buy' : 'Sell') + (t.kind === 'market' ? '' : ' · ' + KIND[t.kind])), cash(t.sol), price(t.fill), pct(t.slip_pct ?? t.impact_pct, false), cash(t.fees), t.side === 'sell' ? pnl(t.pnl, t.pnl_pct) : '–', ago(now() - t.ts)]), '<b>No trades yet</b>Every fill is listed here with its real cost.'),
 };
-let painted = '';
+let painted = '', fx = null;
+const rates = () => ask('rates').then(r => { fx = r; TD.currency(UI, fx); if (S.b) paint() }).catch(() => {});
+$('#cur').addEventListener('change', e => { TD.pickCurrency(UI, e.target.value); TD.currency(UI, fx); saveUI() });
 function paint() {
-  const b = S.b, hard = S.mode === 'hard'; $$('.mode button').forEach(x => { x.classList.toggle('on', x.dataset.mode === S.mode); x.setAttribute('aria-pressed', x.dataset.mode === S.mode) }); $('#unit').innerHTML = ICON.swap + (UI.unit === 'usd' ? 'USD' : 'SOL');
+  const b = S.b, hard = S.mode === 'hard'; $$('.mode button').forEach(x => { x.classList.toggle('on', x.dataset.mode === S.mode); x.setAttribute('aria-pressed', x.dataset.mode === S.mode) }); $('#unit').innerHTML = ICON.swap + TD.unitName(UI.unit); const k = UI.unit + TD.cur.code + !!fx; if ($('#cur').dataset.k !== k) { $('#cur').dataset.k = k; $('#cur').innerHTML = TD.currencies(UI, fx) }
   const s = b.stats, total = b.equity - b.funded, wait = b.last_claim + 86400 - now(), claimed = b.last_claim && wait > 0, row = (l, v, c = '') => `<span><small>${l}</small><b class="${c}">${v}</b></span>`, big = row;
   const from = now() - Cards.SPAN[S.per], t = Cards.totals(S.rows, from), real = S.per === 'MAX' ? b.realized : t.pnl, done = b.closed.filter(c => c.closed >= from), n = f => done.filter(c => f(c.pnl_pct)).length, win = n(v => v > 0), best = done.length ? Math.max(...done.map(c => c.pnl_pct)) : null;
   const html = (S.welcome ? `<section class="card welcome"><div><h2>Ready to trade with play money</h2><ol><li>Open a coin on Axiom, GMGN, Pump.fun or Terminal. Reload the page if it was already open.</li><li>Buy and sell in the ${BRAND} panel. Drag it by its top bar.</li><li>Come back here for your results.</li></ol><p>The sites' own buy and sell buttons still use real money.</p></div><button type="button" class="cta" data-do="hello">Got it</button></section>` : '')
@@ -113,5 +115,5 @@ document.addEventListener('click', e => {
   else if (d.reviewclosed) { const c = past(d.reviewclosed); if (c) review({...c, pct: c.pnl_pct, back: c.sold, from: c.opened, to: c.closed}) }
   else if (d.share) { let p = held(d.share); Cards.share(ctx, () => Cards.position(p = held(d.share) || p)) } else if (d.shareclosed) { const c = past(d.shareclosed); if (c) Cards.share(ctx, () => Cards.position({...c, closed: true, ended: c.closed})) }
 });
-dress(); chrome.storage.local.get('ui').then(d => { TD.fees = !!d.ui?.fees; for (const k of ['unit', 'card', 'theme']) if (d.ui?.[k]) UI[k] = d.ui[k]; Cards.tidy(UI); dress(); load() });
-chrome.storage.onChanged.addListener((c, area) => { const t = area === 'local' && c.ui?.newValue?.theme; if (t && t !== UI.theme) { UI.theme = t; painted = ''; dress(); if (S.b) paint() } }); setInterval(() => { load(); if (!document.hidden) where() }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); where() } }); where();
+dress(); chrome.storage.local.get('ui').then(d => { TD.fees = !!d.ui?.fees; for (const k of ['unit', 'card', 'theme', 'cur', 'fx']) if (d.ui?.[k]) UI[k] = d.ui[k]; Cards.tidy(UI); dress(); rates(); load() }); setInterval(rates, 36e5);
+chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n) return; const was = UI.theme; for (const k of ['unit', 'theme', 'cur', 'fx']) if (n[k]) UI[k] = n[k]; TD.currency(UI, fx); if (was !== UI.theme) { painted = ''; dress() } if (S.b) paint() }); setInterval(() => { load(); if (!document.hidden) where() }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); where() } }); where();

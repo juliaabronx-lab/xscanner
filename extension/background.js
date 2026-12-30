@@ -91,7 +91,25 @@ async function folio(hash = '', from) {
   const made = await chrome.tabs.create({url: PAGE + hash, ...(from ? {index: from.index + 1, windowId: from.windowId} : {})}); await note(n => { n.folio = made.id });
 }
 
+/* World currency rates, for display only. Published once a day; the copy in the extension covers the time before the first download. */
+const RATES = ['https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json', 'https://latest.currency-api.pages.dev/v1/currencies/usd.min.json'];
+let fx = null, fxTry = 0;
+async function rates() {
+  fx ||= (await store.get('fx')).fx || {...await (await fetch(chrome.runtime.getURL('lib/rates.json'))).json(), got: 0};
+  if (Date.now() - fx.got > 6 * 36e5 && Date.now() - fxTry > 6e5) {
+    fxTry = Date.now(); const own = await (await fetch(chrome.runtime.getURL('lib/rates.json'))).json();
+    for (const url of RATES) try {
+      const r = await fetch(url, {signal: AbortSignal.timeout(7000), credentials: 'omit', referrerPolicy: 'no-referrer'}), d = r.ok && await r.json(), usd = {};
+      for (const c of Object.keys(own.usd)) { const v = E.num(d.usd?.[c.toLowerCase()]); if (v > 0) usd[c] = v }
+      if (Object.keys(usd).length < 100 || Math.abs(usd.USD - 1) > 1e-6 || !/^\d{4}-\d\d-\d\d$/.test(d.date)) continue;
+      fx = {date: d.date, usd, got: Date.now()}; await store.set({fx}); break;
+    } catch {}
+  }
+  return {date: fx.date, usd: fx.usd};
+}
+
 const OPS = {
+  rates,
   here: async (m, from) => { if (from.tab) await note(n => { n.tabs[m.site] = {id: from.tab.id, t: Date.now()} }); return {} },
   /** Where "back" would lead, for the portfolio's button. */
   back: async () => trading(),
