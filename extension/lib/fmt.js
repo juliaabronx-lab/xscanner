@@ -17,7 +17,7 @@
     cur: {code: 'USD', sym: '$', rate: 1},
     /** ui.cur is the currency picked, ui.fx a rate the person typed for it. fx: {date, usd: {MYR: 4.1, …}}. */
     currency(ui, fx) {
-      const code = fx?.usd[ui.cur] ? ui.cur : 'USD', rate = code === 'USD' ? 1 : ui.fx?.[code] > 0 ? +ui.fx[code] : fx.usd[code]; let s = new Intl.NumberFormat('en-US', {style: 'currency', currency: code, currencyDisplay: 'narrowSymbol'}).formatToParts(1).find(p => p.type === 'currency').value;
+      const code = Object.keys(fx?.usd || {}).find(c => c === ui.cur) || 'USD', rate = code === 'USD' ? 1 : ui.fx?.[code] > 0 ? +ui.fx[code] : fx.usd[code]; let s = new Intl.NumberFormat('en-US', {style: 'currency', currency: code, currencyDisplay: 'narrowSymbol'}).formatToParts(1).find(p => p.type === 'currency').value;
       if (/^[$£¥]$/.test(s) && !/^(USD|GBP|JPY)$/.test(code)) s = code.slice(0, code === 'SGD' ? 1 : 2) + s; if (/[a-z.]{3}$/i.test(s)) s += '\u00a0';      // "$" alone always means US dollars
       return T.cur = {code, sym: s, rate};
     },
