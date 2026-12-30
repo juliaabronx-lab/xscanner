@@ -132,9 +132,9 @@
     let marks = [], lines = [];
     if (UI.marks) try {
       const {trades} = await ask('marks', {mode: b.mode, mint: t.mint}), s = k === 1 || k === t.supply ? null : k * (S.sol || S.rate), at = (px, sol) => s ? px * s / sol : px * k, p = b.positions.find(p => p.mint === t.mint);
-      marks = trades.map(x => ({t: x.t, p: at(x.px, x.usd), buy: x.side === 'buy', text: x.side === 'buy' ? 'B ' + amt(x.sol) : 'S ' + amt(x.sol), color: x.side === 'buy' ? '#2fe3ac' : '#ec397a'}));
+      marks = trades.map(x => ({t: x.t, p: at(x.px, x.usd), buy: x.side === 'buy', sol: x.sol, color: x.side === 'buy' ? '#2fe3ac' : '#ec397a'}));
       const now_sol = S.sol || S.rate, line = (px, text, color) => px > 0 && lines.push({p: at(px, now_sol), text, color}); if (p) line(p.entry || p.avg, 'Entry', '#2fe3ac');
-      const out = trades.filter(x => x.side === 'sell' && (!p || x.t >= p.opened)); if (out.length) line(out.reduce((a, x) => a + x.px * x.sol, 0) / out.reduce((a, x) => a + x.sol, 0), 'Exit', '#ec397a');
+      const out = p ? trades.filter(x => x.side === 'sell' && x.t >= p.opened) : []; if (out.length) line(out.reduce((a, x) => a + x.px * x.sol, 0) / out.reduce((a, x) => a + x.sol, 0), 'Exit', '#ec397a');
       for (const o of b.orders) if (o.mint === t.mint) line(o.px, TD.KIND[o.type], '#526fff');
     } catch { marked = ''; return }
     document.dispatchEvent(new CustomEvent('lp-draw', {detail: JSON.stringify({marks, lines})}));
