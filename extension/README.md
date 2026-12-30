@@ -19,3 +19,7 @@ The panel follows the price the open page shows, from its chart or its tab title
 A coin's PnL follows the price, before fees, unless "Count fees in PnL" is on. The balance, calendar and totals always include fees.
 
 A fill waits for the landing time (shorter with bigger tips), takes a new price, and adds price impact from the pool's liquidity, the site fee, the pool's own fee, the priority fee and the bribe. It fails if the price moves past the slippage limit. Pump.fun pool fees follow its published tiers approximately. Orders are checked every 1.5 seconds with a trading page open and every 30 seconds otherwise, and only while the browser is running.
+
+## Updates
+
+A copy loaded from a folder looks at its own `manifest.json` every 30 seconds. When the version there is higher, it waits for any trade to finish and restarts, and open coin pages refresh when they are out of sight or quiet. Copy `manifest.json` last, so it never restarts on half an update. Developer mode has to stay on. The Chrome Web Store copy skips all this, because Chrome updates it.

@@ -161,19 +161,35 @@ const OPS = {
   }),
 };
 
+// ---------------------------------------------------------------- updating itself
+/* A copy loaded from a folder restarts when a newer version has been put in that folder. A copy from the Chrome Web Store never
+   does this: Chrome updates it. Nothing is downloaded here, and trades are untouched because they live in Chrome's storage. */
+const VERSION = chrome.runtime.getManifest().version, newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false };
+let working = 0, checking = false;
+async function checkFolder() {
+  if (checking) return; checking = true;
+  try {
+    const read = async () => (await (await fetch(chrome.runtime.getURL('manifest.json'), {cache: 'no-store'})).json()).version, v = await read(); if (!newer(v, VERSION)) return;
+    await sleep(8000); if (await read() !== v) return;                          // the files may still be on their way
+    for (let i = 0; working && i < 20; i++) await sleep(500); if (working) return;      // let a trade finish first; the next check tries again
+    await alone(async () => { chrome.runtime.reload(); await sleep(5000) });
+  } catch { /* half-written file: look again at the next check */ } finally { checking = false }
+}
+chrome.management.getSelf().then(me => me.installType === 'development' ? chrome.alarms.create('folder', {periodInMinutes: 0.5}) : chrome.alarms.clear('folder')).catch(() => {});
+
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !Object.hasOwn(OPS, m?.op)) return false;
-  (async () => {
+  working++; (async () => {
     await open();
     // A repeated click carries the same id and gets the first answer again.
     if (m.rid && mem.done.has(m.rid)) return mem.done.get(m.rid);
     const p = OPS[m.op](m, sender);
     if (m.rid) { mem.done.set(m.rid, p); if (mem.done.size > 100) mem.done.delete(mem.done.keys().next().value) }
     return p;
-  })().then(data => reply({data}), e => { if (!(e instanceof E.Reject)) console.error(m.op, e); reply({error: e instanceof E.Reject ? e.message : 'Something went wrong. Try again.'}) });
+  })().then(data => reply({data}), e => { if (!(e instanceof E.Reject)) console.error(m.op, e); reply({error: e instanceof E.Reject ? e.message : 'Something went wrong. Try again.'}) }).finally(() => { working-- });
   return true;
 });
-chrome.alarms.onAlarm.addListener(a => { if (a.name === 'orders') tick().catch(() => {}) });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'orders') tick().catch(() => {}); if (a.name === 'folder') checkFolder() });
 chrome.action.onClicked.addListener(t => folio('', t));
-chrome.runtime.onInstalled.addListener(d => { if (d.reason === 'install') folio('#welcome') });
+chrome.runtime.onInstalled.addListener(d => { if (d.reason === 'install') folio('#welcome'); if (d.reason === 'update') store.set({updated: VERSION}).catch(() => {}) });
 open().then(watchOrders);

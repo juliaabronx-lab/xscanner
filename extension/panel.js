@@ -95,6 +95,14 @@
   }
   // The portfolio page asks where this tab is, so it can bring the person back here instead of opening another one.
   chrome.runtime.onMessage.addListener((m, _, reply) => { if (m?.op === 'where') reply({site: SITE, mint: S.tok?.mint || null, symbol: S.tok?.symbol || null}) });
+  /* After an update the old panel can't trade any more, so the page is refreshed: at once in a tab that is out of sight, else only
+     after 15 quiet seconds, and never while something is typed on the site or its chart is in use. */
+  let quiet = Date.now(); for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(ev, () => { quiet = Date.now() }, {capture: true, passive: true});
+  setInterval(() => {
+    if (chrome.runtime?.id) return; if (!S.gone) { S.gone = true; paint() }
+    const el = document.activeElement, using = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(el.tagName)); if (document.hidden || (!using && Date.now() - quiet > 15000)) location.reload();
+  }, 2000);
+  chrome.storage.local.get('updated').then(d => { if (d.updated && !document.hidden) { toast(`${BRAND} updated to ${d.updated}. Your trades are all here.`, 'good'); chrome.storage.local.remove('updated') } }).catch(() => {});
   let told = '';
   const here = () => { if (document.hidden) return void (told = ''); if (told !== 'y') { told = 'y'; ask('here', {site: SITE}).catch(() => {}) } };
   document.addEventListener('visibilitychange', here); here();
@@ -168,7 +176,7 @@
     put('.tb', [['instant', 'Instant'], ['order', 'Order'], ['orders', 'Orders', b?.orders.length], ['positions', 'Positions', b?.positions.length]].map(([k, l, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${l}${n ? ` <span class="dim">${n}</span>` : ''}</button>`).join(''));
     const last = t && TD.coin(b, t.mint), cell = (l, v, c = '') => `<span class="${c}"><small>${l}</small><em>${v}</em></span>`;
     put('.ft', cell('Bought', cash(last?.bought ?? 0), 'up') + cell('Sold', cash(last?.sold ?? 0), 'down') + cell('Holding', cash(last?.value ?? 0)) + cell('PnL', last ? `${cash(last.pnl, true)} (${pct(TD.pnlPct(last))})` : cash(0), cls(last?.pnl)));
-    if (S.gone) { bodyKey = ''; $('.bd').innerHTML = `<div class="empty"><b>${BRAND} was updated</b>Reload this page to keep trading. Your positions are safe.</div>`; return place() }
+    if (S.gone) { bodyKey = ''; $('.bd').innerHTML = `<div class="empty"><b>${BRAND} was updated</b>This page refreshes by itself in a moment. Your balance and trades are safe.</div><button type="button" class="cta" data-do="refresh">Refresh now</button>`; return place() }
     if (b) ({instant: paintInstant, order: paintOrder, positions: paintPositions, orders: paintOrders})[S.tab](b, p);
     place(); live_card();
   }
@@ -277,7 +285,7 @@
   const tune = (settings, done) => act('settings', {settings}, 'set', done);
   function saveAmounts() { const list = q => [...P.querySelectorAll(q)].map(i => i.value); tune({preset: {i: set().active, buys: list('[data-b]'), sells: list('[data-s]')}}, () => { S.edit = false; toast('Amounts saved', 'good') }) }
   const DO = {
-    min: () => { UI.min = !UI.min; saveUI() }, full: () => { UI.full = !UI.full; saveUI() }, unit: () => { UI.unit = UI.unit === 'usd' ? 'sol' : 'usd'; saveUI() }, live: () => { UI.live = !UI.live; drawn = ''; saveUI() }, share: shareNow, settings: settingsWindow,
+    refresh: () => location.reload(), min: () => { UI.min = !UI.min; saveUI() }, full: () => { UI.full = !UI.full; saveUI() }, unit: () => { UI.unit = UI.unit === 'usd' ? 'sol' : 'usd'; saveUI() }, live: () => { UI.live = !UI.live; drawn = ''; saveUI() }, share: shareNow, settings: settingsWindow,
     cal: async () => { if (S.book) { await getTrades(); Cards.calendar(ctx, () => S.book) } },
     mode: () => { if (S.busy) return; UI.mode = UI.mode === 'hard' ? 'practice' : 'hard'; S.book = S.raw = null; S.seen = null; S.edit = false; saveUI(); toast(UI.mode === 'hard' ? 'Hard mode: 1 SOL a day, no resets' : 'Practice mode'); live() },
     edit: () => { if (!S.edit) { S.edit = true; S.tab = 'instant'; paint() } else if (P.querySelector('[data-b]')) saveAmounts(); else { S.edit = false; paint() } },
