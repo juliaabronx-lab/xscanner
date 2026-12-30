@@ -17,13 +17,14 @@ async function act(op, body = {}, done) { if (S.busy) return; S.busy = true; try
 // ------------------------------------------------------------ page
 const table = (heads, rows, empty) => rows.length ? `<table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;
 const icon = (d, v, i, l) => `<button type="button" class="ib" data-${d}="${esc(v)}" title="${l}" aria-label="${l}">${ICON[i]}</button>`, tint = (v, t) => `<span class="${cls(v)}">${t}</span>`;
-const coin = (o, sub = '') => `<span class="tk">${o.icon ? `<img class="pic" src="${esc(o.icon)}" alt="" referrerpolicy="no-referrer" data-ch="${esc((o.symbol || '?')[0])}">` : `<span class="pic">${esc((o.symbol || '?')[0])}</span>`}<span><a href="https://pump.fun/coin/${esc(o.mint)}" target="_blank" rel="noopener">${esc(o.symbol)}</a>${sub ? `<small>${sub}</small>` : ''}</span></span>`;
+const coin = (o, sub = '') => `<span class="tk">${o.icon ? `<img class="pic" src="${esc(o.icon)}" alt="" referrerpolicy="no-referrer" data-ch="${esc((o.symbol || '?')[0])}">` : `<span class="pic">${esc((o.symbol || '?')[0])}</span>`}<span><a href="https://pump.fun/coin/${esc(o.mint)}" data-coin="${esc(o.mint)}">${esc(o.symbol)}</a>${sub ? `<small>${sub}</small>` : ''}</span></span>`;
 const pnl = (v, p) => tint(v, `${cash(v, true)}<small class="${cls(v)}">${pct(p)}</small>`);
 document.addEventListener('error', e => { if (e.target.matches?.('img.pic')) { const s = document.createElement('span'); s.className = 'pic'; s.textContent = e.target.dataset.ch; e.target.replaceWith(s) } }, true);
 const TABLES = {
-  positions: b => table(['Token', 'Bought', 'Sold', 'Remaining', 'PnL', 'Action'], b.positions.map(p => [coin(p, `Entry ${TD.cap(p.entry || p.avg, p.supply)}`), tint(1, cash(p.bought)), tint(-1, cash(p.sold)), `${cash(p.value)}<small>${TD.qty(p.qty)}</small>`, pnl(p.pnl, TD.pnlPct(p)), `<span class="act">${icon('review', p.mint, 'card', 'See on chart')}${icon('share', p.mint, 'up', 'Share PnL')}<button type="button" class="pill" data-sellall="${esc(p.mint)}">Sell all</button></span>`]), '<b>No open positions</b>Coins you buy show up here with live PnL.'),
+  positions: b => table(['Token', 'Bought', 'Sold', 'Remaining', 'PnL', 'Action'], b.positions.map(p => [coin(p, `Entry ${TD.cap(p.entry || p.avg, p.supply)}`), tint(1, cash(p.bought)), tint(-1, cash(p.sold)), `${cash(p.value)}<small>${TD.qty(p.qty)}</small>`, pnl(p.pnl, TD.pnlPct(p)), `<span class="act">${icon('review', p.mint, 'card', 'See on chart')}${icon('share', p.mint, 'up', 'Share PnL')}<button type="button" class="pill" data-sellall="${esc(p.mint)}">Sell all</button></span>`]), '<b>No open positions</b>Coins you buy show up here with live PnL.')
+    + (b.closed.length ? `<h3 class="past">Sold</h3>${TABLES.history(b, 10)}` : ''),
   orders: b => table(['Token', 'Order', 'Trigger', 'Placed', 'Action'], b.orders.map(o => [coin(o), TD.orderText(o) + (o.note ? `<small class="down">${esc(o.note)}</small>` : ''), TD.orderAt(o), ago(now() - o.created) + ' ago', `<button type="button" class="pill n" data-cancel="${esc(o.id)}">Cancel</button>`]), '<b>No open orders</b>They fill while your browser is open.'),
-  history: b => table(['Token', 'Bought', 'Sold', 'Held', 'PnL', 'Action'], [...b.closed].reverse().slice(0, 100).map(c => [coin(c, ago(now() - c.closed) + ' ago'), tint(1, cash(c.bought)), tint(-1, cash(c.sold)), ago(c.closed - c.opened), pnl(c.pnl, c.pnl_pct), `<span class="act">${icon('reviewclosed', c.id, 'card', 'See on chart')}${icon('shareclosed', c.id, 'up', 'Share PnL')}</span>`]), '<b>Nothing closed yet</b>Finished trades show up here.'),
+  history: (b, n = 100) => table(['Token', 'Bought', 'Sold', 'Held', 'PnL', 'Action'], [...b.closed].reverse().slice(0, n).map(c => [coin(c, ago(now() - c.closed) + ' ago'), tint(1, cash(c.bought)), tint(-1, cash(c.sold)), ago(c.closed - c.opened), pnl(c.pnl, c.pnl_pct), `<span class="act">${icon('reviewclosed', c.id, 'card', 'See on chart')}${icon('shareclosed', c.id, 'up', 'Share PnL')}</span>`]), '<b>Nothing closed yet</b>Finished trades show up here.'),
   trades: () => table(['Token', 'Type', 'Amount', 'Price', 'Slippage', 'Fees', 'PnL after fees', 'Age'], S.rows.slice(0, 150).map(t => [coin(t), tint(t.side === 'buy' ? 1 : -1, (t.side === 'buy' ? 'Buy' : 'Sell') + (t.kind === 'market' ? '' : ' · ' + KIND[t.kind])), cash(t.sol), price(t.fill), pct(t.slip_pct ?? t.impact_pct, false), cash(t.fees), t.side === 'sell' ? pnl(t.pnl, t.pnl_pct) : '–', ago(now() - t.ts)]), '<b>No trades yet</b>Every fill is listed here with its real cost.'),
 };
 let painted = '';
@@ -65,7 +66,10 @@ async function review(d) {
   } catch (e) { if (box.isConnected) box.innerHTML = `<p class="empty">${esc(e.message)}</p>` }
 }
 const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) };
+/** The way back to the coin: the trading tab that is already open, and this page closes behind it. */
+async function where() { const w = await ask('back').catch(() => null); $('#back').hidden = !w; if (w) $('#back').innerHTML = `${ICON.left}Back to ${esc(w.symbol || w.site)}` }
 const DO = {
+  back: async () => { if (!(await ask('go')).ok) return where(); const t = await chrome.tabs.getCurrent(); if (t) chrome.tabs.remove(t.id) },
   hello: () => { S.welcome = false; history.replaceState(null, '', location.pathname); paint() },
   unit: () => { UI.unit = UI.unit === 'usd' ? 'sol' : 'usd'; saveUI() },
   cal: () => Cards.calendar(ctx, () => S.b), sharepnl: () => Cards.share(ctx, k => Cards.period(S.rows, k), {periods: true}),
@@ -87,6 +91,12 @@ $('#file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let data; try { data = JSON.parse(await f.text()) } catch { return toast(`That file isn't a ${BRAND} backup.`, 'bad') }
   S.pending = data; dialog('<h2>Replace what is here?</h2><p>Both modes in this browser will be replaced by the copy.</p><div class="row"><button type="button" class="cta q" data-do="close">Keep what I have</button><button type="button" class="cta" data-do="import">Replace</button></div>');
 });
+// links to a site or a coin use the trading tab that is open; without one they open right here
+document.addEventListener('click', async e => {
+  const a = e.target.closest('a[data-site],a[data-coin]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault();
+  const r = await ask('go', {site: a.dataset.site, mint: a.dataset.coin}).catch(() => null); if (!r?.ok) location.href = a.href;
+});
+addEventListener('hashchange', () => { where(); const m = {'#hard': 'hard', '#practice': 'practice'}[location.hash]; if (m && m !== S.mode) { S.mode = m; load() } });
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t || t.disabled || t.closest('.ov')) return; const d = t.dataset, b = S.b, held = m => b.positions.find(p => p.mint === m), past = id => b.closed.find(c => c.id === id);
   if (d.mode) { S.mode = d.mode; load() } else if (d.do) DO[d.do](); else if (d.tab) { S.tab = d.tab; paint() } else if (d.per) { S.per = d.per; paint() }
@@ -95,4 +105,4 @@ document.addEventListener('click', e => {
   else if (d.reviewclosed) { const c = past(d.reviewclosed); if (c) review({...c, pct: c.pnl_pct, back: c.sold, from: c.opened, to: c.closed}) }
   else if (d.share) { let p = held(d.share); Cards.share(ctx, () => Cards.position(p = held(d.share) || p)) } else if (d.shareclosed) { const c = past(d.shareclosed); if (c) Cards.share(ctx, () => Cards.position({...c, closed: true})) }
 });
-Cards.font(); chrome.storage.local.get('ui').then(d => { TD.fees = !!d.ui?.fees; for (const k of ['unit', 'card']) if (d.ui?.[k]) UI[k] = d.ui[k]; load() }); setInterval(load, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) load() });
+Cards.font(); chrome.storage.local.get('ui').then(d => { TD.fees = !!d.ui?.fees; for (const k of ['unit', 'card']) if (d.ui?.[k]) UI[k] = d.ui[k]; load() }); setInterval(() => { load(); if (!document.hidden) where() }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); where() } }); where();

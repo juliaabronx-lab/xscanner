@@ -55,6 +55,12 @@
     fees: false,      // whether a coin's PnL counts fees; the balance always does
     /** Positions the way the person wants PnL shown: following the price like trading sites do, or with every fee taken off. */
     book: b => T.fees ? b : {...b, positions: b.positions.map(p => p.gb == null || p.value == null ? p : {...p, bought: p.gb, sold: p.gs, pnl: p.value + p.gs - p.gb}), closed: b.closed.map(c => c.gb == null ? c : {...c, bought: c.gb, sold: c.gs, pnl: c.gs - c.gb, pnl_pct: c.gb ? (c.gs / c.gb - 1) * 100 : 0})},
+    /** Everything done with one coin so far: finished rounds plus the open position, so the numbers stay after selling out. */
+    coin(b, mint) {
+      const p = b?.positions.find(p => p.mint === mint), old = b?.closed.filter(c => c.mint === mint) || []; if (!p && !old.length) return null;
+      const sum = k => old.reduce((a, c) => a + c[k], 0);
+      return {...(p || old.at(-1)), bought: sum('bought') + (p?.bought || 0), sold: sum('sold') + (p?.sold || 0), value: p ? p.value : 0, pnl: p && p.pnl == null ? null : sum('pnl') + (p?.pnl || 0), closed: !p};
+    },
     pnlPct: p => p.pnl == null || !p.bought ? null : p.pnl / p.bought * 100,
     orderText: o => o.side === 'buy' ? `Buy ${T.sol(o.sol)} SOL` : `${T.KIND[o.type]}, sell ${o.pct >= 100 ? 'all' : +o.pct.toFixed(1) + '%'}`,
     orderAt: o => T.cap(o.px, o.supply) + (o.type === 'trail' ? ` (${o.trail_pct}% below high)` : ''),

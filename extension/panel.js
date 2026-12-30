@@ -26,8 +26,8 @@
 .tpsl{margin-top:9px}.tb.in{padding:0;margin-top:4px}.sep{border-top:1px solid var(--line);margin:11px -10px}
 .ft{display:grid;grid-template-columns:repeat(3,1fr) 1.45fr;border-top:1px solid var(--line);flex:none;width:100%;text-align:center}.lp .ft{height:44px}.ft>span{display:grid;align-content:center;border-left:1px solid var(--line);min-width:0;font-size:12px;white-space:nowrap}.ft>span:first-child{border:0}.ft em{font-style:normal}.ft small{font-size:10.5px;color:var(--t3)}.lp .ft:hover{background:#15161a}
 .box{border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:10px 0 0}.box .am{white-space:nowrap;display:flex;align-items:center;padding:0 10px;color:var(--t3);font-size:11px;gap:8px}.lp .box .am input{border:0;background:none;text-align:right;height:36px;font-size:14px;padding:0}.box .q{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}.lp .box .q button{height:27px;color:var(--t2);border-left:1px solid var(--line)}.lp .box .q button:first-child{border:0}.lp .box .q button:hover{background:var(--raise);color:var(--t1)}.lp .box select{appearance:none;border:0;background:var(--raise);border-radius:4px;height:22px;padding:0 7px;color:var(--t2);cursor:pointer}.lp select option{background:var(--bg)}
-.hint{color:var(--t3);margin:8px 0 10px;min-height:16px}
-.li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.li:first-child{border:0;padding-top:0}.li>span{flex:1;min-width:0}.li b{font-weight:600}.li small{display:block;color:var(--t3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li .r{flex:none;text-align:right}.lp .pill{height:24px;padding:0 10px;border-radius:99px;border:1px solid #ec397a99;color:var(--down);font-weight:600;white-space:nowrap}.lp .pill:hover:not(:disabled){background:#ec397a26}.lp .pill.n{border-color:var(--line2);color:var(--t2)}.lp .pill.n:hover{background:var(--raise)}
+.hint{color:var(--t3);margin:8px 0 10px;min-height:16px}.hint.sold{margin:0 0 8px}
+.li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.li:first-child{border:0;padding-top:0}.li>span{flex:1;min-width:0}.li>.pic{flex:none}.li b{font-weight:600}.li small{display:block;color:var(--t3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li .r{flex:none;text-align:right}.lp .pill{height:24px;padding:0 10px;border-radius:99px;border:1px solid #ec397a99;color:var(--down);font-weight:600;white-space:nowrap}.lp .pill:hover:not(:disabled){background:#ec397a26}.lp .pill.n{border-color:var(--line2);color:var(--t2)}.lp .pill.n:hover{background:var(--raise)}
 .p,.bar{transform-origin:0 0}.lp .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:2;background:linear-gradient(135deg,transparent 55%,var(--t3) 55% 62%,transparent 62% 74%,var(--t3) 74% 81%,transparent 81%);opacity:.55}.lp .rz:hover,.lp .rz:focus-visible{opacity:1}
 .bar{position:fixed;display:flex;align-items:center;gap:14px;height:42px;padding:0 18px 0 11px;background:var(--bg);border:1px solid var(--line2);border-radius:8px;box-shadow:0 12px 40px #000a;cursor:grab;touch-action:none;user-select:none;white-space:nowrap}.bar:active{cursor:grabbing}.bar .in{display:contents}.bar .st{display:flex;gap:6px;align-items:center}.bar .st small{color:var(--t3);font-size:11px}.bar .st b{font-weight:600;font-size:13px}.bar .ps{display:flex;gap:5px}.bar .ps:empty{display:none}.lp .bar .ps .chip{gap:5px;color:var(--t1)}.bar .ic{display:flex;gap:1px}
 .t-black{--bg:#000;--bg2:#000;--field:#0d0d0f;--raise:#17171b;--line:#1d1d22;--line2:#292930}.t-navy{--bg:#0c1222;--bg2:#090e1a;--field:#121a2e;--raise:#1a2440;--line:#1d2742;--line2:#293658}.t-plum{--bg:#160f1e;--bg2:#100b16;--field:#1f162a;--raise:#2b1f3a;--line:#2d213d;--line2:#3d2e52}
@@ -93,6 +93,11 @@
     }
     if (n === hunt && key) { S.err = "Couldn't find a live price for this coin."; paint() }
   }
+  // The portfolio page asks where this tab is, so it can bring the person back here instead of opening another one.
+  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m?.op === 'where') reply({site: SITE, mint: S.tok?.mint || null, symbol: S.tok?.symbol || null}) });
+  let told = '';
+  const here = () => { if (document.hidden) return void (told = ''); if (told !== 'y') { told = 'y'; ask('here', {site: SITE}).catch(() => {}) } };
+  document.addEventListener('visibilitychange', here); here();
   function watch() {
     if (location.href !== S.href) { S.href = location.href; const key = Sites.find(S.href)?.key || null; if (key !== S.key) open(key) }
     if (!host.isConnected) document.documentElement.append(host);         // some sites rebuild the page and drop it
@@ -161,7 +166,7 @@
     put('.hd', LOGO(18) + [0, 1, 2].map(i => `<button type="button" class="pre ${b?.settings.active === i ? 'on' : ''}" data-pre="${i}" aria-pressed="${b?.settings.active === i}">P${i + 1}</button>`).join('') + btn('edit', S.edit ? 'ok' : 'pen', S.edit ? 'Save amounts' : 'Edit button amounts', S.edit) + btn('settings', 'gear', 'Trading settings') + `<span class="sp"></span><button type="button" class="chip ${hard ? 'hard' : ''}" data-do="mode" title="Play money. Click to switch between practice and hard mode.">${ICON.wallet}${hard ? 'Hard' : 'Practice'}</button>` + btn('full', UI.full ? 'less' : 'more', UI.full ? 'Show only instant trade' : 'Show orders and positions') + btn('min', 'x', 'Hide the panel'));
     put('.cn', (t ? `${pic(t)}<b title="${esc(t.name)}">${esc(t.symbol)}</b><span class="mc">${S.px ? cap(S.px, t.supply) + (t.supply ? ' MC' : '') : 'No price'}</span>` : `<b>${SITE}</b><span class="mc">no coin open</span>`) + '<span class="sp"></span>' + btn('live', 'card', 'Live PnL card', UI.live) + btn('share', 'up', 'Share PnL') + btn('cal', 'cal', 'PnL calendar') + btn('portfolio', 'list', 'Portfolio'));
     put('.tb', [['instant', 'Instant'], ['order', 'Order'], ['orders', 'Orders', b?.orders.length], ['positions', 'Positions', b?.positions.length]].map(([k, l, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${l}${n ? ` <span class="dim">${n}</span>` : ''}</button>`).join(''));
-    const last = p || null, cell = (l, v, c = '') => `<span class="${c}"><small>${l}</small><em>${v}</em></span>`;
+    const last = t && TD.coin(b, t.mint), cell = (l, v, c = '') => `<span class="${c}"><small>${l}</small><em>${v}</em></span>`;
     put('.ft', cell('Bought', cash(last?.bought ?? 0), 'up') + cell('Sold', cash(last?.sold ?? 0), 'down') + cell('Holding', cash(last?.value ?? 0)) + cell('PnL', last ? `${cash(last.pnl, true)} (${pct(TD.pnlPct(last))})` : cash(0), cls(last?.pnl)));
     if (S.gone) { bodyKey = ''; $('.bd').innerHTML = `<div class="empty"><b>${BRAND} was updated</b>Reload this page to keep trading. Your positions are safe.</div>`; return place() }
     if (b) ({instant: paintInstant, order: paintOrder, positions: paintPositions, orders: paintOrders})[S.tab](b, p);
@@ -198,7 +203,7 @@
       <div class="h"><b>Sell</b><span id="have"></span></div><div class="gd">${w.sells.map((v, i) => S.edit ? `<input type="number" step="any" id="s${i}" data-s value="${v}" aria-label="Sell button ${i + 1} in percent">` : `<button type="button" class="gs" data-sell="${v}" ${offS}>${wait('s' + v) ?? v + '%'}</button>`).join('')}</div>
       <div class="rl">${ruleLine(costs('s'))}<button type="button" class="down e" data-do="initials" ${offS} title="Sell just enough to get back what you paid">${wait('initials') ?? 'Sell Init.'}</button></div>`);
     put('#free', SOLM + amt(b.cash)); put('#cm', UI.full ? '' : `${esc(S.tok.symbol)} ${S.px ? cap(S.px, S.tok.supply) : 'No price'}`);
-    put('#have', p ? `${qty(p.qty)} ${esc(S.tok.symbol)} • ${S.rate && p.value != null ? TD.usd(p.value * S.rate) : '–'} • ${SOLM}${amt(p.value)}` : 'No position');
+    put('#have', p ? `${qty(p.qty)} ${esc(S.tok.symbol)} • ${S.rate && p.value != null ? TD.usd(p.value * S.rate) : '–'} • ${SOLM}${amt(p.value)}` : TD.coin(b, S.tok.mint) ? 'Sold all' : 'No position');
   }
   function paintOrder(b, p) {
     if (none(b)) return;
@@ -218,16 +223,17 @@
     el.textContent = f.type === 'market' ? `At the live price, ${price(S.px)}` : f.type === 'trail' ? 'The stop rises with the price and never moves down.' : px > 0 && S.px ? `Fills at ${cap(px, S.tok?.supply)}, ${pct((px / S.px - 1) * 100)} from now.` : 'Orders fill while your browser is open.';
   }
   function paintPositions(b) {
-    const rows = b.positions; body([rows.map(p => [p.mint, amt(p.value), pct(TD.pnlPct(p))]), S.busy, UI.unit, canClaim(b)], () => claimBox(b) + (rows.length ? rows.map(p => `<div class="li">${pic(p)}<span><button type="button" data-go="${esc(p.mint)}"><b>${esc(p.symbol)}</b></button><small>${cash(p.value)} held</small></span><span class="r"><span class="${cls(p.pnl)}">${cash(p.pnl, true)}</span><small class="${cls(p.pnl)}">${pct(TD.pnlPct(p))}</small></span><button type="button" class="pill" data-sellall="${esc(p.mint)}" ${S.busy ? 'disabled' : ''}>Sell</button></div>`).join('') : '<div class="empty"><b>No open positions</b>They stay here on every site and after a refresh.</div>'));
+    const rows = b.positions, done = [...b.closed].reverse().slice(0, 15); body([rows.map(p => [p.mint, amt(p.value), pct(TD.pnlPct(p))]), done.map(c => [c.id, amt(c.pnl)]), UI.unit === 'usd' && Math.round(S.rate), S.busy, UI.unit, canClaim(b)], () => claimBox(b) + (rows.length ? rows.map(p => `<div class="li">${pic(p)}<span><button type="button" data-go="${esc(p.mint)}"><b>${esc(p.symbol)}</b></button><small>${cash(p.value)} held</small></span><span class="r"><span class="${cls(p.pnl)}">${cash(p.pnl, true)}</span><small class="${cls(p.pnl)}">${pct(TD.pnlPct(p))}</small></span><button type="button" class="pill" data-sellall="${esc(p.mint)}" ${S.busy ? 'disabled' : ''}>Sell</button></div>`).join('') : '<div class="empty"><b>No open positions</b>They stay here on every site and after a refresh.</div>')
+      + (done.length ? `<div class="sep"></div><p class="hint sold">Sold</p>${done.map(c => `<div class="li">${pic(c)}<span><button type="button" data-go="${esc(c.mint)}"><b>${esc(c.symbol)}</b></button><small>Bought ${cash(c.bought)} · Sold ${cash(c.sold)}</small></span><span class="r"><span class="${cls(c.pnl)}">${cash(c.pnl, true)}</span><small class="${cls(c.pnl)}">${pct(c.pnl_pct)}</small></span></div>`).join('')}` : ''));
   }
   function paintOrders(b) {
     body(b.orders, () => b.orders.length ? b.orders.map(o => `<div class="li"><span><b>${esc(o.symbol)}</b> ${TD.orderText(o)}<small>at ${TD.orderAt(o)}${o.auto ? ', automatic' : ''}</small>${o.note ? `<small class="down" title="${esc(o.note)}">${esc(o.note)}</small>` : ''}</span><button type="button" class="pill n" data-cancel="${esc(o.id)}">Cancel</button></div>`).join('') + '<p class="hint">Orders fill while your browser is open, even with this tab closed.</p>' : '<div class="empty"><b>No open orders</b>Set a limit, target or stop in Order.</div>');
   }
 
   // ------------------------------------------------------------ PnL cards, calendar and settings windows
-  const lastClosed = () => S.tok && S.book?.closed.findLast(c => c.mint === S.tok.mint);
-  /** The open position, or the last finished one, or an empty card for the coin on screen. */
-  function cardNow() { const p = holding() || (lastClosed() && {...lastClosed(), closed: true}); return Cards.position(p || {symbol: S.tok?.symbol || 'No coin open', pnl: 0, bought: 0, sold: 0, value: 0}) }
+  const traded = () => S.tok && TD.coin(S.book, S.tok.mint);
+  /** The coin on screen with all its trades, still there after selling out, or an empty card. */
+  function cardNow() { return Cards.position(traded() || {symbol: S.tok?.symbol || 'No coin open', pnl: 0, bought: 0, sold: 0, value: 0}) }
   let rows = [], drawn = '', drawing = false;
   const ctx = {root: LP, ui: UI, saveUI, toast, rate: () => S.rate, trades: () => rows, tag: () => TD.TAG + (UI.mode === 'hard' ? ' · Hard' : '')};
   async function live_card() {
@@ -239,7 +245,7 @@
   const getTrades = async () => { rows = (await ask('trades', {mode: UI.mode})).rows };
   async function shareNow() {
     if (!S.book) return;
-    if (holding() || lastClosed()) return Cards.share(ctx, cardNow);
+    if (traded()) return Cards.share(ctx, cardNow);
     await getTrades(); Cards.share(ctx, k => Cards.period(rows, k), {periods: true});
   }
   function settingsWindow() {

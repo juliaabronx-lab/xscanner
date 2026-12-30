@@ -3,7 +3,8 @@
 import * as E from './lib/engine.js';
 import * as M from './lib/market.js';
 import './lib/fmt.js';
-const {TD} = globalThis;
+import './lib/sites.js';
+const {TD, TDSites} = globalThis;
 
 const KEEP_TRADES = 3000, store = chrome.storage.local, now = () => Date.now() / 1000, sleep = ms => new Promise(r => setTimeout(r, ms));
 const mem = {books: null, trades: null, done: new Map()};
@@ -72,7 +73,33 @@ async function market(mode, tok, side, fill, seen) {
 const change = (mode, fn) => alone(async () => { const b = copy(mode), out = fn(b); await commit(mode, out?.v ? out : b); return {book: view(mode)} });
 async function coin(mint) { const t = await M.token(mint, 600); if (!t) throw new E.Reject('No market was found for this coin yet. Try again in a few seconds.'); return t }
 
+// ---------------------------------------------------------------- moving between the coin and the portfolio without piling up tabs
+const PAGE = chrome.runtime.getURL('portfolio.html'), memo = async () => ({tabs: {}, folio: null, ...(await chrome.storage.session.get('nav')).nav});
+let noting = Promise.resolve();
+const note = fn => noting = noting.then(async () => { const n = await memo(); fn(n); await chrome.storage.session.set({nav: n}) }).catch(() => {});
+const show = async (id, to = {}) => { const t = await chrome.tabs.update(id, {active: true, ...to}); await chrome.windows.update(t.windowId, {focused: true}).catch(() => {}) };
+/** The trading tab used last (on one site if named), only if our panel still answers there. */
+async function trading(site) {
+  await noting; const {tabs} = await memo(), ids = (site ? [tabs[site]] : Object.values(tabs)).filter(Boolean).sort((a, b) => b.t - a.t);
+  for (const {id} of ids) { const w = await chrome.tabs.sendMessage(id, {op: 'where'}, {frameId: 0}).catch(() => null); if (w && (!site || w.site === site)) return {id, ...w} }
+  return null;
+}
+/** Bring the portfolio page forward, or open it once. */
+async function folio(hash = '', from) {
+  await noting; const {folio: id} = await memo(), t = id && await chrome.tabs.get(id).catch(() => null);
+  if (t && (t.pendingUrl || t.url || '').startsWith(PAGE)) return show(id, hash ? {url: PAGE + hash} : {});
+  const made = await chrome.tabs.create({url: PAGE + hash, ...(from ? {index: from.index + 1, windowId: from.windowId} : {})}); await note(n => { n.folio = made.id });
+}
+
 const OPS = {
+  here: async (m, from) => { if (from.tab) await note(n => { n.tabs[m.site] = {id: from.tab.id, t: Date.now()} }); return {} },
+  /** Where "back" would lead, for the portfolio's button. */
+  back: async () => trading(),
+  /** Go to the open trading tab, on another coin if asked. ok is false when there is none, and the page then goes there itself. */
+  go: async m => {
+    const w = await trading(m.site); if (!w) return {ok: false}; const mint = m.mint && String(m.mint);
+    await show(w.id, mint && mint !== w.mint && TDSites.valid(mint) ? {url: TDSites.link(w.site, mint)} : {}); return {ok: true};
+  },
   resolve: async m => { const t = await M.resolve(String(m.key), Array.isArray(m.seen) ? m.seen.map(String) : []); if (t) { await M.refresh([t.mint]); t.px = M.quote(t)?.px ?? t.px } return t },
   live: async m => {
     const mode = modeOf(m), mint = m.mint || null;
@@ -120,7 +147,7 @@ const OPS = {
     return btoa(s);
   },
   candles: m => M.candles(String(m.mint), +m.from, +m.to),
-  portfolio: async m => { await chrome.tabs.create({url: chrome.runtime.getURL('portfolio.html') + (m.mode === 'hard' ? '#hard' : '')}); return {} },
+  portfolio: async (m, from) => { await folio(m.mode === 'hard' ? '#hard' : '#practice', from.tab); return {} },
   export: async () => ({app: 'larping', v: 1, at: new Date().toISOString(), books: mem.books, trades: mem.trades}),
   import: m => alone(async () => {
     const d = m.data, ok = ['larping', 'trenchdojo'].includes(d?.app) && d.v === 1 && E.MODES.every(k => {
@@ -140,13 +167,13 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     await open();
     // A repeated click carries the same id and gets the first answer again.
     if (m.rid && mem.done.has(m.rid)) return mem.done.get(m.rid);
-    const p = OPS[m.op](m);
+    const p = OPS[m.op](m, sender);
     if (m.rid) { mem.done.set(m.rid, p); if (mem.done.size > 100) mem.done.delete(mem.done.keys().next().value) }
     return p;
   })().then(data => reply({data}), e => { if (!(e instanceof E.Reject)) console.error(m.op, e); reply({error: e instanceof E.Reject ? e.message : 'Something went wrong. Try again.'}) });
   return true;
 });
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'orders') tick().catch(() => {}) });
-chrome.action.onClicked.addListener(() => chrome.tabs.create({url: chrome.runtime.getURL('portfolio.html')}));
-chrome.runtime.onInstalled.addListener(d => { if (d.reason === 'install') chrome.tabs.create({url: chrome.runtime.getURL('portfolio.html#welcome')}) });
+chrome.action.onClicked.addListener(t => folio('', t));
+chrome.runtime.onInstalled.addListener(d => { if (d.reason === 'install') folio('#welcome') });
 open().then(watchOrders);
