@@ -3,7 +3,7 @@
   const SUB = '₀₁₂₃₄₅₆₇₈₉', bad = v => v == null || !Number.isFinite(v);
   const T = globalThis.TD = {
     BRAND: 'Larping', TAG: 'Paper',          // the name shown everywhere; manifest.json holds the store name
-    LOGO: (n = 20) => `<svg class="logo" width="${n}" height="${n}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#526fff"/><g transform="rotate(45 16 16)" fill="#fff"><path d="M16 1.5l3 3.6V18h-6V5.1z"/><path d="M9 19.2h14v3H9z"/><path d="M14.4 23.2h3.2v4.6h-3.2z"/></g></svg>`,
+    LOGO: (n = 20) => `<svg class="logo" width="${n}" height="${n}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--lb,#526fff)"/><g transform="rotate(45 16 16)" fill="var(--lf,#fff)"><path d="M16 1.5l3 3.6V18h-6V5.1z"/><path d="M9 19.2h14v3H9z"/><path d="M14.4 23.2h3.2v4.6h-3.2z"/></g></svg>`,
     ICON: Object.fromEntries(Object.entries({
       pen: 'M10.5 3l2.5 2.5L6 12.5l-3 .5.5-3zM9 14h5', ok: 'M3 8.5l3.2 3.2L13 4.5', gear: 'M8 1.8l5.3 3.1v6.2L8 14.2l-5.3-3.1V4.9zM8 6a2 2 0 100 4 2 2 0 000-4z', x: 'M4 4l8 8M12 4l-8 8', min: 'M4 8h8', open: 'M4 10l4-4 4 4', more: 'M4 6l4 4 4-4M4 2.5h8', less: 'M4 10l4-4 4 4M4 13.5h8', panel: 'M2.5 3h11v10h-11zM5 6h6M5 9h6', up: 'M8 10.5V2.5M5 5l3-3 3 3M3 10v3.5h10V10',
       cal: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v2.5M10.5 2v2.5', swap: 'M5 13V3M2.8 5.2L5 3l2.2 2.2M11 3v10M8.8 10.8L11 13l2.2-2.2', card: 'M2 3.5h12v9H2zM4.5 9.5l2-2.5 2 1.5 3-3', down: 'M8 2.5v8M5 7.8l3 3 3-3M3 13.5h10', copy: 'M5.5 5.5h7.5v8H5.5zM3 10.5v-8h7.5', left: 'M10 3.5L5.5 8l4.5 4.5', right: 'M6 3.5L10.5 8 6 12.5',
@@ -59,7 +59,7 @@
     coin(b, mint) {
       const p = b?.positions.find(p => p.mint === mint), old = b?.closed.filter(c => c.mint === mint) || []; if (!p && !old.length) return null;
       const sum = k => old.reduce((a, c) => a + c[k], 0);
-      return {...(p || old.at(-1)), bought: sum('bought') + (p?.bought || 0), sold: sum('sold') + (p?.sold || 0), value: p ? p.value : 0, pnl: p && p.pnl == null ? null : sum('pnl') + (p?.pnl || 0), closed: !p};
+      return {...(p || old.at(-1)), bought: sum('bought') + (p?.bought || 0), sold: sum('sold') + (p?.sold || 0), value: p ? p.value : 0, pnl: p && p.pnl == null ? null : sum('pnl') + (p?.pnl || 0), closed: !p, ended: p ? null : old.at(-1).closed};
     },
     pnlPct: p => p.pnl == null || !p.bought ? null : p.pnl / p.bought * 100,
     orderText: o => o.side === 'buy' ? `Buy ${T.sol(o.sol)} SOL` : `${T.KIND[o.type]}, sell ${o.pct >= 100 ? 'all' : +o.pct.toFixed(1) + '%'}`,

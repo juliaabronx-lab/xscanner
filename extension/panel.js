@@ -4,7 +4,7 @@
   if (globalThis.__lpPanel) return; globalThis.__lpPanel = true;
   const {esc, price, sol, pct, qty, cls, now, cap, ask, amt, money, ICON, SOLM, LOGO, BRAND, Cards} = TD, Sites = globalThis.TDSites;
   const SITE = Sites.find(location.href)?.site; if (!SITE) return;
-  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, scale: 1, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, theme: 'dark', tone: 'soft'};
+  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, scale: 1, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, theme: 'armory', tone: 'soft'};
   const S = {href: '', key: null, tok: null, px: null, feed: null, raw: null, rate: null, err: '', book: null, tab: 'instant', busy: '', seen: null, edit: false, gone: false, fails: 0,
     form: {side: 'buy', type: 'market', by: 'mc', px: '', buy: '', sell: ''}};
 
@@ -14,28 +14,38 @@
 :host{all:initial!important;position:fixed!important;inset:0 auto auto 0!important;width:0!important;height:0!important;z-index:2147483000!important;color-scheme:dark}
 .p{position:fixed;width:324px;max-height:calc(100vh - 16px);display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line2);border-radius:8px;box-shadow:0 16px 50px #000b;overflow:hidden;user-select:none}
 .hd{display:flex;align-items:center;gap:3px;height:36px;padding:0 6px 0 10px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line);flex:none}.hd:active{cursor:grabbing}.hd .logo{margin-right:5px}
-.lp .pre{height:24px;padding:0 5px;color:var(--t2);border-radius:5px}.lp .pre:hover{background:var(--raise)}.lp .pre.on{color:var(--acc);font-weight:700}.lp .chip.hard{color:var(--warn);border-color:#dcc13c55}
+.lp .pre{height:24px;padding:0 5px;color:var(--t2);border-radius:5px}.lp .pre:hover{background:var(--raise)}.lp .pre.on{color:var(--acc);font-weight:700}.lp .chip.hard{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 33%,transparent)}
 .cn{display:flex;align-items:center;gap:7px;height:36px;padding:0 6px 0 10px;border-bottom:1px solid var(--line);flex:none}.cn>b{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cn .mc{color:var(--t3);white-space:nowrap}.pic{width:20px;height:20px;border-radius:4px;object-fit:cover;background:var(--raise);display:grid;place-items:center;color:var(--t2);font-size:11px;flex:none}
 .tb{display:flex;gap:15px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}.lp .tb button{height:32px;color:var(--t3);border-bottom:2px solid transparent;white-space:nowrap;margin-bottom:-1px}.lp .tb button:hover{color:var(--t2)}.lp .tb .on{color:var(--t1);border-color:var(--t1)}
 .bd{overflow:auto;padding:10px;scrollbar-width:thin;overscroll-behavior:contain;flex:1}
 .h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;white-space:nowrap}.h>b{font-weight:600;font-size:13px}.h>span{overflow:hidden;text-overflow:ellipsis;color:var(--t2)}
-.gd{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.lp .gd button{height:28px;border-radius:99px;border:1px solid;font-weight:600;transition:background .1s}.lp .gd .gb{color:var(--up);border-color:#2fe3ac99}.lp .gd .gs{color:var(--down);border-color:#ec397a99}.lp .gd .gb:hover:not(:disabled){background:#2fe3ac26}.lp .gd .gs:hover:not(:disabled){background:#ec397a26}.lp .gd button:active:not(:disabled){transform:scale(.96)}
+.gd{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.lp .gd button{height:28px;border-radius:99px;border:1px solid;font-weight:600;transition:background .1s}.lp .gd .gb{color:var(--up);border-color:color-mix(in srgb,var(--up) 60%,transparent)}.lp .gd .gs{color:var(--down);border-color:color-mix(in srgb,var(--down) 60%,transparent)}.lp .gd .gb:hover:not(:disabled){background:color-mix(in srgb,var(--up) 15%,transparent)}.lp .gd .gs:hover:not(:disabled){background:color-mix(in srgb,var(--down) 15%,transparent)}.lp .gd button:active:not(:disabled){transform:scale(.96)}
 .lp .gd input{height:28px;border-radius:99px;text-align:center;padding:0 4px}
 .rl{display:flex;align-items:center;gap:12px;margin-top:9px;height:18px;color:var(--t2);white-space:nowrap}.rl span,.lp .rl button,.rl label{display:inline-flex;align-items:center;gap:4px}.rl .i{width:12px;height:12px}.rl .e{margin-left:auto}.rl label{cursor:pointer;gap:6px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:7px}.fld{display:flex;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:6px;padding-left:9px;color:var(--t3);white-space:nowrap;height:32px}.fld:focus-within{border-color:var(--acc)}.lp .fld input{border:0;background:none;text-align:right;color:var(--t1);height:30px}
 .tpsl{margin-top:9px}.tb.in{padding:0;margin-top:4px}.sep{border-top:1px solid var(--line);margin:11px -10px}
-.ft{display:grid;grid-template-columns:repeat(3,1fr) 1.45fr;border-top:1px solid var(--line);flex:none;width:100%;text-align:center}.lp .ft{height:44px}.ft>span{display:grid;align-content:center;border-left:1px solid var(--line);min-width:0;font-size:12px;white-space:nowrap}.ft>span:first-child{border:0}.ft em{font-style:normal}.ft small{font-size:10.5px;color:var(--t3)}.lp .ft:hover{background:#15161a}
+.ft{display:grid;grid-template-columns:repeat(3,1fr) 1.45fr;border-top:1px solid var(--line);flex:none;width:100%;text-align:center}.lp .ft{height:44px}.ft>span{display:grid;align-content:center;border-left:1px solid var(--line);min-width:0;font-size:12px;white-space:nowrap}.ft>span:first-child{border:0}.ft em{font-style:normal}.ft small{font-size:10.5px;color:var(--t3)}.lp .ft:hover{background:var(--hov)}
 .box{border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:10px 0 0}.box .am{white-space:nowrap;display:flex;align-items:center;padding:0 10px;color:var(--t3);font-size:11px;gap:8px}.lp .box .am input{border:0;background:none;text-align:right;height:36px;font-size:14px;padding:0}.box .q{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}.lp .box .q button{height:27px;color:var(--t2);border-left:1px solid var(--line)}.lp .box .q button:first-child{border:0}.lp .box .q button:hover{background:var(--raise);color:var(--t1)}.lp .box select{appearance:none;border:0;background:var(--raise);border-radius:4px;height:22px;padding:0 7px;color:var(--t2);cursor:pointer}.lp select option{background:var(--bg)}
 .hint{color:var(--t3);margin:8px 0 10px;min-height:16px}.hint.sold{margin:0 0 8px}
-.li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.li:first-child{border:0;padding-top:0}.li>span{flex:1;min-width:0}.li>.pic{flex:none}.li b{font-weight:600}.li small{display:block;color:var(--t3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li .r{flex:none;text-align:right}.lp .pill{height:24px;padding:0 10px;border-radius:99px;border:1px solid #ec397a99;color:var(--down);font-weight:600;white-space:nowrap}.lp .pill:hover:not(:disabled){background:#ec397a26}.lp .pill.n{border-color:var(--line2);color:var(--t2)}.lp .pill.n:hover{background:var(--raise)}
+.li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.li:first-child{border:0;padding-top:0}.li>span{flex:1;min-width:0}.li>.pic{flex:none}.li b{font-weight:600}.li small{display:block;color:var(--t3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li .r{flex:none;text-align:right}.lp .pill{height:24px;padding:0 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--down) 60%,transparent);color:var(--down);font-weight:600;white-space:nowrap}.lp .pill:hover:not(:disabled){background:color-mix(in srgb,var(--down) 15%,transparent)}.lp .pill.n{border-color:var(--line2);color:var(--t2)}.lp .pill.n:hover{background:var(--raise)}
 .p,.bar{transform-origin:0 0}.lp .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:2;background:linear-gradient(135deg,transparent 55%,var(--t3) 55% 62%,transparent 62% 74%,var(--t3) 74% 81%,transparent 81%);opacity:.55}.lp .rz:hover,.lp .rz:focus-visible{opacity:1}
 .bar{position:fixed;display:flex;align-items:center;gap:14px;height:42px;padding:0 18px 0 11px;background:var(--bg);border:1px solid var(--line2);border-radius:8px;box-shadow:0 12px 40px #000a;cursor:grab;touch-action:none;user-select:none;white-space:nowrap}.bar:active{cursor:grabbing}.bar .in{display:contents}.bar .st{display:flex;gap:6px;align-items:center}.bar .st small{color:var(--t3);font-size:11px}.bar .st b{font-weight:600;font-size:13px}.bar .ps{display:flex;gap:5px}.bar .ps:empty{display:none}.lp .bar .ps .chip{gap:5px;color:var(--t1)}.bar .ic{display:flex;gap:1px}
-.t-black{--bg:#000;--bg2:#000;--field:#0d0d0f;--raise:#17171b;--line:#1d1d22;--line2:#292930}.t-navy{--bg:#0c1222;--bg2:#090e1a;--field:#121a2e;--raise:#1a2440;--line:#1d2742;--line2:#293658}.t-plum{--bg:#160f1e;--bg2:#100b16;--field:#1f162a;--raise:#2b1f3a;--line:#2d213d;--line2:#3d2e52}
 .h .cm{color:var(--t3);font-weight:500;font-size:12px}
 .lc{position:fixed;border-radius:8px;overflow:hidden;border:1px solid var(--line2);box-shadow:0 16px 50px #000b;cursor:grab;touch-action:none}.lc canvas{display:block;width:100%;height:auto}.lc div{position:absolute;right:20px;bottom:6px;display:flex;gap:2px;background:#0b0c0fcc;border-radius:6px;opacity:0;transition:opacity .15s}.lc:hover div,.lc:focus-within div{opacity:1}
 .set{width:400px}.set .in{padding:12px;display:grid;gap:12px}.set .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.set .tri{border:1px solid var(--line2);border-radius:8px;overflow:hidden;text-align:center}.set .tri:focus-within{border-color:var(--acc)}.lp .set .tri input{border:0;border-radius:0;background:none;text-align:center;height:38px;font-size:14px}.set .tri span{display:flex;justify-content:center;gap:5px;align-items:center;border-top:1px solid var(--line);height:28px;font-size:10.5px;color:var(--t3);background:var(--bg2)}.set .ck{display:flex;align-items:center;gap:8px;color:var(--t2);cursor:pointer}.set p{margin:0;color:var(--t3)}.set .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .lp .ov{z-index:2147483001}.toasts{position:fixed;left:50%;top:18px;transform:translateX(-50%);display:grid;gap:6px;width:max-content;max-width:360px;z-index:2147483002}.toast{background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:9px 12px;box-shadow:0 10px 30px #000a;display:flex;gap:8px;align-items:center}.toast .i{color:var(--acc)}.toast.good .i{color:var(--up)}.toast.bad .i,.toast.loss .i{color:var(--down)}
-.lp .quick{position:fixed;height:26px;border-radius:99px;padding:0 10px;font-weight:700;color:#0b0c0f;background:var(--acc);box-shadow:0 6px 18px #0009;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}.lp .quick .i{width:12px;height:12px}.lp .quick:hover{filter:brightness(1.12)}
+.lp .quick{position:fixed;height:26px;border-radius:99px;padding:0 10px;font-weight:700;color:var(--ink);background:var(--acc);box-shadow:0 6px 18px #0009;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}.lp .quick .i{width:12px;height:12px}.lp .quick:hover{filter:brightness(1.12)}
+.nu .hd{height:44px;padding:0 7px 0 12px;border-bottom-color:transparent}.nu .hd .wm{font-weight:700;font-size:16px;letter-spacing:-.01em;margin-right:8px}
+.nu .cn{height:auto;padding:12px 14px 4px;border:0;gap:10px}.nu .cn .pic{width:34px;height:34px;font-size:14px;font-weight:700}.nu .cn>span:not(.pic){display:grid;min-width:0;line-height:1.3}.nu .cn b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nu .cn small{color:var(--t3);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nu .cn>.v{margin-left:auto;text-align:right;flex:none!important}
+.lp .po{display:block;width:calc(100% - 28px);margin:4px 14px 2px;text-align:left;flex:none}.po>small{display:block;color:var(--t3);font-size:11.5px}.po .bg{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-weight:700;font-size:34px;line-height:1.15;letter-spacing:-.02em;white-space:nowrap;margin-bottom:8px}.po .bg q{quotes:none;font-size:19px}.po .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.po .tri span{background:var(--tile);padding:6px 9px;min-width:0;white-space:nowrap;font-size:13px}.po .tri small{display:block;color:var(--t3);font-size:11px}
+.nu .bd{padding:10px 14px 12px}.nu .sep{margin:11px -14px}.nu .tb{padding:0 14px}.nu .tb.in{padding:0}
+.lp.nu .gd{gap:7px}.lp.nu .gd :is(button,input){height:34px;border:0;font-size:13.5px}.lp.nu .gd .gb{background:var(--bb);color:var(--bt)}.lp.nu .gd .gs{background:var(--sb);color:var(--st)}.lp.nu .gd .gb:hover:not(:disabled){background:var(--up);color:var(--ink)}.lp.nu .gd .gs:hover:not(:disabled){background:var(--down);color:var(--ink)}
+.lp.nu .ft{display:flex;align-items:center;gap:4px;height:40px;padding:0 22px 0 14px}.lp.nu .ft:hover{background:none}.nu .bar{height:46px}
+.lp .looks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.lp .lookb{height:58px;border-radius:8px;border:1px solid var(--line2);background:var(--bg2);color:var(--t2);display:grid;place-items:center;align-content:center;gap:7px}.lp .lookb:hover{color:var(--t1)}.lp .lookb.on{background:var(--raise);color:var(--t1);box-shadow:inset 0 -2px 0 var(--acc)}.lookb svg{display:block}
+.t-armory .hd{background:var(--up);color:var(--ink);--t1:#14160f;--t2:#14160fcc;--raise:#14160f22;--acc:#14160f;--lb:transparent;--lf:#14160f}.t-armory .hd .logo{margin:0 2px 0 -4px}.lp.t-armory .hd .pre{color:#14160fb8;font-weight:600;padding:0 7px}.lp.t-armory .hd .pre.on{background:#14160f;color:#b9f227}.lp.t-armory .hd .ib.on{background:#14160f;color:#b9f227}
+.t-armory{--lb:transparent;--lf:#b9f227}.t-armory .rz{right:5px;bottom:5px}.t-armory .toast .i{flex:none}
+.t-midnight .po{background:linear-gradient(180deg,#143029,#111a22);border-radius:11px;padding:11px 13px}.lp.t-midnight .po.neg{background:linear-gradient(180deg,#34182a,#17141f)}.t-midnight .po .bg{font-size:27px}.t-midnight .po .tri span{padding:0}
+.t-glass{--lb:transparent;--lf:#fff}.t-glass .po .tri span{padding:0}.t-glass .hd{padding-left:18px}.t-glass .cn{padding-inline:18px}.lp.t-glass .po{width:calc(100% - 36px);margin-inline:18px}.t-glass .bd{padding-inline:18px}.t-glass .rz{right:5px;bottom:5px}.lp.t-glass .ft{padding:0 24px 0 16px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}`);
   root.adoptedStyleSheets = [css];
   root.innerHTML = '<div class="lp">' + TD.DEFS + '<section class="p" aria-label="Paper trading"></section><section class="lc" aria-label="Live PnL card" hidden><canvas width="1200" height="808"></canvas><div></div><button type="button" class="rz" data-rz="card"></button></section><section class="bar" aria-label="Paper balance" hidden><span class="in"></span><button type="button" class="rz" data-rz="bar"></button></section><button type="button" class="quick" hidden></button><div class="toasts" role="status"></div></div>';
@@ -44,6 +54,7 @@
   // typing in the panel must not trigger the site's own keyboard shortcuts
   for (const ev of ['keydown', 'keyup', 'keypress', 'paste', 'wheel']) host.addEventListener(ev, e => e.stopPropagation(), {passive: true});
   P.addEventListener('error', e => { if (e.target.matches?.('img.pic')) { const s = document.createElement('span'); s.className = 'pic'; s.textContent = e.target.dataset.ch; e.target.replaceWith(s) } }, true);
+  const LK = () => TD.LOOKS[UI.theme = TD.look(UI.theme)], dress = () => Cards.font(UI.theme).then(() => { drawn = ''; paint() });
   const saveUI = () => { chrome.storage.local.set({ui: UI}).catch(() => {}); paint() };
 
   // ------------------------------------------------------------ feedback
@@ -53,7 +64,7 @@
     if (!UI.sound) return; const [wave, vol, len] = {soft: ['triangle', .08, .16], chime: ['sine', .1, .45], arcade: ['square', .025, .1]}[UI.tone] || ['triangle', .08, .16];
     try { audio ||= new AudioContext(); audio.resume(); ({buy: [440, 660], win: [523, 659, 784], loss: [392, 294], bad: [180]})[kind].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .08; o.type = wave; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + .01) }) } catch {}
   }
-  const tell = t => { S.seen?.add(t.id); toast(TD.fillText(t), t.side === 'buy' || t.pnl >= 0 ? 'good' : 'loss'); beep(t.side === 'buy' ? 'buy' : t.pnl >= 0 ? 'win' : 'loss') };
+  const tell = t => { const won = (UI.fees ? t.pnl : t.gross_pct ?? t.pnl) >= 0; S.seen?.add(t.id); toast(TD.fillText(t), t.side === 'buy' || won ? 'good' : 'loss'); beep(t.side === 'buy' ? 'buy' : won ? 'win' : 'loss') };
 
   // ------------------------------------------------------------ talking to the background
   function setBook(b) { if (b && b.mode === UI.mode && !(S.book?.mode === b.mode && b.ver < S.book.ver)) { S.raw = b; mark(); paint(); sendMarks() } }
@@ -141,14 +152,14 @@
   let marked = '';
   async function sendMarks(force) {
     const k = chartPx.k, t = S.tok, b = S.raw; if (!k || !t || !b) return;
-    const key = UI.marks ? [t.mint, b.mode, b.ver, k].join() : 'off'; if (key === marked && !force) return; marked = key;
-    let marks = [], lines = [];
+    const key = UI.marks ? [t.mint, b.mode, b.ver, k, UI.theme].join() : 'off'; if (key === marked && !force) return; marked = key;
+    let marks = [], lines = []; const {up, down} = LK();
     if (UI.marks) try {
       const {trades} = await ask('marks', {mode: b.mode, mint: t.mint}), s = k === 1 || k === t.supply ? null : k * (S.sol || S.rate), at = (px, sol) => s ? px * s / sol : px * k, p = b.positions.find(p => p.mint === t.mint);
-      marks = trades.map(x => ({t: x.t, p: at(x.px, x.usd), buy: x.side === 'buy', sol: x.sol, color: x.side === 'buy' ? '#2fe3ac' : '#ec397a'}));
-      const now_sol = S.sol || S.rate, line = (px, text, color) => px > 0 && lines.push({p: at(px, now_sol), text, color}); if (p) line(p.entry || p.avg, 'Entry', '#2fe3ac');
-      const out = p ? trades.filter(x => x.side === 'sell' && x.t >= p.opened) : []; if (out.length) line(out.reduce((a, x) => a + x.px * x.sol, 0) / out.reduce((a, x) => a + x.sol, 0), 'Exit', '#ec397a');
-      for (const o of b.orders) if (o.mint === t.mint) line(o.px, TD.KIND[o.type], '#526fff');
+      marks = trades.map(x => ({t: x.t, p: at(x.px, x.usd), buy: x.side === 'buy', sol: x.sol, color: x.side === 'buy' ? up : down}));
+      const now_sol = S.sol || S.rate, line = (px, text, color) => px > 0 && lines.push({p: at(px, now_sol), text, color}); if (p) line(p.entry || p.avg, 'Entry', up);
+      const out = p ? trades.filter(x => x.side === 'sell' && x.t >= p.opened) : []; if (out.length) line(out.reduce((a, x) => a + x.px * x.sol, 0) / out.reduce((a, x) => a + x.sol, 0), 'Exit', down);
+      for (const o of b.orders) if (o.mint === t.mint) line(o.px, TD.KIND[o.type], '#6d86ff');
     } catch { marked = ''; return }
     document.dispatchEvent(new CustomEvent('lp-draw', {detail: JSON.stringify({marks, lines})}));
   }
@@ -167,15 +178,21 @@
   let shell = '', bodyKey = '';
   function put(sel, html) { const el = $(sel); if (el && el._h !== html) { el._h = html; el.innerHTML = html } }
   function paint() {
-    const b = S.book, p = holding(), t = S.tok; P.hidden = UI.min; LP.className = 'lp t-' + UI.theme; if (!UI.full) S.tab = 'instant'; paintBar(b);
-    const sk = String(UI.full); if (sk !== shell) { shell = sk; bodyKey = ''; P.innerHTML = '<div class="hd"></div>' + (UI.full ? '<div class="cn"></div><div class="tb"></div>' : '') + '<div class="bd"></div><button type="button" class="ft" data-do="unit" title="Switch between SOL and USD"></button><button type="button" class="rz" data-rz="panel"></button>'; label() }
+    const b = S.book, p = holding(), t = S.tok; LK(); const nu = UI.theme !== 'classic'; P.hidden = UI.min; LP.className = `lp t-${UI.theme}${nu ? ' nu' : ''}`; if (!UI.full) S.tab = 'instant'; paintBar(b);
+    const sk = UI.full + ' ' + nu; if (sk !== shell) { shell = sk; bodyKey = ''; P.innerHTML = '<div class="hd"></div>' + (nu || UI.full ? '<div class="cn"></div>' : '') + (nu ? '<button type="button" class="po" data-do="unit" title="Switch between SOL and USD"></button>' : '') + (UI.full ? '<div class="tb"></div>' : '') + '<div class="bd"></div>' + (nu ? '<div class="ft"></div>' : '<button type="button" class="ft" data-do="unit" title="Switch between SOL and USD"></button>') + '<button type="button" class="rz" data-rz="panel"></button>'; label() }
     if (UI.min) return live_card();
     const hard = UI.mode === 'hard';
-    put('.hd', LOGO(18) + [0, 1, 2].map(i => `<button type="button" class="pre ${b?.settings.active === i ? 'on' : ''}" data-pre="${i}" aria-pressed="${b?.settings.active === i}">P${i + 1}</button>`).join('') + btn('edit', S.edit ? 'ok' : 'pen', S.edit ? 'Save amounts' : 'Edit button amounts', S.edit) + btn('settings', 'gear', 'Trading settings') + `<span class="sp"></span><button type="button" class="chip ${hard ? 'hard' : ''}" data-do="mode" title="Play money. Click to switch between practice and hard mode.">${ICON.wallet}${hard ? 'Hard' : 'Practice'}</button>` + btn('full', UI.full ? 'less' : 'more', UI.full ? 'Show only instant trade' : 'Show orders and positions') + btn('min', 'x', 'Hide the panel'));
-    put('.cn', (t ? `${pic(t)}<b title="${esc(t.name)}">${esc(t.symbol)}</b><span class="mc">${S.px ? cap(S.px, t.supply) + (t.supply ? ' MC' : '') : 'No price'}</span>` : `<b>${SITE}</b><span class="mc">no coin open</span>`) + '<span class="sp"></span>' + btn('live', 'card', 'Live PnL card', UI.live) + btn('share', 'up', 'Share PnL') + btn('cal', 'cal', 'PnL calendar') + btn('portfolio', 'list', 'Portfolio'));
+    const pick = `<button type="button" class="chip ${hard ? 'hard' : ''}" data-do="mode" title="Play money. Click to switch between practice and hard mode.">${ICON.wallet}${nu ? 'Paper, ' : ''}${hard ? 'Hard' : 'Practice'}</button>`.replace('Paper, P', 'Paper, p').replace('Paper, H', 'Paper, h');
+    put('.hd', LOGO(nu ? 24 : 18) + (nu ? `<span class="wm">${BRAND}</span>` : '') + [0, 1, 2].map(i => `<button type="button" class="pre ${b?.settings.active === i ? 'on' : ''}" data-pre="${i}" aria-pressed="${b?.settings.active === i}">P${i + 1}</button>`).join('') + (nu ? '<span class="sp"></span>' : '') + btn('edit', S.edit ? 'ok' : 'pen', S.edit ? 'Save amounts' : 'Edit button amounts', S.edit) + btn('settings', 'gear', 'Trading settings') + (nu ? '' : '<span class="sp"></span>' + pick) + btn('full', UI.full ? 'less' : 'more', UI.full ? 'Show only instant trade' : 'Show orders and positions') + btn('min', 'x', 'Hide the panel'));
+    const tools = btn('live', 'card', 'Live PnL card', UI.live) + btn('share', 'up', 'Share PnL') + btn('cal', 'cal', 'PnL calendar') + btn('portfolio', 'list', 'Portfolio');
+    if (nu) put('.cn', t ? `${pic(t)}<span><b title="${esc(t.name)}">${esc(t.symbol)}</b><small>${esc(t.name || '')}</small></span><span class="v"><b>${S.px ? cap(S.px, t.supply) : 'No price'}</b><small>${S.px && t.supply ? price(S.px) : ''}</small></span>` : `<span><b>${SITE}</b><small>No coin open</small></span>`);
+    else put('.cn', (t ? `${pic(t)}<b title="${esc(t.name)}">${esc(t.symbol)}</b><span class="mc">${S.px ? cap(S.px, t.supply) + (t.supply ? ' MC' : '') : 'No price'}</span>` : `<b>${SITE}</b><span class="mc">no coin open</span>`) + '<span class="sp"></span>' + tools);
     put('.tb', [['instant', 'Instant'], ['order', 'Order'], ['orders', 'Orders', b?.orders.length], ['positions', 'Positions', b?.positions.length]].map(([k, l, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${l}${n ? ` <span class="dim">${n}</span>` : ''}</button>`).join(''));
     const last = t && TD.coin(b, t.mint), cell = (l, v, c = '') => `<span class="${c}"><small>${l}</small><em>${v}</em></span>`;
-    put('.ft', cell('Bought', cash(last?.bought ?? 0), 'up') + cell('Sold', cash(last?.sold ?? 0), 'down') + cell('Holding', cash(last?.value ?? 0)) + cell('PnL', last ? `${cash(last.pnl, true)} (${pct(TD.pnlPct(last))})` : cash(0), cls(last?.pnl)));
+    if (nu) {
+      put('.po', `<small>Your profit</small><span class="bg ${cls(last?.pnl)}"><span>${cash(last?.pnl ?? 0, true)}</span><q>${last ? pct(TD.pnlPct(last)) : ''}</q></span><span class="tri">${[['Bought', last?.bought], ['Sold', last?.sold], ['Holding', last?.value]].map(([l, v]) => `<span><small>${l}</small>${cash(v ?? 0)}</span>`).join('')}</span>`);
+      $('.po').hidden = !t; $('.po').classList.toggle('neg', last?.pnl < 0); put('.ft', pick + '<span class="sp"></span>' + tools);
+    } else put('.ft', cell('Bought', cash(last?.bought ?? 0), 'up') + cell('Sold', cash(last?.sold ?? 0), 'down') + cell('Holding', cash(last?.value ?? 0)) + cell('PnL', last ? `${cash(last.pnl, true)} (${pct(TD.pnlPct(last))})` : cash(0), cls(last?.pnl)));
     if (S.gone) { bodyKey = ''; $('.bd').innerHTML = `<div class="empty"><b>${BRAND} was updated</b>This page refreshes by itself in a moment. Your balance and trades are safe.</div><button type="button" class="cta" data-do="refresh">Refresh now</button>`; return place() }
     if (b) ({instant: paintInstant, order: paintOrder, positions: paintPositions, orders: paintOrders})[S.tab](b, p);
     place(); live_card();
@@ -210,7 +227,7 @@
       <div class="sep"></div>
       <div class="h"><b>Sell</b><span id="have"></span></div><div class="gd">${w.sells.map((v, i) => S.edit ? `<input type="number" step="any" id="s${i}" data-s value="${v}" aria-label="Sell button ${i + 1} in percent">` : `<button type="button" class="gs" data-sell="${v}" ${offS}>${wait('s' + v) ?? v + '%'}</button>`).join('')}</div>
       <div class="rl">${ruleLine(costs('s'))}<button type="button" class="down e" data-do="initials" ${offS} title="Sell just enough to get back what you paid">${wait('initials') ?? 'Sell Init.'}</button></div>`);
-    put('#free', SOLM + amt(b.cash)); put('#cm', UI.full ? '' : `${esc(S.tok.symbol)} ${S.px ? cap(S.px, S.tok.supply) : 'No price'}`);
+    put('#free', SOLM + amt(b.cash) + (UI.theme === 'classic' ? '' : ' free')); put('#cm', UI.full || UI.theme !== 'classic' ? '' : `${esc(S.tok.symbol)} ${S.px ? cap(S.px, S.tok.supply) : 'No price'}`);
     put('#have', p ? `${qty(p.qty)} ${esc(S.tok.symbol)} • ${S.rate && p.value != null ? TD.usd(p.value * S.rate) : '–'} • ${SOLM}${amt(p.value)}` : TD.coin(b, S.tok.mint) ? 'Sold all' : 'No position');
   }
   function paintOrder(b, p) {
@@ -246,9 +263,9 @@
   const ctx = {root: LP, ui: UI, saveUI, toast, rate: () => S.rate, trades: () => rows, tag: () => TD.TAG + (UI.mode === 'hard' ? ' · Hard' : '')};
   async function live_card() {
     LC.hidden = !UI.live || !S.book; if (LC.hidden || drawing) return;
-    const c = cardNow(), k = JSON.stringify([c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, UI.card, UI.mode, UI.unit === 'usd' && Math.round(S.rate)]);
-    LC.style.width = UI.liveW + 'px'; const at = UI.livePos || {x: innerWidth - 660, y: 90}; LC.style.left = Math.max(8, Math.min(at.x, innerWidth - LC.offsetWidth - 8)) + 'px'; LC.style.top = Math.max(8, Math.min(at.y, innerHeight - LC.offsetHeight - 8)) + 'px';
-    if (k === drawn) return; drawing = true; try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, tag: ctx.tag()}); drawn = k } finally { drawing = false }
+    const c = cardNow(), k = JSON.stringify([c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
+    LC.style.width = UI.liveW + 'px'; const at = UI.livePos || {x: innerWidth - 980, y: 90}; LC.style.left = Math.max(8, Math.min(at.x, innerWidth - LC.offsetWidth - 8)) + 'px'; LC.style.top = Math.max(8, Math.min(at.y, innerHeight - LC.offsetHeight - 8)) + 'px';
+    if (k === drawn) return; drawing = true; try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag()}); drawn = k } finally { drawing = false }
   }
   const getTrades = async () => { rows = (await ask('trades', {mode: UI.mode})).rows };
   async function shareNow() {
@@ -268,12 +285,12 @@
         <div class="two">${tri('fee_pct', '% SITE FEE', '', D.fee_pct, lock)}${tri('delay_s', 'SECONDS TO LAND', '', D.auto_delay || hard ? speed(k, D, i) : D.delay_s, D.auto_delay || hard ? 'disabled' : '')}</div>
         <div class="two">${ck('data-d="auto_delay"', D.auto_delay || hard, 'Higher fees land faster', lock)}${[['fees', 'Count fees in PnL'], ['marks', 'My trades on the chart'], ['quick', 'Quick buy on coin lists'], ['bar', 'PnL bar']].map(([u, l]) => ck(`data-u="${u}"`, UI[u], l)).join('')}</div>
         <div class="sg" role="group" aria-label="Sound">${[['', 'No sound'], ['soft', 'Soft'], ['chime', 'Chime'], ['arcade', 'Arcade']].map(([v, l]) => `<button type="button" data-tone="${v}" class="${(UI.sound ? UI.tone : '') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div class="sg" role="group" aria-label="Theme">${['dark', 'black', 'navy', 'plum'].map(v => `<button type="button" data-theme="${v}" class="${UI.theme === v ? 'on' : ''}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
+        <div class="looks" role="group" aria-label="Look">${Object.entries(TD.LOOKS).map(([v, l]) => `<button type="button" data-theme="${v}" class="lookb ${UI.theme === v ? 'on' : ''}" aria-pressed="${UI.theme === v}"><svg width="44" height="14" aria-hidden="true"><rect width="44" height="14" fill="${l.page}"/><rect x="4" y="4" width="22" height="6" fill="${l.up}"/><rect x="30" y="4" width="10" height="6" fill="${l.down}"/></svg>${l.name}</button>`).join('')}</div>
         <p>Your balance always pays the site, pool and tip fees.</p><button class="cta">Continue</button></div>`;
     };
     box.addEventListener('input', e => { const f = e.target.dataset.f; if (f) { if (f in D) D[f] = e.target.value; else D.presets[i][k][f] = e.target.value } });
     box.addEventListener('change', e => { const u = e.target.dataset.u; if (u) { UI[u] = e.target.checked; mark(); saveUI(); sendMarks() } if (e.target.dataset.d) { D.auto_delay = e.target.checked; draw() } });
-    box.addEventListener('click', e => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.x) close(); if (d.i) { i = +d.i; draw() } if (d.k) { k = d.k; draw() } if (d.theme) { UI.theme = d.theme; saveUI(); draw() } if ('tone' in d) { UI.sound = !!d.tone; UI.tone = d.tone || UI.tone; saveUI(); beep('buy'); draw() } });
+    box.addEventListener('click', e => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.x) close(); if (d.i) { i = +d.i; draw() } if (d.k) { k = d.k; draw() } if (d.theme) { UI.theme = d.theme; saveUI(); draw(); dress(); sendMarks() } if ('tone' in d) { UI.sound = !!d.tone; UI.tone = d.tone || UI.tone; saveUI(); beep('buy'); draw() } });
     box.addEventListener('submit', async e => {
       e.preventDefault(); if (S.busy) return;
       try { let r; for (const n of [0, 1, 2]) r = await ask('settings', {mode: UI.mode, settings: n ? {preset: {i: n, b: D.presets[n].b, s: D.presets[n].s}} : {fee_pct: D.fee_pct, delay_s: D.delay_s, auto_delay: D.auto_delay, active: i, preset: {i: 0, b: D.presets[0].b, s: D.presets[0].s}}}); setBook(r.book); close(); toast('Settings saved', 'good') } catch (x) { toast(x.message, 'bad') }
@@ -368,8 +385,8 @@
   });
 
   // ------------------------------------------------------------ start
-  chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n || document.hasFocus()) return; const m = UI.mode; Object.assign(UI, n); if (m !== UI.mode) { S.book = S.raw = null; S.seen = null; live() } paint() });
+  chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n || document.hasFocus()) return; const m = UI.mode, th = UI.theme; Object.assign(UI, n); if (th !== UI.theme) dress(); if (m !== UI.mode) { S.book = S.raw = null; S.seen = null; live() } paint() });
   chrome.storage.local.get('ui').then(d => {
-    Object.assign(UI, d.ui || {}); TD.fees = UI.fees; Cards.font().then(() => { drawn = ''; paint() }); document.documentElement.append(host); paint(); watch(); live(); setInterval(watch, 300); setInterval(live, 1500); setInterval(follow, 400); document.addEventListener('visibilitychange', () => { if (!document.hidden) live() });
+    Object.assign(UI, d.ui || {}); TD.fees = UI.fees; Cards.tidy(UI); dress(); document.documentElement.append(host); paint(); watch(); live(); setInterval(watch, 300); setInterval(live, 1500); setInterval(follow, 400); document.addEventListener('visibilitychange', () => { if (!document.hidden) live() });
   });
 })();

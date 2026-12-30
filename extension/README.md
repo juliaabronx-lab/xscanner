@@ -6,7 +6,8 @@ Paper trading on top of Axiom, GMGN, Pump.fun and Terminal, with live prices and
 - `lib/engine.js` holds the trading rules, the twin of `desk/engine.py`. `lib/market.js` gets prices. `lib/curve.js` proves which coin an Axiom link belongs to.
 - `bridge.js` runs in the page itself, to read the last price from the site's TradingView chart and draw your trades on it.
 - `lib/sites.js` reads the coin from the page address. Nothing depends on a site's layout.
-- `lib/theme.js` is the look and `lib/cards.js` the PnL card, share window and calendar, shared by both screens. `art/` holds our own card backgrounds.
+- `lib/theme.js` is the look and `lib/cards.js` the PnL card, share window and calendar, shared by both screens. `art/` holds our own card backgrounds. `TD.LOOKS` lists the looks a person can pick in settings (Armory is the default), and `tools/card-art.*` drew the newer card backgrounds.
+- Fonts in `fonts/`: Geist, Chakra Petch and Onest, all under the SIL Open Font License 1.1; their notices are in `fonts/OFL.txt`.
 - The name is set in `lib/fmt.js` (`BRAND`) and `manifest.json`, the logo in `lib/fmt.js` (`LOGO`) and `icons/`.
 - `panel.js` is the panel on the page. `portfolio.*` is the results page.
 

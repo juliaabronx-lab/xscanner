@@ -1,9 +1,15 @@
 /* The PnL card, the window for sharing it, and the PnL calendar. Used by the on-page panel and by the portfolio page. */
 (() => {
-  const {esc, ask, amt, ICON, SOLM, LOGO, BRAND, TAG} = TD, W = 1200, H = 808, FONT = '"Larp Geist", Geist, system-ui, sans-serif';
-  const LOOK = {bg: '1', name: '', text: '#fcfcfc', up: '#2fe3ac', down: '#ec397a', ink: '#0b0c0f', bold: true, box: true};
+  const {esc, ask, amt, ICON, SOLM, LOGO, BRAND, TAG} = TD, W = 1200, H = 808;
+  /** How a card looks: what the person changed, on top of the chosen look's own colours and background. */
+  const style = ui => { const {bg, text, up, down, ink} = TD.LOOKS[TD.look(ui.theme)]; return {bg, text, up, down, ink, name: '', bold: true, box: ui.theme === 'classic', ...ui.card} };
+  /** Before 0.6 every colour was saved, changed or not. Only real changes are kept, so the card follows the look. */
+  function tidy(ui) {
+    const old = {text: '#fcfcfc', up: '#2fe3ac', down: '#ec397a', ink: '#0b0c0f', bold: true, box: true}, c = ui.card = {...ui.card}; if (!TD.LOOKS[ui.theme]) { ui.theme = 'armory'; if (c.bg !== 'mine') delete c.bg; for (const k in old) if (c[k] === old[k]) delete c[k] }
+  }
   const art = new Map();
   async function bitmap(k) {
+    if (k === 'none') return null;
     if (!art.has(k)) art.set(k, (async () => {
       if (k !== 'mine') { const b = atob(await ask('asset', {name: k})); return createImageBitmap(new Blob([Uint8Array.from(b, c => c.charCodeAt(0))], {type: 'image/webp'})) }
       const u = (await chrome.storage.local.get('card_bg')).card_bg; if (!u) return null;
@@ -16,14 +22,45 @@
     for (const [i, f] of [[0, 1], [1, -1], [2, 1]]) { const y = Y + i * t * 1.125, a = f > 0 ? s : 0, b = f > 0 ? 0 : s; x.beginPath(); x.moveTo(X + a, y); x.lineTo(X + w - (f > 0 ? 0 : s), y); x.lineTo(X + w - (f > 0 ? s : 0), y + t * .75); x.lineTo(X + b, y + t * .75); x.fill() }
     return w;
   }
-  /** card: {title, note, pnl, rows: [[label, SOL amount | {text}, colour]]}. Amounts are paper SOL. */
-  async function draw(cv, card, {unit, rate, look, tag = TAG}) {
-    const l = {...LOOK, ...look}, bg = await bitmap(l.bg) || await bitmap('1'); await document.fonts.load('500 40px ' + FONT).catch(() => {});
-    if (cv.width !== W) { cv.width = W; cv.height = H } const x = cv.getContext('2d'); x.fillStyle = '#05060b'; x.fillRect(0, 0, W, H); if (bg) x.drawImage(bg, 0, 0, W, H);
-    const wt = l.bold ? 700 : 500, usd = unit === 'usd' && rate, f = (w, s) => { x.font = `${w} ${s}px ${FONT}` }, val = (v, plus) => usd ? TD.bucks(v * rate, plus) : amt(v, plus);
-    x.textBaseline = 'alphabetic'; x.fillStyle = l.text;
+  const sword = (x, X, Y, k, color) => { x.save(); x.translate(X, Y); x.scale(k, k); x.rotate(Math.PI / 4); x.fillStyle = color; x.beginPath(); x.moveTo(0, -46); x.lineTo(10, -34); x.lineTo(10, 10); x.lineTo(-10, 10); x.lineTo(-10, -34); x.fill(); x.fillRect(-24, 14, 48, 10); x.fillRect(-5.5, 27, 11, 17); x.restore() };
+  /** The card with no picture: just the look's own shapes. */
+  function plain(x, theme) {
+    x.fillStyle = TD.LOOKS[theme].page; x.fillRect(0, 0, W, H); let g;
+    if (theme === 'armory') { x.fillStyle = '#39421f'; x.beginPath(); x.moveTo(790, 0); x.lineTo(W, 0); x.lineTo(W, H); x.lineTo(574, H); x.fill(); x.save(); x.clip(); sword(x, 905, 430, 5.4, '#4b572a'); x.restore() }
+    else if (theme === 'glass') { g = x.createRadialGradient(W, 0, 0, W, 0, 1250); g.addColorStop(0, '#1f8f74'); g.addColorStop(.38, '#17514b'); g.addColorStop(.8, '#152a2f'); x.fillStyle = g; x.fillRect(0, 0, W, H) }
+    else if (theme === 'midnight') { g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0c0f18'); g.addColorStop(1, '#1c2650'); x.fillStyle = g; x.fillRect(0, 0, W, H); sword(x, 930, 430, 5.4, '#25305e') }
+  }
+  const RANKS = [[1000, 'Mythic'], [300, 'Legendary'], [100, 'Epic'], [25, 'Rare'], [0, 'Common'], [-Infinity, 'Fallen']];
+  /** card: {title, pnl, pct, rows: [[label, SOL amount | text, colour]]}. Amounts are paper SOL. */
+  async function draw(cv, card, {unit, rate, look, theme, tag = TAG}) {
+    theme = TD.look(theme); const T = TD.LOOKS[theme], FONT = T.font, l = style({theme, card: look}), bg = l.bg === 'none' ? null : await bitmap(l.bg) || await bitmap(T.bg); await Promise.all([500, 700].map(w => document.fonts.load(`${w} 40px ${FONT}`))).catch(() => {});
+    if (cv.width !== W) { cv.width = W; cv.height = H } const x = cv.getContext('2d'); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; plain(x, theme); if (bg) x.drawImage(bg, 0, 0, W, H);
+    const usd = unit === 'usd' && rate, f = (w, s) => { x.font = `${w} ${s}px ${FONT}` }, val = (v, plus) => usd ? TD.bucks(v * rate, plus) : amt(v, plus); (theme === 'classic' ? classic : modern)(x, card, {l, usd, rate, tag, f, val, bg});
+  }
+  function modern(x, card, {l, usd, rate, tag, f, val, bg}) {
+    if (bg) { const s = x.createLinearGradient(0, 0, W * .72, 0); s.addColorStop(0, 'rgba(0,0,0,.66)'); s.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = s; x.fillRect(0, 0, W, H); const g = x.createLinearGradient(0, 590, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.8)'); x.fillStyle = g; x.fillRect(0, 590, W, H - 590) }
+    const good = card.pnl >= 0, c = good ? l.up : l.down, dim = a => { x.globalAlpha = a }, L = 64, main = card.pct == null ? val(card.pnl, true) : pctText(card.pct);
+    sword(x, 84, 84, .62, l.up); x.fillStyle = l.text; f(700, 42); x.fillText(BRAND, 124, 99);
+    if (card.pct != null) { const r = RANKS.find(r => card.pct >= r[0])[1]; f(700, 34); const w = x.measureText(r).width + 48; x.fillStyle = c; x.fillRect(W - L - w, 56, w, 58); x.fillStyle = l.ink; x.fillText(r, W - L - w + 24, 97) }
+    x.fillStyle = l.text; f(500, 50); x.fillText(card.title, L, 236, 620);
+    let size = 158; const wt = l.bold ? 700 : 500; do f(wt, size); while (x.measureText(main).width > (l.box ? 640 : 690) && (size -= 4) > 40); const mk = card.pct == null && !usd ? size * .8 : 0;
+    if (l.box) { x.fillStyle = c; x.fillRect(L, 268, x.measureText(main).width + mk + 56, 156) } x.fillStyle = l.box ? l.ink : c; const X = l.box ? L + 28 : L - 4; if (mk) solMark(x, X, 346 - size * .28, size * .56, x.fillStyle); x.fillText(main, X + mk, 346 + size * .36);
+    if (card.pct != null) { f(700, 52); let q = L; if (!usd) q += solMark(x, L, 455, 38) + 16; const t = val(card.pnl, true); x.fillStyle = l.text; x.fillText(t, q, 493); q += x.measureText(t).width + 24; if (rate) { f(500, 38); dim(.72); x.fillText(usd ? amt(card.pnl, true) + ' SOL' : TD.bucks(card.pnl * rate, true), q, 493); dim(1) } }
+    if (l.name) { x.fillStyle = l.text; f(600, 40); x.fillText('@' + l.name, L, 576, 520) }
+    let X0 = L; for (const [label, v, col] of card.rows.filter(r => r[2] !== 'pnl')) {
+      const color = k => k === 'up' ? l.up : k === 'down' ? l.down : l.text; x.fillStyle = l.text; f(500, 28); dim(.72); x.fillText(label, X0, 690); dim(1); let w = x.measureText(label).width, q = X0; f(600, 38);
+      if (Array.isArray(v)) for (const [t, k] of v) { x.fillStyle = color(k); x.fillText(t, q, 738); q += x.measureText(t).width }
+      else { if (typeof v === 'number' && !usd) q += solMark(x, X0, 711, 27) + 10; const t = typeof v === 'number' ? val(v, !!col) : v; x.fillStyle = color(col); x.fillText(t, q, 738); q += x.measureText(t).width }
+      X0 = Math.max(X0 + w, q) + 46;
+    }
+    // "Paper" is always on the card, so it can never pass for a real trade
+    x.fillStyle = l.text; f(600, 32); const t = tag.replace(TAG, TAG + ' trade'); if (bg) { x.shadowColor = '#000'; x.shadowBlur = 14 } x.fillText(t, W - L - x.measureText(t).width, 738); x.shadowBlur = 0;
+  }
+  function classic(x, card, {l, usd, tag, f, val, bg}) {
+    const shade = x.createLinearGradient(0, 0, 0, 170); shade.addColorStop(0, 'rgba(0,0,0,.72)'); shade.addColorStop(1, 'rgba(0,0,0,0)'); if (bg) { x.fillStyle = shade; x.fillRect(0, 0, W, 170) }
+    const wt = l.bold ? 700 : 500; x.fillStyle = l.text;
     // our mark, and the name with "Paper" beside it, so a card can never pass for a real trade
-    x.save(); x.translate(92, 88); x.rotate(Math.PI / 4); x.fillStyle = l.text; x.beginPath(); x.moveTo(0, -46); x.lineTo(10, -34); x.lineTo(10, 10); x.lineTo(-10, 10); x.lineTo(-10, -34); x.fill(); x.fillRect(-24, 14, 48, 10); x.fillRect(-5.5, 27, 11, 17); x.restore();
+    sword(x, 92, 88, 1, l.text);
     f(500, 38); const tw = x.measureText(tag).width; x.fillStyle = l.text; x.fillText(tag, W - 54 - tw, 108); f(500, 58); const nw = x.measureText(BRAND.toUpperCase()).width; x.fillText(BRAND.toUpperCase(), W - 62 - tw - nw, 108);
     f(500, 58); x.fillText(card.title, 62, 226, 600); if (card.note) { f(500, 30); x.fillText(card.note, 90 + Math.min(600, (f(500, 58), x.measureText(card.title).width)), 224) }
     const good = card.pnl >= 0, c = good ? l.up : l.down, big = val(card.pnl, true); f(wt, 84); const mk = usd ? 0 : 88, bw = Math.max(555, x.measureText(big).width + mk + 56);
@@ -40,14 +77,14 @@
 
   // ------------------------------------------------------------ ready-made cards
   const pctText = v => v == null || !Number.isFinite(v) ? '–' : (v > 0 ? '+' : '') + (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2)) + '%';
-  const position = p => ({title: p.symbol, pnl: p.pnl ?? 0, rows: [['PNL', pctText(TD.pnlPct(p)), 'pnl'], ['Bought', p.bought], p.closed ? ['Sold', p.sold] : ['Position', (p.value ?? 0) + (p.sold || 0)]]});
+  const position = p => ({title: p.symbol, pnl: p.pnl ?? 0, pct: TD.pnlPct(p) ?? 0, rows: [['PNL', pctText(TD.pnlPct(p)), 'pnl'], ['Bought', p.bought], p.closed ? ['Sold', p.sold] : ['Now worth', (p.value ?? 0) + (p.sold || 0)], ...(p.opened ? [['Held', TD.ago((p.ended || TD.now()) - p.opened)]] : [])]});
   const SPAN = {'1D': 86400, '7D': 7 * 86400, '30D': 30 * 86400, MAX: Infinity};
   function totals(trades, from = 0, to = Infinity) {
     const r = {pnl: 0, cost: 0, bought: 0, sold: 0, buys: 0, sells: 0, best: null, worst: null};
     for (const t of trades) { if (t.ts < from || t.ts >= to) continue; if (t.side === 'buy') { r.buys++; r.bought += t.sol } else { r.sells++; r.sold += t.sol; r.pnl += t.pnl; r.cost += t.cost; r.best = Math.max(r.best ?? -Infinity, t.pnl); r.worst = Math.min(r.worst ?? Infinity, t.pnl) } }
     return r;
   }
-  const period = (trades, k) => { const r = totals(trades, TD.now() - SPAN[k]); return {title: (k === 'MAX' ? 'All time' : k) + ' Realized', pnl: r.pnl, rows: [['PNL', pctText(r.cost ? r.pnl / r.cost * 100 : 0), 'pnl'], ['Total Bought', r.bought], ['Total Sold', r.sold]]} };
+  const period = (trades, k) => { const r = totals(trades, TD.now() - SPAN[k]); return {title: (k === 'MAX' ? 'All time' : k) + ' Realized', pnl: r.pnl, pct: r.cost ? r.pnl / r.cost * 100 : 0, rows: [['PNL', pctText(r.cost ? r.pnl / r.cost * 100 : 0), 'pnl'], ['Total Bought', r.bought], ['Total Sold', r.sold]]} };
   const start = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d).getTime() / 1000 }, next = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d + 1).getTime() / 1000 };
   const dayCard = (trades, day, pnl) => { const r = totals(trades, start(day), next(day)); return {title: new Date(start(day) * 1000).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}), pnl, rows: [['Transactions', [[String(r.buys), 'up'], [' / ', ''], [String(r.sells), 'down']]], ['Best', r.best ?? '–', r.best == null ? '' : r.best >= 0 ? 'up' : 'down'], ['Worst', r.worst ?? '–', r.worst == null ? '' : r.worst >= 0 ? 'up' : 'down']]} };
 
@@ -60,25 +97,25 @@
   }
   /** ctx: {root, ui, saveUI, toast, rate(), trades()} */
   async function share(ctx, make, {periods} = {}) {
-    const {ui} = ctx; let k = '1D', bgUp = 0; ui.card = {...LOOK, ...ui.card};
-    const {el} = overlay(ctx.root, `<div class="dlg sh"><canvas class="main" width="${W}" height="${H}"></canvas><div class="bgs"></div><div class="cus" hidden><label>Name on card<input data-k="name" maxlength="18" placeholder="none" value="${esc(ui.card.name)}"></label>${[['text', 'Text'], ['up', 'Profit'], ['down', 'Loss'], ['ink', 'Number']].map(([f, l]) => `<label>${l}<input type="color" data-k="${f}" value="${esc(ui.card[f])}"></label>`).join('')}<label class="c"><input type="checkbox" data-k="bold">Bold number</label><label class="c"><input type="checkbox" data-k="box">Colour block</label><button type="button" class="btn" data-a="plain">Start over</button></div>
-      <div class="bar"><button type="button" class="btn" data-a="unit"></button>${periods ? Object.keys(SPAN).map(p => `<button type="button" class="btn" data-p="${p}">${p}</button>`).join('') : ''}<button type="button" class="btn" data-a="cus">${ICON.brush}Customize</button><span class="sp"></span><button type="button" class="btn" data-a="save">${ICON.down}Download</button><button type="button" class="btn" data-a="copy">${ICON.copy}Copy</button></div><input type="file" accept="image/*" hidden></div>`, 'Share PnL');
+    const {ui} = ctx; let k = '1D', bgUp = 0; ui.card = {...ui.card}; const now = style(ui);
+    const {el} = overlay(ctx.root, `<div class="dlg sh"><canvas class="main" width="${W}" height="${H}"></canvas><div class="bgs"></div><div class="cus" hidden><label>Name on card<input data-k="name" maxlength="18" placeholder="none" value="${esc(now.name)}"></label>${[['text', 'Text'], ['up', 'Profit'], ['down', 'Loss'], ['ink', 'Number']].map(([f, l]) => `<label>${l}<input type="color" data-k="${f}" value="${esc(now[f])}"></label>`).join('')}<label class="c"><input type="checkbox" data-k="bold">Bold number</label><label class="c"><input type="checkbox" data-k="box">Colour block</label><button type="button" class="btn" data-a="plain">Start over</button></div>
+      <div class="acts"><button type="button" class="btn" data-a="unit"></button>${periods ? Object.keys(SPAN).map(p => `<button type="button" class="btn" data-p="${p}">${p}</button>`).join('') : ''}<button type="button" class="btn" data-a="cus">${ICON.brush}Customize</button><span class="sp"></span><button type="button" class="btn" data-a="save">${ICON.down}Download</button><button type="button" class="btn" data-a="copy">${ICON.copy}Copy</button></div><input type="file" accept="image/*" hidden></div>`, 'Share PnL');
     const cv = el.querySelector('canvas.main'), file = el.querySelector('[type=file]');
     const paint = async () => {
-      el.querySelector('[data-a=unit]').innerHTML = ICON.swap + (ui.unit === 'usd' ? 'USD' : 'SOL'); el.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === k)); el.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === ui.card.bg));
-      for (const i of el.querySelectorAll('[data-k]')) if (i.type === 'checkbox') i.checked = ui.card[i.dataset.k]; else if (i !== el.getRootNode().activeElement) i.value = ui.card[i.dataset.k];
-      await draw(cv, make(k), {unit: ui.unit, rate: ctx.rate(), look: ui.card, tag: ctx.tag()});
+      const s = style(ui); el.querySelector('[data-a=unit]').innerHTML = ICON.swap + (ui.unit === 'usd' ? 'USD' : 'SOL'); el.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === k)); el.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === s.bg));
+      for (const i of el.querySelectorAll('[data-k]')) if (i.type === 'checkbox') i.checked = s[i.dataset.k]; else if (i !== el.getRootNode().activeElement) i.value = s[i.dataset.k];
+      await draw(cv, make(k), {unit: ui.unit, rate: ctx.rate(), look: ui.card, theme: ui.theme, tag: ctx.tag()});
     };
     const thumbs = async () => {
-      const n = ++bgUp, keys = ['1', '2', '3', 'mine'], bits = await Promise.all(keys.map(bitmap)); if (n !== bgUp) return; const box = el.querySelector('.bgs');
-      box.innerHTML = keys.filter((x, i) => bits[i]).map(x => `<button type="button" data-bg="${x}" aria-label="Background ${x === 'mine' ? 'from your picture' : x}"><canvas width="208" height="140"></canvas></button>`).join('') + `<button type="button" class="upl" data-a="upload">${ICON.up}Upload image</button>`;
-      box.querySelectorAll('[data-bg]').forEach(b => b.firstChild.getContext('2d').drawImage(bits[keys.indexOf(b.dataset.bg)], 0, 0, 208, 140)); paint();
+      const n = ++bgUp, keys = ['none', ...'12345678', 'mine'], bits = await Promise.all(keys.map(bitmap)); if (n !== bgUp) return; const box = el.querySelector('.bgs');
+      box.innerHTML = keys.filter((x, i) => !i || bits[i]).map(x => `<button type="button" data-bg="${x}" aria-label="${x === 'none' ? 'No background' : `Background ${x === 'mine' ? 'from your picture' : x}`}"><canvas width="208" height="140"></canvas>${x === 'none' ? '<span>None</span>' : ''}</button>`).join('') + `<button type="button" class="upl" data-a="upload">${ICON.up}Upload</button>`;
+      box.querySelectorAll('[data-bg]').forEach(b => { const x = b.firstChild.getContext('2d'); if (b.dataset.bg !== 'none') return x.drawImage(bits[keys.indexOf(b.dataset.bg)], 0, 0, 208, 140); x.scale(208 / W, 140 / H); plain(x, TD.look(ui.theme)) }); paint();
     };
     const blob = () => new Promise(r => cv.toBlob(r, 'image/png')), change = () => { ctx.saveUI(); paint() };
     el.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
       if (b.dataset.bg) { ui.card.bg = b.dataset.bg; change() } else if (b.dataset.p) { k = b.dataset.p; paint() } else if (a === 'unit') { ui.unit = ui.unit === 'usd' ? 'sol' : 'usd'; change() } else if (a === 'cus') { const c = el.querySelector('.cus'); c.hidden = !c.hidden; b.classList.toggle('on', !c.hidden) }
-      else if (a === 'plain') { ui.card = {...LOOK, name: ui.card.name, bg: ui.card.bg}; change() } else if (a === 'upload') file.click();
+      else if (a === 'plain') { ui.card = Object.fromEntries(['name', 'bg'].filter(k => ui.card[k]).map(k => [k, ui.card[k]])); change() } else if (a === 'upload') file.click();
       else if (a === 'save') { const u = URL.createObjectURL(await blob()), l = document.createElement('a'); l.href = u; l.download = `${BRAND.toLowerCase()}-pnl.png`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000) }
       else if (a === 'copy') navigator.clipboard.write([new ClipboardItem({'image/png': blob()})]).then(() => ctx.toast('Card copied', 'good'), () => ctx.toast("Couldn't copy here. Download it instead.", 'bad'));
     });
@@ -109,17 +146,20 @@
         <div class="ct"><b class="${TD.cls(W1 - L1)}">${m(W1 - L1)}</b><div class="split"><i data-w="${W1 || L1 ? W1 / (W1 + L1) * 100 : 50}" data-c="up"></i><i data-w="${W1 || L1 ? L1 / (W1 + L1) * 100 : 50}" data-c="down"></i></div><p><span class="up">${win.length} / ${abs(W1)}</span><span class="down">${loss.length} / ${abs(L1)}</span></p></div>
         <div class="dw">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span>${d}</span>`).join('')}</div><div class="dg">${cells}</div><div class="cf"><span class="chip">Best Positive Streak in ${new Date(Y, M - 1, 1).toLocaleString('en-US', {month: 'short'})}: <b>${best} day${best === 1 ? '' : 's'}</b></span><span class="wm">${LOGO(18)}${BRAND.toUpperCase()}<small>${TAG}</small></span></div>`;
       // colours are set from script because a trading site's rules can block inline styles
-      box.querySelectorAll('.split i').forEach(i => { i.style.flex = `${i.dataset.w} 0 0`; i.style.background = `var(--${i.dataset.c})` }); box.querySelectorAll('[data-d]').forEach(b => { const v = +b.dataset.v; if (v) b.style.background = v > 0 ? `rgba(47,227,172,${v})` : `rgba(236,57,122,${-v})` });
+      box.querySelectorAll('.split i').forEach(i => { i.style.flex = `${i.dataset.w} 0 0`; i.style.background = `var(--${i.dataset.c})` }); box.querySelectorAll('[data-d]').forEach(b => { const v = +b.dataset.v; if (v) b.style.background = `color-mix(in srgb,var(--${v > 0 ? 'up' : 'down'}) ${Math.abs(v) * 100}%,transparent)` });
     }
     box.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
       if (a === 'x') close(); else if (a === 'unit') { ui.unit = ui.unit === 'usd' ? 'sol' : 'usd'; ctx.saveUI(); paint() } else if (a === '1' || a === '-1') { const [y, m] = ym.split('-').map(Number), d = new Date(y, m - 1 + +a, 1); ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; paint(); box.querySelector(`[data-a="${a}"]:not(:disabled)`)?.focus() }
-      else if (a === 'share') { const [y, m] = ym.split('-').map(Number), r = totals(ctx.trades(), new Date(y, m - 1, 1) / 1000, new Date(y, m, 1) / 1000), pnl = days().reduce((s, d) => s + book().daily[d], 0); share(ctx, () => ({title: new Date(y, m - 1, 1).toLocaleString('en-US', {month: 'short', year: 'numeric'}), pnl, rows: [['PNL', pctText(r.cost ? r.pnl / r.cost * 100 : 0), 'pnl'], ['Total Bought', r.bought], ['Total Sold', r.sold]]})) }
+      else if (a === 'share') { const [y, m] = ym.split('-').map(Number), r = totals(ctx.trades(), new Date(y, m - 1, 1) / 1000, new Date(y, m, 1) / 1000), pnl = days().reduce((s, d) => s + book().daily[d], 0); share(ctx, () => ({title: new Date(y, m - 1, 1).toLocaleString('en-US', {month: 'short', year: 'numeric'}), pnl, pct: r.cost ? r.pnl / r.cost * 100 : 0, rows: [['PNL', pctText(r.cost ? r.pnl / r.cost * 100 : 0), 'pnl'], ['Total Bought', r.bought], ['Total Sold', r.sold]]})) }
       else if (b.dataset.d) share(ctx, () => dayCard(ctx.trades(), b.dataset.d, book().daily[b.dataset.d]));
     });
     paint();
   }
-  /** Our font, loaded from the extension so it works on any site. */
-  async function font() { try { const f = new FontFace('Larp Geist', Uint8Array.from(atob(await ask('asset', {name: 'font'})), c => c.charCodeAt(0)), {weight: '100 900'}); document.fonts.add(await f.load()) } catch {} }
-  TD.Cards = {draw, share, calendar, position, period, totals, font, overlay, SPAN};
+  /** The look's font, loaded from the extension so it works on any site. */
+  const faces = new Map();
+  const font = theme => Promise.all((TD.LOOKS[TD.look(theme)].files || [['font', 'Larp Geist', '100 900']]).map(([file, family, weight]) => {
+    if (!faces.has(file)) faces.set(file, (async () => { const f = new FontFace(family, Uint8Array.from(atob(await ask('asset', {name: file})), c => c.charCodeAt(0)), {weight}); document.fonts.add(await f.load()) })().catch(() => faces.delete(file))); return faces.get(file);
+  }));
+  TD.Cards = {draw, share, calendar, position, period, totals, font, overlay, tidy, SPAN};
 })();
