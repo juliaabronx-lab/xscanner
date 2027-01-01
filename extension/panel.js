@@ -32,6 +32,7 @@
 .li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.li:first-child{border:0;padding-top:0}.li>span{flex:1;min-width:0}.li>.pic{flex:none}.li b{font-weight:600}.li small{display:block;color:var(--t3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li .r{flex:none;text-align:right}.lp .pill{height:24px;padding:0 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--down) 60%,transparent);color:var(--down);font-weight:600;white-space:nowrap}.lp .pill:hover:not(:disabled){background:color-mix(in srgb,var(--down) 15%,transparent)}.lp .pill.n{border-color:var(--line2);color:var(--t2)}.lp .pill.n:hover{background:var(--raise)}
 .lp .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:2;background:linear-gradient(135deg,transparent 55%,var(--t3) 55% 62%,transparent 62% 74%,var(--t3) 74% 81%,transparent 81%);opacity:.55}.lp .rz:hover,.lp .rz:focus-visible{opacity:1}
 .bar{position:fixed;display:flex;align-items:center;gap:14px;height:42px;padding:0 18px 0 11px;background:var(--bg);border:1px solid var(--line2);border-radius:8px;box-shadow:0 12px 40px #000a;cursor:grab;touch-action:none;user-select:none;white-space:nowrap}.bar:active{cursor:grabbing}.bar .in{display:contents}.bar .st{display:flex;gap:6px;align-items:center}.bar .st small{color:var(--t3);font-size:11px}.bar .st b{font-weight:600;font-size:13px}.bar .ps{display:flex;gap:5px}.bar .ps:empty{display:none}.lp .bar .ps .chip{gap:5px;color:var(--t1)}.bar .ic{display:flex;gap:1px}
+.pick{position:relative;display:inline-flex;align-items:center;gap:3px;flex:none;height:20px;padding:0 5px 0 7px;border:1px solid var(--line2);border-radius:99px;color:var(--t2);font-size:11px;font-weight:600;overflow:hidden}.pick:hover,.pick:focus-within{color:var(--t1);border-color:var(--t3)}.pick .i{width:10px;height:10px}.lp .pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:13px}.tb .pick{align-self:center}.tb:has(.pick){gap:12px}
 .h .cm{color:var(--t3);font-weight:500;font-size:12px}
 .lc{position:fixed;width:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line2);box-shadow:0 16px 50px #000b;cursor:grab;touch-action:none}.lc canvas{display:block;width:100%;aspect-ratio:1200/808;height:auto}.lc div{position:absolute;right:20px;bottom:6px;display:flex;gap:2px;background:#0b0c0fcc;border-radius:6px;opacity:0;transition:opacity .15s}.lc:hover div,.lc:focus-within div{opacity:1}
 .lp .ov.light{background:#0000004d}.fol{position:relative;width:min(820px,calc(100vw - 120px));height:min(580px,calc(100vh - 120px))}.fol iframe{display:block;width:100%;height:100%;border:0;opacity:0;transition:opacity .12s;color-scheme:dark}.fol iframe.on{opacity:1}.lp .fol>.ib{position:absolute;right:10px;top:8px;width:30px;height:30px;z-index:1;color:var(--t1);background:var(--raise)}
@@ -47,7 +48,7 @@
   root.adoptedStyleSheets = [css];
   root.innerHTML = '<div class="lp t-classic"><section class="p" aria-label="Paper trading"></section></div><div class="lp">' + TD.DEFS + '<section class="lc" aria-label="Live PnL card" hidden><canvas width="1200" height="808"></canvas><div></div><button type="button" class="rz" data-rz="card"></button></section><section class="bar" aria-label="Paper balance" hidden><span class="in"></span><button type="button" class="rz" data-rz="bar"></button></section><button type="button" class="quick" hidden></button><div class="toasts" role="status"></div></div>';
   const PW = root.firstElementChild, LP = root.lastElementChild, P = root.querySelector('.p'), Q = root.querySelector('.quick'), LC = root.querySelector('.lc'), BAR = root.querySelector('.bar'), $ = s => P.querySelector(s);
-  LC.querySelector('div').innerHTML = [['unit', 'swap', 'Switch SOL and your currency'], ['share', 'up', 'Share or customize'], ['live', 'x', 'Hide this card']].map(([d, i, l]) => `<button type="button" class="ib" data-do="${d}" title="${l}" aria-label="${l}">${ICON[i]}</button>`).join('');
+  LC.querySelector('div').innerHTML = [['share', 'up', 'Share or customize'], ['live', 'x', 'Hide this card']].map(([d, i, l]) => `<button type="button" class="ib" data-do="${d}" title="${l}" aria-label="${l}">${ICON[i]}</button>`).join('');
   // typing in the panel must not trigger the site's own keyboard shortcuts
   for (const ev of ['keydown', 'keyup', 'keypress', 'paste', 'wheel']) host.addEventListener(ev, e => e.stopPropagation(), {passive: true});
   const dead = new Set();
@@ -57,7 +58,13 @@
   let fx = null;
   function coinage() { const was = TD.cur.code + TD.cur.rate; TD.currency(UI, fx); if (was !== TD.cur.code + TD.cur.rate && S.form.by !== 'pct') S.form.px = '' }
   const rates = () => ask('rates').then(r => { fx = r; coinage(); paint() }).catch(() => {});
-  const saveUI = () => { chrome.storage.local.set({ui: UI}).catch(() => {}); paint() };
+  let saving = 0;
+  const saveUI = () => { saving++; chrome.storage.local.set({ui: UI}).catch(() => {}).finally(() => { saving-- }); paint() };
+  /** The currency picker on the cards. It is the same choice as the one in the portfolio. The long list is filled in when it is about to open. */
+  const pick = () => `<span class="pick" title="Currency, the same as in your portfolio"><span class="code">${TD.unitName(UI.unit)}</span>${ICON.drop}<select data-pick data-keep aria-label="Currency"></select></span>`;
+  LC.querySelector('div').insertAdjacentHTML('afterbegin', pick());
+  for (const ev of ['pointerdown', 'focusin']) root.addEventListener(ev, e => { const s = e.target.closest?.('[data-pick]'), k = TD.unitName(UI.unit) + !!fx; if (s && s._k !== k) { s._k = k; s.innerHTML = TD.currencies(UI, fx) } }, true);
+  root.addEventListener('change', e => { if (!e.target.matches('[data-pick]')) return; TD.pickCurrency(UI, e.target.value); coinage(); saveUI() });
 
   // ------------------------------------------------------------ feedback
   function toast(msg, kind = '') { const box = root.querySelector('.toasts'), d = document.createElement('div'); d.className = 'toast ' + kind; d.innerHTML = ICON[kind === 'bad' ? 'x' : 'ok'] + `<span>${esc(msg)}</span>`; box.append(d); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => { d.animate?.([{}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 160, fill: 'forwards'}); setTimeout(() => d.remove(), 170) }, 4300) }
@@ -180,8 +187,12 @@
     if (UI.marks) try {
       const {trades} = await ask('marks', {mode: b.mode, mint: t.mint}), s = k === 1 || k === t.supply ? null : k * (S.sol || S.rate), at = (px, sol) => s ? px * s / sol : px * k, p = b.positions.find(p => p.mint === t.mint);
       marks = trades.map(x => ({t: x.t, p: at(x.px, x.usd), buy: x.side === 'buy', sol: x.sol, color: x.side === 'buy' ? up : down}));
-      const now_sol = S.sol || S.rate, line = (px, text, color) => px > 0 && lines.push({p: at(px, now_sol), text, color}); if (p) line(p.entry || p.avg, 'Entry', up);
-      const out = p ? trades.filter(x => x.side === 'sell' && x.t >= p.opened) : []; if (out.length) line(out.reduce((a, x) => a + x.px * x.sol, 0) / out.reduce((a, x) => a + x.sol, 0), 'Exit', down);
+      const now_sol = S.sol || S.rate, line = (px, text, color) => px > 0 && lines.push({p: at(px, now_sol), text, color});
+      // Entry and Exit stay after everything is sold: they then belong to the last round on this coin, until the next buy starts a new one
+      const last = p ? {from: p.opened, to: Infinity} : (c => c && {from: c.opened, to: c.closed})(b.closed.findLast(c => c.mint === t.mint));
+      const mine = last ? trades.filter(x => x.t >= Math.floor(last.from) - 1 && x.t <= last.to + 1) : [], ins = mine.filter(x => x.side === 'buy'), out = mine.filter(x => x.side === 'sell');
+      line(p ? p.entry || p.avg : ins.reduce((a, x) => a + x.sol, 0) / ins.reduce((a, x) => a + x.sol / x.px, 0), 'Entry', up);
+      if (out.length) line(out.reduce((a, x) => a + x.px * x.sol, 0) / out.reduce((a, x) => a + x.sol, 0), 'Exit', down);
       for (const o of b.orders) if (o.mint === t.mint) line(o.px, TD.KIND[o.type], '#6d86ff');
     } catch { marked = ''; return }
     document.dispatchEvent(new CustomEvent('lp-draw', {detail: JSON.stringify({marks, lines})}));
@@ -223,7 +234,7 @@
     const hard = UI.mode === 'hard';
     put('.hd', LOGO(18) + [0, 1, 2].map(i => `<button type="button" class="pre ${b?.settings.active === i ? 'on' : ''}" data-pre="${i}" aria-pressed="${b?.settings.active === i}">P${i + 1}</button>`).join('') + btn('edit', S.edit ? 'ok' : 'pen', S.edit ? 'Save amounts' : 'Edit button amounts', S.edit) + btn('settings', 'gear', 'Trading settings') + `<span class="sp"></span><button type="button" class="chip ${hard ? 'hard' : ''}" data-do="mode" title="Play money. Click to switch between practice and hard mode.">${ICON.wallet}${hard ? 'Hard' : 'Practice'}</button>` + btn('full', UI.full ? 'less' : 'more', UI.full ? 'Show only instant trade' : 'Show orders and positions') + btn('min', 'x', 'Hide the panel'));
     put('.cn', (t ? `${pic(t)}<b title="${esc(t.name)}">${esc(t.symbol)}</b><span class="mc">${S.now ? cap(S.now, t.supply) + (t.supply ? ' MC' : '') : 'No price'}</span>` : `<b>${SITE}</b><span class="mc">no coin open</span>`) + '<span class="sp"></span>' + btn('live', 'card', 'Live PnL card', UI.live) + btn('share', 'up', 'Share PnL') + btn('cal', 'cal', 'PnL calendar') + btn('portfolio', 'list', 'Portfolio'));
-    put('.tb', [['instant', 'Instant'], ['order', 'Order'], ['orders', 'Orders', b?.orders.length], ['positions', 'Positions', b?.positions.length]].map(([k, l, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${l}${n ? ` <span class="dim">${n}</span>` : ''}</button>`).join(''));
+    put('.tb', [['instant', 'Instant'], ['order', 'Order'], ['orders', 'Orders', b?.orders.length], ['positions', 'Positions', b?.positions.length]].map(([k, l, n]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${l}${n ? ` <span class="dim">${n}</span>` : ''}</button>`).join('') + `<span class="sp"></span>${pick()}`);
     const last = t && TD.coin(b, t.mint), cell = (l, v, c = '') => `<span class="${c}"><small>${l}</small><em>${v}</em></span>`;
     put('.ft', cell('Bought', cash(last?.bought ?? 0), 'up') + cell('Sold', cash(last?.sold ?? 0), 'down') + cell('Holding', cash(last?.value ?? 0)) + cell('PnL', last ? `${cash(last.pnl, true)} (${pct(TD.pnlPct(last))})` : cash(0), cls(last?.pnl)));
     if (S.gone) { bodyKey = ''; put('.bd', `<div class="empty"><b>${BRAND} was updated</b>This page refreshes by itself in a moment. Your balance and trades are safe.</div><button type="button" class="cta" data-do="refresh">Refresh now</button>`); return settle() }
@@ -256,14 +267,14 @@
   function paintInstant(b, p) {
     if (none(b)) return;
     const s = b.settings, w = now_p(), off = !S.px ? 'disabled' : '', offS = off || (p ? '' : 'disabled'), on = k => landing.has(k) ? 'land' : '', more = k => landing.get(k) > 1 ? `<sup>${landing.get(k)}x</sup>` : '';
-    body([S.tok.mint, !!p, off, [...landing], S.edit, s, canClaim(b), UI.full], () => claimBox(b) + `
-      <div class="h"><b>Buy</b><span class="cm" id="cm"></span><span class="sp"></span><span id="free"></span></div><div class="gd">${w.buys.map((v, i) => S.edit ? `<input type="number" step="any" id="b${i}" data-b value="${v}" aria-label="Buy button ${i + 1} in SOL">` : `<button type="button" class="gb ${on('b' + v)}" data-buy="${v}" ${off}>${v}${more('b' + v)}</button>`).join('')}</div>
+    body([S.tok.mint, TD.unitName(UI.unit), !!p, off, [...landing], S.edit, s, canClaim(b), UI.full], () => claimBox(b) + `
+      <div class="h"><b>Buy</b><span class="cm" id="cm"></span><span class="sp"></span>${UI.full ? '' : pick()}<span id="free"></span></div><div class="gd">${w.buys.map((v, i) => S.edit ? `<input type="number" step="any" id="b${i}" data-b value="${v}" aria-label="Buy button ${i + 1} in SOL">` : `<button type="button" class="gb ${on('b' + v)}" data-buy="${v}" ${off}>${v}${more('b' + v)}</button>`).join('')}</div>
       <div class="rl">${ruleLine(costs('b'))}<span title="Time to land">${ICON.clock}${speed('b')}s</span><label class="e" title="Add a take profit and stop loss to every buy"><input type="checkbox" id="adv" ${s.adv ? 'checked' : ''}>Adv.</label></div>
       ${s.adv ? `<div class="pair tpsl"><label class="fld up">TP %<input type="number" step="any" id="tp" value="${s.auto_tp_pct}"></label><label class="fld down">SL %<input type="number" step="any" id="sl" value="${s.auto_sl_pct}"></label></div>` : ''}
       <div class="sep"></div>
       <div class="h"><b>Sell</b><span id="have"></span></div><div class="gd">${w.sells.map((v, i) => S.edit ? `<input type="number" step="any" id="s${i}" data-s value="${v}" aria-label="Sell button ${i + 1} in percent">` : `<button type="button" class="gs ${on('s' + v)}" data-sell="${v}" ${offS}>${v}%${more('s' + v)}</button>`).join('')}</div>
       <div class="rl">${ruleLine(costs('s'))}<button type="button" class="down e ${on('initials')}" data-do="initials" ${offS} title="Sell just enough to get back what you paid">Sell Init.</button></div>`);
-    put('#free', SOLM + amt(b.cash)); put('#cm', UI.full ? '' : `${esc(S.tok.symbol)} ${S.now ? cap(S.now, S.tok.supply) : 'No price'}`);
+    put('#free', (UI.unit === 'usd' && S.rate ? cash(b.cash) + ' • ' : '') + SOLM + amt(b.cash)); put('#cm', UI.full ? '' : `${esc(S.tok.symbol)} ${S.now ? cap(S.now, S.tok.supply) : 'No price'}`);
     put('#have', p ? `${qty(p.qty)} ${esc(S.tok.symbol)} • ${S.rate && p.value != null ? TD.usd(p.value * S.rate) : '–'} • ${SOLM}${amt(p.value)}` : TD.coin(b, S.tok.mint) ? 'Sold all' : 'No position');
   }
   function paintOrder(b, p) {
@@ -303,7 +314,7 @@
     const size = gesture === LC && LC._size || Math.min(1200, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
     const c = cardNow(), k = JSON.stringify([size, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
     if (k === drawn) return; const wait = drawn && drawT + 120 - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
-    drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size}); drawn = k } finally { drawing = false }
+    LC.querySelector('.code').textContent = TD.unitName(UI.unit); drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size}); drawn = k } finally { drawing = false }
   }
   const getTrades = async () => { rows = (await ask('trades', {mode: UI.mode})).rows };
   async function shareNow() {
@@ -416,7 +427,7 @@
   root.addEventListener('keydown', e => { const h = e.target.closest?.('.rz'), d = {ArrowRight: .05, ArrowUp: .05, ArrowLeft: -.05, ArrowDown: -.05}[e.key]; if (h && d) { e.preventDefault(); const z = SIZE[h.dataset.rz]; z.set(z.get() + d); saveUI() } });
   function drag(el, grip, move, done) {
     el.addEventListener('pointerdown', e => {
-      const h = e.target.closest(grip); if (!h || e.target.closest('.rz') || e.button) return; const onButton = e.target.closest('button'); if (!onButton) e.preventDefault();
+      const h = e.target.closest(grip); if (!h || e.target.closest('.rz') || e.button) return; const onButton = e.target.closest('button,select'); if (!onButton) e.preventDefault();
       const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false;
       // a press on a button is a click until the pointer travels a few pixels, then it moves the card instead
       const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId); hold(el) } move({x: m.clientX - dx, y: m.clientY - dy}) };
@@ -450,7 +461,7 @@
   });
 
   // ------------------------------------------------------------ start
-  chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n || document.hasFocus()) return; const m = UI.mode, th = UI.theme; Object.assign(UI, n); coinage(); if (th !== UI.theme) dress(); if (m !== UI.mode) { S.book = S.raw = null; S.seen = null; live() } paint() });
+  chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n || saving) return; if (document.hasFocus()) { for (const k of ['unit', 'cur', 'fx']) if (n[k]) UI[k] = n[k]; coinage(); return paint() } const m = UI.mode, th = UI.theme; Object.assign(UI, n); coinage(); if (th !== UI.theme) dress(); if (m !== UI.mode) { S.book = S.raw = null; S.seen = null; live() } paint() });
   chrome.storage.local.get('ui').then(d => {
     Object.assign(UI, d.ui || {}); TD.fees = UI.fees; Cards.tidy(UI); dress(); rates(); setInterval(rates, 36e5); document.documentElement.append(host); paint(); watch(); live(); setInterval(watch, 300); globalThis.navigation?.addEventListener('currententrychange', () => setTimeout(watch)); setInterval(live, 1500); setInterval(follow, 400); document.addEventListener('visibilitychange', () => { if (!document.hidden) live() });
   });
