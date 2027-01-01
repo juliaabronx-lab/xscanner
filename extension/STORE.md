@@ -14,7 +14,7 @@ TRADE LIKE IT'S REAL
 - One-click buy and sell buttons in a panel that follows the coin you open
 - Three presets, each with its own amounts, slippage, priority fee and bribe
 - Limit buys, take profits, stop losses and trailing stops
-- Fills include fees, landing time, price impact and slippage limits, so results are closer to real trading
+- Fills include fees, landing time and slippage limits, so results are closer to real trading
 
 SEE HOW YOU ARE DOING
 - Your entries and exits marked on the site's own chart, where the chart allows it
