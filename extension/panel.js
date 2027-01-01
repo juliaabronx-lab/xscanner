@@ -181,7 +181,7 @@
   /** The wallet as shown: the open coin valued at the price on screen right now, and PnL counted the way the person chose. */
   function mark() {
     const b = S.raw, q = S.sol || S.rate; TD.fees = UI.fees; if (!b) return; let d = 0;
-    const positions = b.positions.map(p => { if (p.mint !== S.tok?.mint || !S.now || !q || p.value == null) return p; const v = p.qty * S.now / q; d = v - p.value; return {...p, px: S.now, value: v, pnl: v + p.sold - p.bought} });
+    const positions = b.positions.map(p => { if (p.mint !== S.tok?.mint || !S.now || !q || p.value == null) return p; const v = TD.worth(p.qty * S.now / q, p.gc, p.side); d = v - p.value; return {...p, px: S.now, value: v, pnl: v + p.sold - p.bought} });
     S.book = TD.book({...b, positions, equity: b.equity + d, open_pnl: b.open_pnl + d});
   }
 

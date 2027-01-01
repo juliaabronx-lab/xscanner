@@ -20,7 +20,7 @@ The panel follows the price the open page shows, from its chart or its tab title
 
 A coin's PnL follows the price, before fees, unless "Count fees in PnL" is on. The balance, calendar and totals always include fees.
 
-A fill waits for the landing time (shorter with bigger tips), takes a new price, and adds price impact from the pool's liquidity, the site fee, the pool's own fee, the priority fee and the bribe. It fails if the price moves past the slippage limit. Pump.fun pool fees follow its published tiers approximately. Orders are checked every 1.5 seconds with a trading page open and every 30 seconds otherwise, and only while the browser is running.
+A fill waits for the landing time (shorter with bigger tips), takes a new price, and adds the site fee, the pool's own fee, the priority fee and the bribe. A sale brings the chart price, except when a position has grown large next to its pool; then it brings less, and the PnL shows that lower amount all along (`worth` in `lib/engine.js`). It fails if the price moves past the slippage limit. Pump.fun pool fees follow its published tiers approximately. Orders are checked every 1.5 seconds with a trading page open and every 30 seconds otherwise, and only while the browser is running.
 
 ## Updates
 

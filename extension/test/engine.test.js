@@ -51,6 +51,13 @@ test('PnL before fees follows the price, and automatic exits sit where the chart
   E.sell(b, A, up, T0, {pct: 50}); near(TD.pnlPct(TD.book(E.view(b, {[A]: up})).positions[0]), 3, .001); const t = E.sell(b, A, up, T0, {pct: 100}); near(t.gross_pct, 3, .001); near(TD.book(E.view(b, {})).closed[0].pnl_pct, 3, .001);
   near(b.cash, 10 + b.realized, 1e-9);
 });
+test('the profit shown is the profit a sale gives, also in a small pool', () => {
+  const liq = 2 * 26 * 61, q = {px: 3.5e-6, sol: 61, liq, pool: 1}, b = E.newBook('practice', T0); E.settings(b, {fee_pct: 0, preset: {i: 0, b: {pri: 0, bribe: 0}, s: {pri: 0, bribe: 0}}}); q.pool = 0;
+  E.buy(b, tok(A), 4, q, T0); near(E.view(b, {[A]: q}).positions[0].pnl, 0); const same = structuredClone(b); E.sell(same, A, q, T0, {pct: 100}); near(same.cash, 10, 1e-9);      // in and out costs nothing but fees
+  for (const k of [.3, .8, 1.05, 1.47, 2, 5, 20, 200]) { const c = structuredClone(b), now = {...q, px: q.px * k, liq: liq * Math.sqrt(k)}, r = E.view(c, {[A]: now}).positions[0], t = E.sell(c, A, now, T0, {pct: 100}); near(t.sol, r.value, 1e-9); near(t.pnl, r.pnl, 1e-9);
+    near(r.value, TD.worth(4 * k, 4, r.side), 1e-9); assert.ok(r.value <= 4 * k + 1e-9); if (k <= 1.5) near(r.value, 4 * k, 1e-9); assert.ok(r.value < r.side + 4) }
+  const c = structuredClone(b), up = {...q, px: q.px * 1.3}; for (const pct of [25, 50, 100]) E.sell(c, A, up, T0, {pct}); near(c.cash, 10 + 1.2, 1e-6);      // selling in parts gives the same
+});
 test('bigger tips land faster', () => {
   const b = E.newBook('practice', T0), at = v => { E.settings(b, {preset: {i: 0, b: {pri: v / 2, bribe: v / 2}}}); return E.landing(b, 'b') };
   assert.deepEqual([at(.002), at(.02), at(.0002), at(0)], [.8, .3, 2.5, 3]); E.settings(b, {auto_delay: false, delay_s: 1.5}); assert.equal(E.landing(b, 'b'), 1.5);

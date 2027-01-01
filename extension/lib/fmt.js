@@ -101,7 +101,9 @@
     pnlPct: p => p.pnl == null || !p.bought ? null : p.pnl / p.bought * 100,
     orderText: o => o.side === 'buy' ? `Buy ${T.sol(o.sol)} SOL` : `${T.KIND[o.type]}, sell ${o.pct >= 100 ? 'all' : +o.pct.toFixed(1) + '%'}`,
     orderAt: o => T.cap(o.px, o.supply) + (o.type === 'trail' ? ` (${o.trail_pct}% below high)` : ''),
-    fillText: t => (t.kind === 'market' ? '' : T.KIND[t.kind] + ': ') + (t.side === 'buy' ? `Bought ${T.qty(t.qty)} ${t.symbol} for ${T.sol(t.sol)} SOL` : `Sold ${t.symbol} for ${T.sol(t.sol)} SOL (${T.pct(T.fees ? t.pnl_pct : t.gross_pct ?? t.pnl_pct)})`),
+    /** What a sale brings before fees: the same rule as worth() in lib/engine.js. */
+    worth(v, own, side) { if (!(side > 0) || !(v > 0)) return v; const x = side + Math.max(0, own || 0); return Math.min(v, x * (1 - 1 / (1 + v * x / (side * side)))) },
+    fillText: t => (t.kind === 'market' ? '' : T.KIND[t.kind] + ': ') + (t.side === 'buy' ? `Bought ${T.qty(t.qty)} ${t.symbol} for ${T.sol(t.sol)} SOL` : `Sold ${t.symbol} for ${T.sol(t.sol)} SOL after ${T.amt(t.fees)} SOL fees (${T.pct(T.fees ? t.pnl_pct : t.gross_pct ?? t.pnl_pct)})`),
     /** Bring a part of the screen up to date by changing only what differs, so buttons under the pointer, pictures and typing stay put. */
     patch(el, html, force) {
       const parts = html.split(/(<[^>]*>)/), tags = parts.filter((_, i) => i % 2).join(''), texts = parts.filter((s, i) => i % 2 === 0 && s), m = force ? null : el._map;

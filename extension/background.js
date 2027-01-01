@@ -63,7 +63,7 @@ async function market(mode, tok, side, fill, seen) {
   const q = await M.freshQuote(tok);
   return alone(async () => {
     const b = copy(mode), t = fill(b, q), cap = E.rules(b, side === 'buy' ? 'b' : 's').slip;
-    const worse = seen ? (side === 'buy' ? t.fill / seen - 1 : 1 - t.fill / seen) * 100 : 0;
+    const worse = seen ? (side === 'buy' ? t.px / seen - 1 : 1 - t.px / seen) * 100 : 0;
     if (worse > cap) throw new E.Reject(`Not filled: the price moved ${worse.toFixed(1)}% against you before it landed, over your ${cap}% slippage.`);
     if (seen) t.slip_pct = worse;
     await commit(mode, b, [t]);
@@ -139,8 +139,8 @@ const OPS = {
       const pos = b.positions[m.mint], need = pos ? pos.bought - pos.sold : 0; if (!pos) throw new E.Reject("You don't hold this coin.");
       if (need <= 0) throw new E.Reject('You already took out what you paid.');
       let lo = 0, hi = pos.qty;                              // the smallest sale that returns the money after fees and impact
-      if (E.previewSell(b, hi, q).sol <= need) throw new E.Reject('This coin is not in profit after fees, so that would sell everything.');
-      for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (E.previewSell(b, mid, q).sol < need) lo = mid; else hi = mid }
+      if (E.previewSell(b, hi, q, pos.gc).sol <= need) throw new E.Reject('This coin is not in profit after fees, so that would sell everything.');
+      for (let i = 0; i < 50; i++) { const mid = (lo + hi) / 2; if (E.previewSell(b, mid, q, pos.gc).sol < need) lo = mid; else hi = mid }
       return E.sell(b, m.mint, q, now(), {qty: hi});
     }, seen);
   },

@@ -4,8 +4,10 @@
    Amounts are paper SOL. Prices are USD per token. A quote is {px, sol, liq, pool}: token price, SOL price, pool
    liquidity in USD, and the pool's own fee in %.
 
-   Fills move the price like a constant-product pool: with half the liquidity on the SOL side, buying for `u` dollars
-   costs px * (1 + u / side) per token on average, and selling receives px / (1 + u / side). */
+   Fills happen at the price on the chart. A real buy pushes the price up and the real sale gives that push back, so charging
+   for both would take money no exchange takes: buying and selling straight away costs the fees and nothing else. Only when a
+   position has grown big next to its pool does a sale bring less than the chart says (see worth), and the position is shown
+   at that lower value all along, so the profit on screen is the profit a sale gives. */
 
 export const MODES = ['practice', 'hard'];
 export const START_SOL = 10, MIN_START = 0.1, MAX_START = 100000, CLAIM_SOL = 1, CLAIM_EVERY_S = 86400, MIN_TRADE = 0.01;
@@ -81,6 +83,13 @@ export function newBook(mode, now, start = START_SOL) {
 
 const checkQuote = q => { if (!q || !(q.px > 0) || !(q.sol > 0)) no('There is no live price for this coin right now. Try again in a moment.') };
 const sideUsd = q => q.liq > 0 ? q.liq / 2 : CURVE_SIDE_SOL * q.sol;
+/** What a sale brings in SOL before fees. v: value at the chart price. own: paper SOL still in the coin. side: SOL in the pool now.
+    The pool is taken as it would be with our own buy in it, x = side + own, and never pays more than the chart price.
+    lib/fmt.js has the same rule for the price shown between two answers. */
+export function worth(v, own, side) {
+  if (!(side > 0) || !(v > 0)) return v; const x = side + Math.max(0, own || 0);
+  return Math.min(v, x * (1 - 1 / (1 + v * x / (side * side))));
+}
 function costs(book, sol, q, k) {
   const r = rules(book, k), pri = Math.min(r.pri + r.bribe, sol);
   return [pri, (sol - pri) * (book.settings.fee_pct + (q.pool || 0)) / 100];
@@ -90,12 +99,11 @@ export function previewBuy(book, sol, q) {
   checkQuote(q);
   const [pri, fee] = costs(book, sol, q, 'b'), usd = (sol - pri - fee) * q.sol;
   if (usd <= 0) no('That amount is smaller than the fees.');
-  const impact = usd / sideUsd(q), fill = q.px * (1 + impact);
-  return {qty: usd / fill, fill, impact_pct: impact * 100, fees: pri + fee};
+  return {qty: usd / q.px, fill: q.px, impact_pct: 0, push_pct: usd / sideUsd(q) * 100, fees: pri + fee};
 }
-export function previewSell(book, qty, q) {
+export function previewSell(book, qty, q, own = 0) {
   checkQuote(q);
-  const fill = q.px / (1 + qty * q.px / sideUsd(q)), gross = qty * fill / q.sol, [pri, fee] = costs(book, gross, q, 's');
+  const v = qty * q.px / q.sol, gross = worth(v, own, sideUsd(q) / q.sol), fill = v > 0 ? q.px * gross / v : q.px, [pri, fee] = costs(book, gross, q, 's');
   return {sol: gross - pri - fee, gross, fill, impact_pct: (1 - fill / q.px) * 100, fees: pri + fee};
 }
 function tooMuchImpact(book, pct, k) {
@@ -112,7 +120,7 @@ export function buy(book, tok, sol, q, now, {kind = 'market', funded = false} = 
   let pos = book.positions[tok.mint];
   if (!pos && Object.keys(book.positions).length >= MAX_POSITIONS) no(`You can hold ${MAX_POSITIONS} coins at once. Close one first.`);
   const p = previewBuy(book, sol, q);
-  tooMuchImpact(book, p.impact_pct, 'b');
+  tooMuchImpact(book, p.push_pct, 'b');
   if (funded) book.reserved = r12(Math.max(0, book.reserved - sol)); else book.cash = r12(Math.max(0, book.cash - sol));
   pos ??= book.positions[tok.mint] = {...pick(tok), qty: 0, cost: 0, avg: 0, entry: 0, bought: 0, sold: 0, gb: 0, gs: 0, gc: 0, opened: Math.floor(now)};
   const paid = sol * q.sol / p.qty;                    // entry price including fees, so break-even is really break-even
@@ -135,8 +143,7 @@ export function sell(book, mint, q, now, {pct = null, qty = null, kind = 'market
   }
   qty = Math.min(qty, pos.qty);
   if (pos.qty - qty <= pos.qty * 1e-9) qty = pos.qty;
-  const p = previewSell(book, qty, q);
-  if (kind === 'market') tooMuchImpact(book, p.impact_pct, 's');
+  const p = previewSell(book, qty, q, pos.gc);
   const share = qty / pos.qty, cost = pos.cost * share, pnl = p.sol - cost;
   const gc = pos.gc * share; pos.gc = r12(pos.gc - gc); pos.gs = r12(pos.gs + p.gross);
   pos.qty = r12(pos.qty - qty); pos.cost = r12(pos.cost - cost); pos.sold = r12(pos.sold + p.sol);
@@ -286,17 +293,17 @@ export function claim(book, now) {
 
 /** The book as the panel shows it, valued at live prices. An unpriced coin is reported, never silently counted as zero. */
 export function view(book, quotes) {
-  const {v, ...out} = book, rows = []; let worth = 0, open = 0, unpriced = 0;
+  const {v, ...out} = book, rows = []; let held = 0, open = 0, unpriced = 0;
   for (const pos of Object.values(book.positions)) {
     const q = quotes[pos.mint], r = {...pos};
     if (q) {
-      r.px = q.px; r.value = pos.qty * q.px / q.sol; r.pnl = r.value + pos.sold - pos.bought;
-      worth += r.value; open += r.value - pos.cost;
-    } else { unpriced++; worth += pos.cost }
+      r.px = q.px; r.side = sideUsd(q) / q.sol; r.value = worth(pos.qty * q.px / q.sol, pos.gc, r.side); r.pnl = r.value + pos.sold - pos.bought;
+      held += r.value; open += r.value - pos.cost;
+    } else { unpriced++; held += pos.cost }
     rows.push(r);
   }
   const n = book.wins + book.losses;
-  return {...out, positions: rows, equity: book.cash + book.reserved + worth, open_pnl: open, unpriced, stats: {
+  return {...out, positions: rows, equity: book.cash + book.reserved + held, open_pnl: open, unpriced, stats: {
     closed: n, win_rate: n ? book.wins / n * 100 : null, profit_factor: book.lost ? book.won / book.lost : null, avg_win: book.wins ? book.won / book.wins : null,
     avg_loss: book.losses ? -book.lost / book.losses : null, drawdown: book.drawdown, avg_held_s: n ? book.held_s / n : null}};
 }

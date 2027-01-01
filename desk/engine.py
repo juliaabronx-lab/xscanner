@@ -75,6 +75,14 @@ def _side_usd(q: Quote) -> float:
     return q.liq / 2 if q.liq and q.liq > 0 else CURVE_SIDE_SOL * q.sol
 
 
+def worth(v: float, own: float, side: float) -> float:
+    """What a sale brings in SOL before fees: the pool as it would be with our own buy in it, never above the chart price."""
+    if side <= 0 or v <= 0:
+        return v
+    x = side + max(0.0, own)
+    return min(v, x * (1 - 1 / (1 + v * x / (side * side))))
+
+
 def _costs(book: dict, sol: float) -> tuple[float, float]:
     s = book["settings"]
     pri = min(s["priority_sol"], sol)
@@ -87,16 +95,14 @@ def preview_buy(book: dict, sol: float, q: Quote) -> dict:
     usd = (sol - pri - fee) * q.sol
     if usd <= 0:
         raise Reject("That amount is smaller than the fees.")
-    impact = usd / _side_usd(q)
-    fill = q.px * (1 + impact)
-    return {"qty": usd / fill, "fill": fill, "impact_pct": impact * 100, "fees": pri + fee}
+    return {"qty": usd / q.px, "fill": q.px, "impact_pct": 0.0, "push_pct": usd / _side_usd(q) * 100, "fees": pri + fee}
 
 
-def preview_sell(book: dict, qty: float, q: Quote) -> dict:
+def preview_sell(book: dict, qty: float, q: Quote, own: float = 0.0) -> dict:
     _check_quote(q)
-    impact = qty * q.px / _side_usd(q)
-    fill = q.px / (1 + impact)
-    gross = qty * fill / q.sol
+    v = qty * q.px / q.sol
+    gross = worth(v, own, _side_usd(q) / q.sol)
+    fill = q.px * gross / v if v > 0 else q.px
     pri, fee = _costs(book, gross)
     return {"sol": gross - pri - fee, "gross": gross, "fill": fill, "impact_pct": (1 - fill / q.px) * 100, "fees": pri + fee}
 
@@ -123,7 +129,7 @@ def buy(book: dict, token: dict, sol, q: Quote, now: float, *, kind="market", fu
     if pos is None and len(book["positions"]) >= MAX_POSITIONS:
         raise Reject(f"You can hold {MAX_POSITIONS} tokens at once. Close one first.")
     p = preview_buy(book, sol, q)
-    _too_much_impact(book, p["impact_pct"])
+    _too_much_impact(book, p["push_pct"])
     if funded:
         book["reserved"] = _r(max(0.0, book["reserved"] - sol))
     else:
@@ -134,6 +140,7 @@ def buy(book: dict, token: dict, sol, q: Quote, now: float, *, kind="market", fu
     paid_px = sol * q.sol / p["qty"]                     # entry price including fees, so break-even is really break-even
     pos["avg"] = _r((pos["avg"] * pos["qty"] + paid_px * p["qty"]) / (pos["qty"] + p["qty"]))
     pos["qty"] = _r(pos["qty"] + p["qty"])
+    pos["gc"] = _r(pos.get("gc", pos["cost"]) + sol - p["fees"])
     pos["cost"] = _r(pos["cost"] + sol)
     pos["bought"] = _r(pos["bought"] + sol)
     book["fees"] = _r(book["fees"] + p["fees"])
@@ -153,10 +160,10 @@ def sell(book: dict, mint: str, q: Quote, now: float, *, pct=None, qty=None, kin
     qty = min(qty, pos["qty"])
     if pos["qty"] - qty <= pos["qty"] * 1e-9:
         qty = pos["qty"]
-    p = preview_sell(book, qty, q)
-    if kind == "market":
-        _too_much_impact(book, p["impact_pct"])
+    own = pos.get("gc", pos["cost"])
+    p = preview_sell(book, qty, q, own)
     share = qty / pos["qty"]
+    pos["gc"] = _r(own - own * share)
     cost = pos["cost"] * share
     pnl = p["sol"] - cost
     pos["qty"], pos["cost"], pos["sold"] = _r(pos["qty"] - qty), _r(pos["cost"] - cost), _r(pos["sold"] + p["sol"])
@@ -341,18 +348,18 @@ def claim(book: dict, now: float) -> float:
 def view(book: dict, quotes: dict[str, Quote]) -> dict:
     """The book as the page shows it, valued at live prices. An unpriced token is reported, never counted as zero silently."""
     out = {k: v for k, v in book.items() if k not in ("seen", "v")}
-    rows, worth, open_pnl, missing = [], 0.0, 0.0, 0
+    rows, held, open_pnl, missing = [], 0.0, 0.0, 0
     for pos in book["positions"].values():
         q, r = quotes.get(pos["mint"]), dict(pos)
         if q:
-            value = pos["qty"] * q.px / q.sol
+            value = worth(pos["qty"] * q.px / q.sol, pos.get("gc", pos["cost"]), _side_usd(q) / q.sol)
             r.update(px=q.px, value=value, pnl=value + pos["sold"] - pos["bought"], open_pnl=value - pos["cost"], open_pct=(value / pos["cost"] - 1) * 100 if pos["cost"] else 0.0)
-            worth += value; open_pnl += value - pos["cost"]
+            held += value; open_pnl += value - pos["cost"]
         else:
-            missing += 1; worth += pos["cost"]
+            missing += 1; held += pos["cost"]
         rows.append(r)
     n = book["wins"] + book["losses"]
-    out.update(positions=rows, equity=book["cash"] + book["reserved"] + worth, open_pnl=open_pnl, unpriced=missing, stats={
+    out.update(positions=rows, equity=book["cash"] + book["reserved"] + held, open_pnl=open_pnl, unpriced=missing, stats={
         "closed": n, "win_rate": book["wins"] / n * 100 if n else None, "profit_factor": book["won"] / book["lost"] if book["lost"] else None,
         "avg_win": book["won"] / book["wins"] if book["wins"] else None, "avg_loss": -book["lost"] / book["losses"] if book["losses"] else None,
         "drawdown": book["drawdown"], "avg_held_s": book["held_s"] / n if n else None})
