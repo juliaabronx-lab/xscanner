@@ -16,11 +16,11 @@ async function load() {
 async function act(op, body = {}, done) { if (S.busy) return; S.busy = true; try { await ask(op, {mode: S.mode, rid: crypto.randomUUID(), ...body}); await load(); done?.() } catch (e) { toast(e.message, 'bad') } finally { S.busy = false } }
 
 // ------------------------------------------------------------ page
-const table = (heads, rows, empty) => rows.length ? `<table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;
+const dead = new Set(), table = (heads, rows, empty) => rows.length ? `<table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;
 const icon = (d, v, i, l) => `<button type="button" class="ib" data-${d}="${esc(v)}" title="${l}" aria-label="${l}">${ICON[i]}</button>`, tint = (v, t) => `<span class="${cls(v)}">${t}</span>`;
-const coin = (o, sub = '') => `<span class="tk">${o.icon ? `<img class="pic" src="${esc(o.icon)}" alt="" referrerpolicy="no-referrer" data-ch="${esc((o.symbol || '?')[0])}">` : `<span class="pic">${esc((o.symbol || '?')[0])}</span>`}<span><a href="https://pump.fun/coin/${esc(o.mint)}" data-coin="${esc(o.mint)}">${esc(o.symbol)}</a>${sub ? `<small>${sub}</small>` : ''}</span></span>`;
+const coin = (o, sub = '') => `<span class="tk">${o.icon && !dead.has(o.icon) ? `<img class="pic" src="${esc(o.icon)}" alt="" referrerpolicy="no-referrer" data-ch="${esc((o.symbol || '?')[0])}">` : `<span class="pic">${esc((o.symbol || '?')[0])}</span>`}<span><a href="https://pump.fun/coin/${esc(o.mint)}" data-coin="${esc(o.mint)}">${esc(o.symbol)}</a>${sub ? `<small>${sub}</small>` : ''}</span></span>`;
 const pnl = (v, p) => tint(v, `${cash(v, true)}<small class="${cls(v)}">${pct(p)}</small>`);
-document.addEventListener('error', e => { if (e.target.matches?.('img.pic')) { const s = document.createElement('span'); s.className = 'pic'; s.textContent = e.target.dataset.ch; e.target.replaceWith(s) } }, true);
+document.addEventListener('error', e => { if (e.target.matches?.('img.pic')) { const s = document.createElement('span'); s.className = 'pic'; s.textContent = e.target.dataset.ch; dead.add(e.target.getAttribute('src')); e.target.replaceWith(s) } }, true);
 const TABLES = {
   positions: b => table(['Token', 'Bought', 'Sold', 'Remaining', 'PnL', 'Action'], b.positions.map(p => [coin(p, `Entry ${TD.cap(p.entry || p.avg, p.supply)}`), cash(p.bought), cash(p.sold), `${cash(p.value)}<small>${TD.qty(p.qty)}</small>`, pnl(p.pnl, TD.pnlPct(p)), `<span class="act">${icon('review', p.mint, 'card', 'See on chart')}${icon('share', p.mint, 'up', 'Share PnL')}<button type="button" class="pill" data-sellall="${esc(p.mint)}">Sell all</button></span>`]), '<b>No open positions</b>Coins you buy show up here with live PnL.')
     + (b.closed.length ? `<h3 class="past">Sold</h3>${TABLES.history(b, 10)}` : ''),
@@ -43,7 +43,7 @@ function paint() {
     <section class="card"><h2>${new Date().toLocaleString('en-US', {month: 'long'})}<button type="button" class="ib" data-do="cal" title="PnL calendar" aria-label="Open the PnL calendar">${ICON.cal}</button></h2>${month(b)}</section></div></div>
     <div class="dist">${[['Over 500%', n(v => v > 500)], ['200% to 500%', n(v => v > 200 && v <= 500)], ['0% to 200%', n(v => v > 0 && v <= 200)], ['0% to -50%', n(v => v <= 0 && v >= -50), 1], ['Below -50%', n(v => v < -50), 1]].map(([l, v, r]) => `<div class="card"><span>${l}</span><b class="${v ? r ? 'down' : 'up' : 'dim'}">${v}</b></div>`).join('')}</div>
     <section class="list"><div class="tabs">${[['positions', 'Active Positions', b.positions.length], ['orders', 'Orders', b.orders.length], ['history', 'History'], ['trades', 'Trades']].map(([k, l, c]) => `<button type="button" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}${c ? ` <span class="dim">${c}</span>` : ''}</button>`).join('')}</div><div class="scroll">${TABLES[S.tab](b)}</div></section>`;
-  if (html !== painted) { const y = scrollY, x = $('.scroll')?.scrollLeft, f = document.activeElement, k = f?.closest?.('#main') && Object.entries(f.dataset)[0]; painted = html; $('#main').innerHTML = html; scrollTo(0, y); if (x) $('.scroll').scrollLeft = x; if (k) $(`#main [data-${k[0]}="${CSS.escape(k[1])}"]`)?.focus({preventScroll: true}) }
+  if (html !== painted) { painted = html; TD.patch($('#main'), html) }
 }
 /** This month at a glance. A day with trades opens the calendar. */
 function month(b) {

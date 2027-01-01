@@ -1,6 +1,26 @@
 /* Number and text formatting, shared by the on-page panel and the portfolio page. */
 (() => {
-  const SUB = '₀₁₂₃₄₅₆₇₈₉', bad = v => v == null || !Number.isFinite(v);
+  /** Two elements are the same one when they do the same thing: a button for one coin never turns into a button for another. */
+  const same = (o, n) => o.nodeType === n.nodeType && (n.nodeType !== 1 || (o.nodeName === n.nodeName && o.id === n.id && [...n.attributes].every(a => !a.name.startsWith('data-') || o.getAttribute(a.name) === a.value)));
+  function kids(a, b, force) {
+    let o = a.firstChild, n = b.firstChild;
+    while (n) {
+      const after = n.nextSibling;
+      if (o && !same(o, n)) { const x = o.nextSibling; if (x && n.nodeType === 1 && same(x, n)) { o.remove(); o = x } }
+      if (!o) a.append(n); else if (!same(o, n)) { if (after && after.nodeType === 1 && same(o, after)) a.insertBefore(n, o); else { const x = o.nextSibling; o.replaceWith(n); o = x } }
+      else { if (n.nodeType === 1) { attrs(o, n, force); kids(o, n, force) } else if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; o = o.nextSibling }
+      n = after;
+    }
+    while (o) { const x = o.nextSibling; o.remove(); o = x }
+  }
+  function attrs(o, n, force) {
+    const was = o.getAttribute('value'); for (const {name, value} of n.attributes) if (o.getAttribute(name) !== value) o.setAttribute(name, value); for (const {name} of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+    if (o.nodeName === 'OPTION') o.selected = n.hasAttribute('selected'); else if (o.nodeName === 'INPUT') {
+      if (o.type === 'checkbox') return void (o.checked = n.hasAttribute('checked')); const v = n.getAttribute('value') ?? '', busy = o.getRootNode().activeElement === o;
+      if (o.value !== v && (force || was !== v || (o.id.startsWith('o') && !busy))) o.value = v;        // something half typed is left alone
+    }
+  }
+  const sold = new WeakMap(), SUB = '₀₁₂₃₄₅₆₇₈₉', bad = v => v == null || !Number.isFinite(v);
   const T = globalThis.TD = {
     BRAND: 'Larping', TAG: 'Paper',          // the name shown everywhere; manifest.json holds the store name
     LOGO: (n = 20) => `<svg class="logo" width="${n}" height="${n}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--lb,#526fff)"/><g transform="rotate(45 16 16)" fill="var(--lf,#fff)"><path d="M16 1.5l3 3.6V18h-6V5.1z"/><path d="M9 19.2h14v3H9z"/><path d="M14.4 23.2h3.2v4.6h-3.2z"/></g></svg>`,
@@ -70,7 +90,7 @@
     cap: (px, supply) => supply ? T.usd(px * supply) : T.price(px),
     fees: false,      // whether a coin's PnL counts fees; the balance always does
     /** Positions the way the person wants PnL shown: following the price like trading sites do, or with every fee taken off. */
-    book: b => T.fees ? b : {...b, positions: b.positions.map(p => p.gb == null || p.value == null ? p : {...p, bought: p.gb, sold: p.gs, pnl: p.value + p.gs - p.gb}), closed: b.closed.map(c => c.gb == null ? c : {...c, bought: c.gb, sold: c.gs, pnl: c.gs - c.gb, pnl_pct: c.gb ? (c.gs / c.gb - 1) * 100 : 0})},
+    book: b => T.fees ? b : {...b, positions: b.positions.map(p => p.gb == null || p.value == null ? p : {...p, bought: p.gb, sold: p.gs, pnl: p.value + p.gs - p.gb}), closed: sold.get(b.closed) || (sold.set(b.closed, b.closed.map(c => c.gb == null ? c : {...c, bought: c.gb, sold: c.gs, pnl: c.gs - c.gb, pnl_pct: c.gb ? (c.gs / c.gb - 1) * 100 : 0})), sold.get(b.closed))},
     /** Everything done with one coin so far: finished rounds plus the open position, so the numbers stay after selling out. */
     coin(b, mint) {
       const p = b?.positions.find(p => p.mint === mint), old = b?.closed.filter(c => c.mint === mint) || []; if (!p && !old.length) return null;
@@ -81,6 +101,16 @@
     orderText: o => o.side === 'buy' ? `Buy ${T.sol(o.sol)} SOL` : `${T.KIND[o.type]}, sell ${o.pct >= 100 ? 'all' : +o.pct.toFixed(1) + '%'}`,
     orderAt: o => T.cap(o.px, o.supply) + (o.type === 'trail' ? ` (${o.trail_pct}% below high)` : ''),
     fillText: t => (t.kind === 'market' ? '' : T.KIND[t.kind] + ': ') + (t.side === 'buy' ? `Bought ${T.qty(t.qty)} ${t.symbol} for ${T.sol(t.sol)} SOL` : `Sold ${t.symbol} for ${T.sol(t.sol)} SOL (${T.pct(T.fees ? t.pnl_pct : t.gross_pct ?? t.pnl_pct)})`),
+    /** Bring a part of the screen up to date by changing only what differs, so buttons under the pointer, pictures and typing stay put. */
+    patch(el, html, force) {
+      const parts = html.split(/(<[^>]*>)/), tags = parts.filter((_, i) => i % 2).join(''), texts = parts.filter((s, i) => i % 2 === 0 && s), m = force ? null : el._map;
+      // most of the time only numbers changed: then just those pieces of text are written
+      if (m && m.tags === tags && m.texts.length === texts.length && texts.every((s, i) => el.contains(m.nodes[i]) && (s === m.texts[i] || !s.includes('&')))) { texts.forEach((s, i) => { if (s !== m.texts[i]) m.nodes[i].nodeValue = s }); m.texts = texts; return }
+      const t = document.createElement('template'); t.innerHTML = html; kids(el, t.content, force);
+      const w = document.createTreeWalker(el, 4), nodes = []; while (w.nextNode()) nodes.push(w.currentNode); el._map = nodes.length === texts.length ? {tags, texts, nodes} : null;
+    },
+    /** Base64 to bytes, without a callback for every letter. */
+    bytes(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return a },
     /** Ask the background worker. Rejects with a sentence that can be shown as is. */
     async ask(op, body = {}) {
       let r;

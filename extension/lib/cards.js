@@ -7,16 +7,22 @@
   function tidy(ui) {
     const old = {text: '#fcfcfc', up: '#2fe3ac', down: '#ec397a', ink: '#0b0c0f', bold: true, box: true}, c = ui.card = {...ui.card}; if (!TD.LOOKS[ui.theme]) { ui.theme = 'armory'; if (c.bg !== 'mine') delete c.bg; for (const k in old) if (c[k] === old[k]) delete c[k] }
   }
-  const art = new Map();
-  async function bitmap(k) {
-    if (k === 'none') return null;
-    if (!art.has(k)) art.set(k, (async () => {
-      if (k !== 'mine') { const b = atob(await ask('asset', {name: k})); return createImageBitmap(new Blob([Uint8Array.from(b, c => c.charCodeAt(0))], {type: 'image/webp'})) }
-      const u = (await chrome.storage.local.get('card_bg')).card_bg; if (!u) return null;
-      return createImageBitmap(new Blob([Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0))], {type: 'image/jpeg'}));
-    })().catch(() => { art.delete(k); return null }));
-    return art.get(k);
+  const files = new Map(), art = new Map(), layers = new Map(), fontsReady = new Set();
+  /** The picture file for a background, fetched once. */
+  function file(k) {
+    if (!files.has(k)) files.set(k, (async () => {
+      if (k !== 'mine') return new Blob([TD.bytes(await ask('asset', {name: k}))], {type: 'image/webp'});
+      const u = (await chrome.storage.local.get('card_bg')).card_bg; return u ? new Blob([TD.bytes(u.split(',')[1])], {type: 'image/jpeg'}) : null;
+    })().catch(() => { files.delete(k); return null }));
+    return files.get(k);
   }
+  /** The same picture, decoded at the size it is shown at. Only the few used last are kept. */
+  function bitmap(k, w = W) {
+    if (k === 'none') return null; const id = k + ':' + w;
+    if (!art.has(id)) { art.set(id, file(k).then(f => f && createImageBitmap(f, {resizeWidth: w, resizeHeight: Math.round(w * H / W), resizeQuality: 'high'})).catch(() => { art.delete(id); return null })); if (w > 300 && art.size > 24) art.delete([...art.keys()].find(x => !x.endsWith(':208'))) }
+    return art.get(id);
+  }
+  const forget = k => { files.delete(k); for (const m of [art, layers]) for (const id of [...m.keys()]) if (id.includes(k)) m.delete(id) };
   function solMark(x, X, Y, h, color) {
     const w = h * 1.23, g = x.createLinearGradient(X, Y + h, X + w, Y); g.addColorStop(0, '#9945ff'); g.addColorStop(1, '#19fb9b'); x.fillStyle = color || g; const s = h * .23, t = h / 3.25;
     for (const [i, f] of [[0, 1], [1, -1], [2, 1]]) { const y = Y + i * t * 1.125, a = f > 0 ? s : 0, b = f > 0 ? 0 : s; x.beginPath(); x.moveTo(X + a, y); x.lineTo(X + w - (f > 0 ? 0 : s), y); x.lineTo(X + w - (f > 0 ? s : 0), y + t * .75); x.lineTo(X + b, y + t * .75); x.fill() }
@@ -32,13 +38,24 @@
   }
   const RANKS = [[1000, 'Mythic'], [300, 'Legendary'], [100, 'Epic'], [25, 'Rare'], [0, 'Common'], [-Infinity, 'Fallen']];
   /** card: {title, pnl, pct, rows: [[label, SOL amount | text, colour]]}. Amounts are paper SOL. */
-  async function draw(cv, card, {unit, rate, look, theme, tag = TAG}) {
-    theme = TD.look(theme); const T = TD.LOOKS[theme], FONT = T.font, l = style({theme, card: look}), bg = l.bg === 'none' ? null : await bitmap(l.bg) || await bitmap(T.bg); await Promise.all([500, 700].map(w => document.fonts.load(`${w} 40px ${FONT}`))).catch(() => {});
-    if (cv.width !== W) { cv.width = W; cv.height = H } const x = cv.getContext('2d'); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; plain(x, theme); if (bg) x.drawImage(bg, 0, 0, W, H);
-    const usd = unit === 'usd' && rate, f = (w, s) => { x.font = `${w} ${s}px ${FONT}` }, val = (v, plus) => usd ? TD.bucks(v * rate, plus) : amt(v, plus); (theme === 'classic' ? classic : modern)(x, card, {l, usd, rate, tag, f, val, bg});
+  async function draw(cv, card, {unit, rate, look, theme, tag = TAG, size = W}) {
+    theme = TD.look(theme); const T = TD.LOOKS[theme], FONT = T.font, l = style({theme, card: look}), h = Math.round(size * H / W), id = [theme, l.bg, size].join();
+    if (!fontsReady.has(FONT)) { await Promise.all([500, 700].map(w => document.fonts.load(`${w} 40px ${FONT}`))).catch(() => {}); if (document.fonts.check('500 40px ' + FONT)) fontsReady.add(FONT) }
+    // everything that stays the same between two prices is drawn once and reused
+    let layer = layers.get(id);
+    if (!layer) {
+      const bg = l.bg === 'none' ? null : await bitmap(l.bg, size) || await bitmap(T.bg, size); layer = {bg: !!bg, cv: new OffscreenCanvas(size, h)}; const y = layer.cv.getContext('2d'); y.scale(size / W, h / H); plain(y, theme); if (bg) { y.drawImage(bg, 0, 0, W, H); shade(y, theme) }
+      if (layers.size > 3) layers.delete(layers.keys().next().value); layers.set(id, layer);
+    }
+    if (cv.width !== size) { cv.width = size; cv.height = h } const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.drawImage(layer.cv, 0, 0); x.scale(size / W, h / H); x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+    const usd = unit === 'usd' && rate, f = (w, s) => { x.font = `${w} ${s}px ${FONT}` }, val = (v, plus) => usd ? TD.bucks(v * rate, plus) : amt(v, plus); (theme === 'classic' ? classic : modern)(x, card, {l, usd, rate, tag, f, val, bg: layer.bg});
+  }
+  /** Darkens a picture where the words go. */
+  function shade(x, theme) {
+    const run = (x0, y0, x1, y1, stops, box) => { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([at, a]) => g.addColorStop(at, `rgba(0,0,0,${a})`)); x.fillStyle = g; x.fillRect(...box) };
+    if (theme === 'classic') run(0, 0, 0, 170, [[0, .72], [1, 0]], [0, 0, W, 170]); else { run(0, 0, W * .72, 0, [[0, .66], [1, 0]], [0, 0, W, H]); run(0, 590, 0, H, [[0, 0], [1, .8]], [0, 590, W, H - 590]) }
   }
   function modern(x, card, {l, usd, rate, tag, f, val, bg}) {
-    if (bg) { const s = x.createLinearGradient(0, 0, W * .72, 0); s.addColorStop(0, 'rgba(0,0,0,.66)'); s.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = s; x.fillRect(0, 0, W, H); const g = x.createLinearGradient(0, 590, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.8)'); x.fillStyle = g; x.fillRect(0, 590, W, H - 590) }
     const good = card.pnl >= 0, c = good ? l.up : l.down, dim = a => { x.globalAlpha = a }, L = 64, main = card.pct == null ? val(card.pnl, true) : pctText(card.pct);
     sword(x, 84, 84, .62, l.up); x.fillStyle = l.text; f(700, 42); x.fillText(BRAND, 124, 99);
     if (card.pct != null) { const r = RANKS.find(r => card.pct >= r[0])[1]; f(700, 34); const w = x.measureText(r).width + 48; x.fillStyle = c; x.fillRect(W - L - w, 56, w, 58); x.fillStyle = l.ink; x.fillText(r, W - L - w + 24, 97) }
@@ -57,7 +74,6 @@
     x.fillStyle = l.text; f(600, 32); const t = tag.replace(TAG, TAG + ' trade'); if (bg) { x.shadowColor = '#000'; x.shadowBlur = 14 } x.fillText(t, W - L - x.measureText(t).width, 738); x.shadowBlur = 0;
   }
   function classic(x, card, {l, usd, tag, f, val, bg}) {
-    const shade = x.createLinearGradient(0, 0, 0, 170); shade.addColorStop(0, 'rgba(0,0,0,.72)'); shade.addColorStop(1, 'rgba(0,0,0,0)'); if (bg) { x.fillStyle = shade; x.fillRect(0, 0, W, 170) }
     const wt = l.bold ? 700 : 500; x.fillStyle = l.text;
     // our mark, and the name with "Paper" beside it, so a card can never pass for a real trade
     sword(x, 92, 88, 1, l.text);
@@ -97,38 +113,38 @@
   }
   /** ctx: {root, ui, saveUI, toast, rate(), trades()} */
   async function share(ctx, make, {periods} = {}) {
-    const {ui} = ctx; let k = '1D', bgUp = 0; ui.card = {...ui.card}; const now = style(ui);
+    const {ui} = ctx; let k = '1D'; ui.card = {...ui.card}; const now = style(ui);
     const {el} = overlay(ctx.root, `<div class="dlg sh"><canvas class="main" width="${W}" height="${H}"></canvas><div class="bgs"></div><div class="cus" hidden><label>Name on card<input data-k="name" maxlength="18" placeholder="none" value="${esc(now.name)}"></label>${[['text', 'Text'], ['up', 'Profit'], ['down', 'Loss'], ['ink', 'Number']].map(([f, l]) => `<label>${l}<input type="color" data-k="${f}" value="${esc(now[f])}"></label>`).join('')}<label class="c"><input type="checkbox" data-k="bold">Bold number</label><label class="c"><input type="checkbox" data-k="box">Colour block</label><button type="button" class="btn" data-a="plain">Start over</button></div>
       <div class="acts"><button type="button" class="btn" data-a="unit"></button>${periods ? Object.keys(SPAN).map(p => `<button type="button" class="btn" data-p="${p}">${p}</button>`).join('') : ''}<button type="button" class="btn" data-a="cus">${ICON.brush}Customize</button><span class="sp"></span><button type="button" class="btn" data-a="save">${ICON.down}Download</button><button type="button" class="btn" data-a="copy">${ICON.copy}Copy</button></div><input type="file" accept="image/*" hidden></div>`, 'Share PnL');
-    const cv = el.querySelector('canvas.main'), file = el.querySelector('[type=file]');
+    const cv = el.querySelector('canvas.main'), input = el.querySelector('[type=file]');
     const paint = async () => {
       const s = style(ui); el.querySelector('[data-a=unit]').innerHTML = ICON.swap + TD.unitName(ui.unit); el.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === k)); el.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === s.bg));
       for (const i of el.querySelectorAll('[data-k]')) if (i.type === 'checkbox') i.checked = s[i.dataset.k]; else if (i !== el.getRootNode().activeElement) i.value = s[i.dataset.k];
       await draw(cv, make(k), {unit: ui.unit, rate: ctx.rate(), look: ui.card, theme: ui.theme, tag: ctx.tag()});
     };
     const thumbs = async () => {
-      const n = ++bgUp, keys = ['none', ...'12345678', 'mine'], bits = await Promise.all(keys.map(bitmap)); if (n !== bgUp) return; const box = el.querySelector('.bgs');
-      box.innerHTML = keys.filter((x, i) => !i || bits[i]).map(x => `<button type="button" data-bg="${x}" aria-label="${x === 'none' ? 'No background' : `Background ${x === 'mine' ? 'from your picture' : x}`}"><canvas width="208" height="140"></canvas>${x === 'none' ? '<span>None</span>' : ''}</button>`).join('') + `<button type="button" class="upl" data-a="upload">${ICON.up}Upload</button>`;
-      box.querySelectorAll('[data-bg]').forEach(b => { const x = b.firstChild.getContext('2d'); if (b.dataset.bg !== 'none') return x.drawImage(bits[keys.indexOf(b.dataset.bg)], 0, 0, 208, 140); x.scale(208 / W, 140 / H); plain(x, TD.look(ui.theme)) }); paint();
+      const mine = (await chrome.storage.local.get('card_bg')).card_bg, keys = ['none', ...'12345678', ...(mine ? ['mine'] : [])], box = el.querySelector('.bgs');
+      box.innerHTML = keys.map(x => `<button type="button" data-bg="${x}" aria-label="${x === 'none' ? 'No background' : `Background ${x === 'mine' ? 'from your picture' : x}`}"><canvas width="208" height="140"></canvas>${x === 'none' ? '<span>None</span>' : ''}</button>`).join('') + `<button type="button" class="upl" data-a="upload">${ICON.up}Upload</button>`;
+      box.querySelectorAll('[data-bg]').forEach(async b => { const x = b.firstChild.getContext('2d'); if (b.dataset.bg === 'none') { x.scale(208 / W, 140 / H); return plain(x, TD.look(ui.theme)) } const p = await bitmap(b.dataset.bg, 208); if (p) x.drawImage(p, 0, 0) }); paint();
     };
     const blob = () => new Promise(r => cv.toBlob(r, 'image/png')), change = () => { ctx.saveUI(); paint() };
     el.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
       if (b.dataset.bg) { ui.card.bg = b.dataset.bg; change() } else if (b.dataset.p) { k = b.dataset.p; paint() } else if (a === 'unit') { ui.unit = ui.unit === 'usd' ? 'sol' : 'usd'; change() } else if (a === 'cus') { const c = el.querySelector('.cus'); c.hidden = !c.hidden; b.classList.toggle('on', !c.hidden) }
-      else if (a === 'plain') { ui.card = Object.fromEntries(['name', 'bg'].filter(k => ui.card[k]).map(k => [k, ui.card[k]])); change() } else if (a === 'upload') file.click();
+      else if (a === 'plain') { ui.card = Object.fromEntries(['name', 'bg'].filter(k => ui.card[k]).map(k => [k, ui.card[k]])); change() } else if (a === 'upload') input.click();
       else if (a === 'save') { const u = URL.createObjectURL(await blob()), l = document.createElement('a'); l.href = u; l.download = `${BRAND.toLowerCase()}-pnl.png`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000) }
       else if (a === 'copy') navigator.clipboard.write([new ClipboardItem({'image/png': blob()})]).then(() => ctx.toast('Card copied', 'good'), () => ctx.toast("Couldn't copy here. Download it instead.", 'bad'));
     });
     el.addEventListener('input', e => { const i = e.target, f = i.dataset?.k; if (!f) return; ui.card[f] = i.type === 'checkbox' ? i.checked : f === 'name' ? i.value.replace(/^@+/, '').trim() : i.value; change() });
-    file.addEventListener('change', async () => {
-      const f = file.files[0]; file.value = ''; if (!f) return;
+    input.addEventListener('change', async () => {
+      const f = input.files[0]; input.value = ''; if (!f) return;
       try {
         const b = await createImageBitmap(f), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), s = Math.max(W / b.width, H / b.height); x.drawImage(b, (W - b.width * s) / 2, (H - b.height * s) / 2, b.width * s, b.height * s);
         const g = x.createLinearGradient(0, 0, W * .7, 0); g.addColorStop(0, 'rgba(4,5,10,.72)'); g.addColorStop(1, 'rgba(4,5,10,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);      // keeps the numbers readable
-        await chrome.storage.local.set({card_bg: c.toDataURL('image/jpeg', .86)}); art.delete('mine'); ui.card.bg = 'mine'; ctx.saveUI(); thumbs();
+        await chrome.storage.local.set({card_bg: c.toDataURL('image/jpeg', .86)}); forget('mine'); ui.card.bg = 'mine'; ctx.saveUI(); thumbs();
       } catch { ctx.toast("That picture couldn't be opened.", 'bad') }
     });
-    await paint(); thumbs();
+    thumbs(); await paint();
   }
 
   function calendar(ctx, book) {
@@ -158,8 +174,8 @@
   }
   /** The look's font, loaded from the extension so it works on any site. */
   const faces = new Map();
-  const font = theme => Promise.all((TD.LOOKS[TD.look(theme)].files || [['font', 'Larp Geist', '100 900']]).map(([file, family, weight]) => {
-    if (!faces.has(file)) faces.set(file, (async () => { const f = new FontFace(family, Uint8Array.from(atob(await ask('asset', {name: file})), c => c.charCodeAt(0)), {weight}); document.fonts.add(await f.load()) })().catch(() => faces.delete(file))); return faces.get(file);
+  const font = theme => Promise.all((TD.LOOKS[TD.look(theme)].files || [['font', 'Larp Geist', '100 900']]).map(([name, family, weight]) => {
+    if (!faces.has(name)) faces.set(name, (async () => { const f = new FontFace(family, TD.bytes(await ask('asset', {name})), {weight}); document.fonts.add(await f.load()) })().catch(() => faces.delete(name))); return faces.get(name);
   }));
   TD.Cards = {draw, share, calendar, position, period, totals, font, overlay, tidy, SPAN};
 })();

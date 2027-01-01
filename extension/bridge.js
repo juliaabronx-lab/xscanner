@@ -2,13 +2,17 @@
    paper trades as marks and lines. It never sees the paper wallet, and everything it adds is taken off again when told to. */
 (() => {
   if (window.__lpBridge) return; Object.defineProperty(window, '__lpBridge', {value: true});
-  let drawn = [], on = null, want = null, raw = '', fresh = false, step = 0, last = 0, busy = false;
+  let drawn = [], on = null, want = null, raw = '', fresh = false, step = 0, last = 0;
   function chart() {
     for (const f of document.querySelectorAll('iframe')) try { const c = f.contentWindow?.tradingViewApi?.activeChart?.(); if (c) return c } catch { /* another site's frame, or a chart still loading */ }
     return null;
   }
+  /* Only the newest few candles are read, so the chart has almost nothing to do. When they hold no trades yet it looks further back. */
+  let reach = 0, wide = 0;
   async function price(c) {
-    const opt = {includeTime: true, includeSeries: true, includedStudies: []}; let d = await c.exportData({...opt, from: Date.now() / 1000 - 7200}).catch(() => null); if (!d?.data?.length) d = await c.exportData(opt);
+    const opt = {includeTime: true, includeSeries: true, includedStudies: []}, spans = [candle(c) * 6, 7200, null]; let d; if (reach && Date.now() - wide > 2e4) { reach = 0; wide = Date.now() }
+    for (; reach < 3; reach++) { d = await c.exportData(spans[reach] ? {...opt, from: Math.floor(Date.now() / 1000 - spans[reach])} : opt).catch(() => null); if (d?.data?.length) break; wide = Date.now() }
+    if (!d?.data?.length) { reach = 0; return null }
     const i = d.schema.findIndex(s => s.type === 'value' && /^close$/i.test(s.plotTitle || '')), row = d.data.at(-1); return row?.[i];
   }
   const wipe = () => { for (const id of drawn) try { on?.removeEntity(id, {disableUndo: true}) } catch {} drawn = [] };
@@ -27,12 +31,16 @@
     for (const l of w?.lines || []) await add({time: Date.now() / 1000 | 0, price: l.p}, {shape: 'horizontal_line', text: l.text, overrides: {linecolor: l.color, linestyle: 2, linewidth: 1, showLabel: true, textcolor: l.color, fontsize: 10, horzLabelsAlign: 'right', vertLabelsAlign: 'top', showPrice: true}});
   }
   document.addEventListener('lp-draw', e => { try { if (e.detail !== raw) { want = JSON.parse(e.detail); raw = e.detail; fresh = true } } catch {} });
-  setInterval(async () => {
-    if (busy || document.hidden) return; busy = true;
-    try {
-      const c = chart(); if (!c) return;
-      const v = await price(c); if (v > 0) document.dispatchEvent(new CustomEvent('lp-chart', {detail: String(v)}));
-      if (want && (fresh || on !== c || candle(c) !== step || Date.now() - last > 3e5)) { last = Date.now(); await draw(c) }
-    } catch { /* the chart is rebuilding */ } finally { busy = false }
-  }, 700);
+  /* About four looks a second, and fewer when the chart is slow to answer, so it never takes more than a small part of the page's time. */
+  async function look() {
+    let rest = 250;
+    if (!document.hidden) try {
+      const c = chart(), t = performance.now(); if (!c) rest = 1000; else {
+        const v = await price(c); rest = Math.min(2000, Math.max(250, (performance.now() - t) * 12)); if (v > 0) document.dispatchEvent(new CustomEvent('lp-chart', {detail: String(v)}));
+        if (want && (fresh || on !== c || candle(c) !== step || Date.now() - last > 3e5)) { last = Date.now(); await draw(c) }
+      }
+    } catch { rest = 700 /* the chart is rebuilding */ } else rest = 1000;
+    setTimeout(look, rest);
+  }
+  look();
 })();
