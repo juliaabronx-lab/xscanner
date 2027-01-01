@@ -22,6 +22,7 @@
   }
   const sold = new WeakMap(), SUB = '₀₁₂₃₄₅₆₇₈₉', bad = v => v == null || !Number.isFinite(v);
   const T = globalThis.TD = {
+    PRIVACY: 'https://github.com/juliaabronx-lab/xscanner/blob/main/extension/PRIVACY.md',
     BRAND: 'Larping', TAG: 'Paper',          // the name shown everywhere; manifest.json holds the store name
     LOGO: (n = 20) => `<svg class="logo" width="${n}" height="${n}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--lb,#526fff)"/><g transform="rotate(45 16 16)" fill="var(--lf,#fff)"><path d="M16 1.5l3 3.6V18h-6V5.1z"/><path d="M9 19.2h14v3H9z"/><path d="M14.4 23.2h3.2v4.6h-3.2z"/></g></svg>`,
     ICON: Object.fromEntries(Object.entries({

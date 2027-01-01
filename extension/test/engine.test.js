@@ -94,3 +94,11 @@ test('a bonding curve address is worked out from the coin', async () => {
   assert.deepEqual(TDSites.mentioned(`<a href="/x/${B}">${B}</a> So11111111111111111111111111111111111111112`), [B]);
 });
 test('names from strangers are escaped', () => { assert.equal(TD.esc('<img src=x onerror="a">'), '&lt;img src=x onerror=&quot;a&quot;&gt;'); assert.equal(TD.price(0.0000123), '$0.0₄123') });
+test('a busy or closed Jupiter address hands over to the other one', async () => {
+  const was = globalThis.fetch, asked = []; const coin = 'So11111111111111111111111111111111111111112';
+  globalThis.fetch = async url => { const {host} = new URL(url); asked.push(host); return host === 'lite-api.jup.ag' ? {ok: false, status: 429} : {ok: true, json: async () => ({[coin]: {usdPrice: 60, liquidity: 1}})} };
+  try {
+    const M = await import('../lib/market.js?handover'); await M.refresh([], 0);
+    assert.equal(M.solUsd(), 60); assert.deepEqual(asked, ['lite-api.jup.ag', 'api.jup.ag']);
+  } finally { globalThis.fetch = was }
+});
