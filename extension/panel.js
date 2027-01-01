@@ -34,6 +34,7 @@
 .bar{position:fixed;display:flex;align-items:center;gap:14px;height:42px;padding:0 18px 0 11px;background:var(--bg);border:1px solid var(--line2);border-radius:8px;box-shadow:0 12px 40px #000a;cursor:grab;touch-action:none;user-select:none;white-space:nowrap}.bar:active{cursor:grabbing}.bar .in{display:contents}.bar .st{display:flex;gap:6px;align-items:center}.bar .st small{color:var(--t3);font-size:11px}.bar .st b{font-weight:600;font-size:13px}.bar .ps{display:flex;gap:5px}.bar .ps:empty{display:none}.lp .bar .ps .chip{gap:5px;color:var(--t1)}.bar .ic{display:flex;gap:1px}
 .h .cm{color:var(--t3);font-weight:500;font-size:12px}
 .lc{position:fixed;width:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line2);box-shadow:0 16px 50px #000b;cursor:grab;touch-action:none}.lc canvas{display:block;width:100%;aspect-ratio:1200/808;height:auto}.lc div{position:absolute;right:20px;bottom:6px;display:flex;gap:2px;background:#0b0c0fcc;border-radius:6px;opacity:0;transition:opacity .15s}.lc:hover div,.lc:focus-within div{opacity:1}
+.lp .ov.light{background:#0000004d}.fol{position:relative;width:min(820px,calc(100vw - 120px));height:min(580px,calc(100vh - 120px))}.fol iframe{display:block;width:100%;height:100%;border:0;opacity:0;transition:opacity .12s;color-scheme:dark}.fol iframe.on{opacity:1}.lp .fol>.ib{position:absolute;right:10px;top:8px;width:30px;height:30px;z-index:1;color:var(--t1);background:var(--raise)}
 .set{width:400px}.set .in{padding:12px;display:grid;gap:12px}.set .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.set .tri{border:1px solid var(--line2);border-radius:8px;overflow:hidden;text-align:center}.set .tri:focus-within{border-color:var(--acc)}.lp .set .tri input{border:0;border-radius:0;background:none;text-align:center;height:38px;font-size:14px}.set .tri span{display:flex;justify-content:center;gap:5px;align-items:center;border-top:1px solid var(--line);height:28px;font-size:10.5px;color:var(--t3);background:var(--bg2)}.set .ck{display:flex;align-items:center;gap:8px;color:var(--t2);cursor:pointer}.set p{margin:0;color:var(--t3)}.set .cap{color:var(--t3);font-size:11px;margin:0 0 6px}.set .in>*{min-width:0}.set .cur{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lp .set select{width:100%;min-width:0;height:32px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:0 8px;color:var(--t1);cursor:pointer}.set .cur label{display:flex;align-items:center;gap:7px;color:var(--t2);white-space:nowrap}.set .cap.b{margin:6px 0 0}.lp .cap button{color:var(--acc);text-decoration:underline}.lp select optgroup{background:var(--bg);color:var(--t3)}.lp select option{color:var(--t1)}
 .set .tints{display:flex;gap:6px;align-items:center}.lp .tints button{width:26px;height:26px;border:1px solid var(--line2);flex:none;border-radius:7px}.lp .tints button.on{outline:2px solid var(--t1);outline-offset:1px}.tints label{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--t2);white-space:nowrap}.lp .tints input{width:36px;height:26px}
 .set .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -115,12 +116,12 @@
     if (n === hunt && key) { S.err = "Couldn't find a live price for this coin."; paint() }
   }
   // The portfolio page asks where this tab is, so it can bring the person back here instead of opening another one.
-  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m?.op === 'where') reply({site: SITE, mint: S.tok?.mint || null, symbol: S.tok?.symbol || null}) });
+  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m?.op === 'where') reply({site: SITE, mint: S.tok?.mint || null, symbol: S.tok?.symbol || null}); else if (m?.op === 'folio') { if (m.say === 'open') folio(); else if (m.say === 'ready') folioWin?.ready(); else folioWin?.close(); reply(true) } });
   /* After an update the old panel can't trade any more, so the page is refreshed: at once in a tab that is out of sight, else only
      after 15 quiet seconds, and never while something is typed on the site or its chart is in use. */
   let quiet = Date.now(); for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(ev, () => { quiet = Date.now() }, {capture: true, passive: true});
   setInterval(() => {
-    if (chrome.runtime?.id) return; if (!S.gone) { S.gone = true; paint() }
+    if (chrome.runtime?.id) return; if (!S.gone) { S.gone = true; folioWin?.close(); paint() }
     const el = document.activeElement, using = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(el.tagName)); if (document.hidden || (!using && Date.now() - quiet > 15000)) location.reload();
   }, 2000);
   chrome.storage.local.get('updated').then(d => { if (d.updated && !document.hidden) { toast(`${BRAND} updated to ${d.updated}. Your trades are all here.`, 'good'); chrome.storage.local.remove('updated') } }).catch(() => {});
@@ -348,7 +349,7 @@
     cal: async () => { if (S.book) { await getTrades(); Cards.calendar(ctx, () => S.book) } },
     mode: () => { if (S.busy) return; UI.mode = UI.mode === 'hard' ? 'practice' : 'hard'; S.book = S.raw = null; S.seen = null; S.edit = false; saveUI(); toast(UI.mode === 'hard' ? 'Hard mode: 1 SOL a day, no resets' : 'Practice mode'); live() },
     edit: () => { if (!S.edit) { S.edit = true; S.tab = 'instant'; paint() } else if (P.querySelector('[data-b]')) saveAmounts(); else { S.edit = false; paint() } },
-    initials: () => act('sell', {mint: S.tok.mint, initials: true}, 'initials'), claim: () => act('claim', {}, 'claim', () => toast('1 paper SOL added', 'good')), portfolio: () => ask('portfolio', {mode: UI.mode}),
+    initials: () => act('sell', {mint: S.tok.mint, initials: true}, 'initials'), claim: () => act('claim', {}, 'claim', () => toast('1 paper SOL added', 'good')), portfolio: () => folio(),
   };
   root.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t || t.disabled || t.closest('.ov') || t.matches('.rz')) return; const d = t.dataset, f = S.form;
@@ -395,6 +396,14 @@
   /* Drag a corner to make the panel, the bar or the PnL card any size. Everything inside grows with it. Double-click puts it back. */
   const SIZE = {panel: {el: P, get: () => UI.scale, set: v => { UI.scale = Math.min(1.8, Math.max(.65, v)); place() }}, bar: {el: BAR, get: () => UI.barScale, set: v => { UI.barScale = Math.min(1.8, Math.max(.65, v)); placeBar() }},
     card: {el: LC, get: () => UI.liveW / 300, set: v => { UI.liveW = Math.min(780, innerWidth - 16, Math.max(170, v * 300)); placeCard() }}};
+  /* The portfolio in a small window over the page, so the coin stays in sight. Closes with the cross, Escape or a click outside. */
+  let folioWin = null;
+  function folio() {
+    if (folioWin) return; const {el, close} = Cards.overlay(LP, `<div class="dlg fol"><button type="button" class="ib" title="Close" aria-label="Close the portfolio">${ICON.x}</button><iframe title="Portfolio"></iframe></div>`, 'Portfolio', () => { clearTimeout(late); folioWin = null }), f = el.querySelector('iframe');
+    // a site that won't show a window inside it gets a small browser window instead
+    const late = setTimeout(() => { close(); ask('portfolio', {mode: UI.mode}).catch(() => {}) }, 2500);
+    el.classList.add('light'); el.querySelector('button').onclick = close; f.src = chrome.runtime.getURL('portfolio.html') + `?window#${UI.mode}`; folioWin = {close, ready: () => { clearTimeout(late); f.classList.add('on'); f.focus() }};
+  }
   function label() { root.querySelectorAll('.rz').forEach(b => { b.title = 'Drag to resize, double-click to reset'; b.setAttribute('aria-label', 'Resize with the arrow keys') }) }
   root.addEventListener('pointerdown', e => {
     const h = e.target.closest('.rz'); if (!h || e.button) return; e.preventDefault(); e.stopPropagation(); h.focus({preventScroll: true}); h.setPointerCapture(e.pointerId);

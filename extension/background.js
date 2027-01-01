@@ -74,7 +74,8 @@ const change = (mode, fn) => alone(async () => { const b = copy(mode), out = fn(
 async function coin(mint) { const t = await M.token(mint, 600); if (!t) throw new E.Reject('No market was found for this coin yet. Try again in a few seconds.'); return t }
 
 // ---------------------------------------------------------------- moving between the coin and the portfolio without piling up tabs
-const PAGE = chrome.runtime.getURL('portfolio.html'), memo = async () => ({tabs: {}, folio: null, ...(await chrome.storage.session.get('nav')).nav});
+// the fixed address: getURL would give the changing one that only works for the window inside a trading page
+const PAGE = `chrome-extension://${chrome.runtime.id}/portfolio.html`, memo = async () => ({tabs: {}, folio: null, ...(await chrome.storage.session.get('nav')).nav});
 let noting = Promise.resolve();
 const note = fn => noting = noting.then(async () => { const n = await memo(); fn(n); await chrome.storage.session.set({nav: n}) }).catch(() => {});
 const show = async (id, to = {}) => { const t = await chrome.tabs.update(id, {active: true, ...to}); await chrome.windows.update(t.windowId, {focused: true}).catch(() => {}) };
@@ -84,11 +85,14 @@ async function trading(site) {
   for (const {id} of ids) { const w = await chrome.tabs.sendMessage(id, {op: 'where'}, {frameId: 0}).catch(() => null); if (w && (!site || w.site === site)) return {id, ...w} }
   return null;
 }
-/** Bring the portfolio page forward, or open it once. */
+/** Bring the portfolio page forward, or open it once: in a small window of its own, or in a tab for the first welcome. */
 async function folio(hash = '', from) {
   await noting; const {folio: id} = await memo(), t = id && await chrome.tabs.get(id).catch(() => null);
-  if (t && (t.pendingUrl || t.url || '').startsWith(PAGE)) return show(id, hash ? {url: PAGE + hash} : {});
-  const made = await chrome.tabs.create({url: PAGE + hash, ...(from ? {index: from.index + 1, windowId: from.windowId} : {})}); await note(n => { n.folio = made.id });
+  if (t && (t.pendingUrl || t.url || '').startsWith(PAGE)) {
+    const big = from && from.id !== id && (await chrome.windows.get(t.windowId)).type === 'normal'; if (!big) return show(id, hash ? {url: PAGE + hash} : {});
+    await chrome.tabs.remove(id);                                                // a full tab gives way to the small window
+  }
+  const made = from ? (await chrome.windows.create({url: PAGE + hash, type: 'popup', width: 900, height: 680})).tabs[0] : await chrome.tabs.create({url: PAGE + hash}); await note(n => { n.folio = made.id });
 }
 
 /* World currency rates, for display only. Published once a day; the copy in the extension covers the time before the first download. */
@@ -114,8 +118,9 @@ const OPS = {
   /** Where "back" would lead, for the portfolio's button. */
   back: async () => trading(),
   /** Go to the open trading tab, on another coin if asked. ok is false when there is none, and the page then goes there itself. */
-  go: async m => {
-    const w = await trading(m.site); if (!w) return {ok: false}; const mint = m.mint && String(m.mint);
+  go: async (m, from) => {
+    // from the small window, "the trading tab" is the one it is open in
+    const own = from.tab && from.frameId > 0 && await chrome.tabs.sendMessage(from.tab.id, {op: 'where'}, {frameId: 0}).catch(() => null), w = own ? {id: from.tab.id, ...own} : await trading(m.site); if (!w) return {ok: false}; const mint = m.mint && String(m.mint);
     await show(w.id, mint && mint !== w.mint && TDSites.valid(mint) ? {url: TDSites.link(w.site, mint)} : {}); return {ok: true};
   },
   resolve: async m => { const t = await M.resolve(String(m.key), Array.isArray(m.seen) ? m.seen.map(String) : []); if (t) { await M.refresh([t.mint]); t.px = M.quote(t)?.px ?? t.px } return t },
@@ -165,6 +170,8 @@ const OPS = {
     return btoa(s);
   },
   candles: m => M.candles(String(m.mint), +m.from, +m.to),
+  /** The portfolio's small window talking to the panel around it. */
+  inside: async (m, from) => { if (from.tab) await chrome.tabs.sendMessage(from.tab.id, {op: 'folio', say: m.say}, {frameId: 0}).catch(() => {}); return {} },
   portfolio: async (m, from) => { await folio(m.mode === 'hard' ? '#hard' : '#practice', from.tab); return {} },
   export: async () => ({app: 'larping', v: 1, at: new Date().toISOString(), books: mem.books, trades: mem.trades}),
   import: m => alone(async () => {
@@ -208,6 +215,6 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   return true;
 });
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'orders') tick().catch(() => {}); if (a.name === 'folder') checkFolder() });
-chrome.action.onClicked.addListener(t => folio('', t));
+chrome.action.onClicked.addListener(async t => { if (!await chrome.tabs.sendMessage(t.id, {op: 'folio', say: 'open'}, {frameId: 0}).catch(() => false)) folio('', t) });
 chrome.runtime.onInstalled.addListener(d => { if (d.reason === 'install') folio('#welcome'); if (d.reason === 'update') store.set({updated: VERSION}).catch(() => {}) });
 open().then(watchOrders);

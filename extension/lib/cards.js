@@ -106,9 +106,9 @@
 
   // ------------------------------------------------------------ windows
   /** A window over the page. Closes with Escape, the cross or a click outside. */
-  function overlay(root, html, label) {
+  function overlay(root, html, label, gone) {
     const el = document.createElement('div'); el.className = 'ov'; el.innerHTML = html; el.firstElementChild.setAttribute('role', 'dialog'); el.firstElementChild.setAttribute('aria-label', label); const was = root.getRootNode().activeElement; root.append(el);
-    const close = () => { el.remove(); removeEventListener('keydown', key, true); was?.focus?.({preventScroll: true}) }, key = e => { if (e.key === 'Escape' && el === [...root.querySelectorAll('.ov')].at(-1)) { e.stopPropagation(); close() } };
+    const close = () => { if (!el.isConnected) return; gone?.(); el.remove(); removeEventListener('keydown', key, true); was?.focus?.({preventScroll: true}) }, key = e => { if (e.key === 'Escape' && el === [...root.querySelectorAll('.ov')].at(-1)) { e.stopPropagation(); close() } };
     addEventListener('keydown', key, true); el.addEventListener('pointerdown', e => { if (e.target === el) close() }); el.querySelector('button')?.focus({preventScroll: true}); return {el, close};
   }
   /** ctx: {root, ui, saveUI, toast, rate(), trades()} */

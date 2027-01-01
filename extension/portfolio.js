@@ -4,6 +4,9 @@ const {esc, price, usd, sol, pct, amt, money, cls, ago, now, ask, KIND, BRAND, T
 const S = {mode: location.hash === '#hard' ? 'hard' : 'practice', b: null, rows: [], rate: null, per: 'MAX', tab: 'positions', welcome: location.hash === '#welcome', busy: false};
 const UI = {unit: 'sol', card: {}, theme: 'armory', cur: 'USD', fx: {}}, sheet = new CSSStyleSheet(); sheet.replaceSync(TD.CSS); document.adoptedStyleSheets = [sheet];
 document.body.insertAdjacentHTML('beforeend', TD.DEFS); document.title = `Portfolio · ${BRAND}`; $('#brand').innerHTML = `${LOGO(26)}${BRAND}<small>${TAG}</small>`; $('.x').innerHTML = ICON.x;
+const WIN = location.search === '?window' && parent !== window; if (WIN) { document.documentElement.classList.add('win'); ask('inside', {say: 'ready'}).catch(() => {}) }
+/** In the small window: close it, back to the coin. */
+const shut = () => ask('inside', {say: 'shut'}).catch(() => {});
 const LK = () => TD.LOOKS[UI.theme], dress = () => { UI.theme = TD.look(UI.theme); document.body.className = `lp t-${UI.theme}`; Cards.font(UI.theme) };
 const saveUI = async () => { const d = await chrome.storage.local.get('ui'); await chrome.storage.local.set({ui: {...d.ui, unit: UI.unit, card: UI.card, cur: UI.cur}}); if (S.b) paint() };
 const ctx = {root: document.body, ui: UI, saveUI, toast, rate: () => S.rate, trades: () => S.rows, tag: () => TAG + (S.mode === 'hard' ? ' · Hard' : '')}, cash = (v, plus) => money(v, UI.unit, S.rate, plus);
@@ -77,7 +80,7 @@ async function review(d) {
 }
 const save = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) };
 /** The way back to the coin: the trading tab that is already open, and this page closes behind it. */
-async function where() { const w = await ask('back').catch(() => null); $('#back').hidden = !w; if (w) $('#back').innerHTML = `${ICON.left}Back to ${esc(w.symbol || w.site)}` }
+async function where() { if (WIN) return; const w = await ask('back').catch(() => null); $('#back').hidden = !w; if (w) $('#back').innerHTML = `${ICON.left}Back to ${esc(w.symbol || w.site)}` }
 const DO = {
   back: async () => { if (!(await ask('go')).ok) return where(); const t = await chrome.tabs.getCurrent(); if (t) chrome.tabs.remove(t.id) },
   hello: () => { S.welcome = false; history.replaceState(null, '', location.pathname); paint() },
@@ -104,8 +107,9 @@ $('#file').addEventListener('change', async e => {
 // links to a site or a coin use the trading tab that is open; without one they open right here
 document.addEventListener('click', async e => {
   const a = e.target.closest('a[data-site],a[data-coin]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault();
-  const r = await ask('go', {site: a.dataset.site, mint: a.dataset.coin}).catch(() => null); if (!r?.ok) location.href = a.href;
+  const r = await ask('go', {site: a.dataset.site, mint: a.dataset.coin}).catch(() => null); if (r?.ok) return WIN && shut(); if (!WIN) location.href = a.href;
 });
+if (WIN) document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#dlg').open) shut() });
 addEventListener('hashchange', () => { where(); const m = {'#hard': 'hard', '#practice': 'practice'}[location.hash]; if (m && m !== S.mode) { S.mode = m; load() } });
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t || t.disabled || t.closest('.ov')) return; const d = t.dataset, b = S.b, held = m => b.positions.find(p => p.mint === m), past = id => b.closed.find(c => c.id === id);
