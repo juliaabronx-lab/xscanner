@@ -44,8 +44,10 @@ TD.CSS = `
 .t-armory :is(.gd button,.gd input,.cta,.btn,.pill,.lookb):focus-visible{outline-offset:-3px;outline-color:currentColor}.t-armory .pill{background:var(--sb);color:var(--st)}.t-armory .pill.n{background:var(--raise);color:var(--t2)}.t-armory .gd input{border:0;background:var(--field)}
 .t-midnight :is(.p,.dlg,.card,.list,.lc,.bar){border-radius:14px}.lp.t-midnight :is(.gd button,.gd input,.cta,.btn){border-radius:9px}
 .t-glass :is(.p,.dlg,.card,.list,.lc){border-radius:24px}.t-glass .bar,.t-glass .btn,.t-glass .toast{border-radius:99px}.t-glass :is(.p,.bar,.dlg,.toast){backdrop-filter:blur(26px) saturate(1.5);box-shadow:0 30px 70px #0009,inset 0 1px 0 #ffffff24}.t-glass .dlg{--bg:#1a2a2ff5}.t-glass .pic{border-radius:50%}.t-glass select option{background:#1a2a2f}.t-glass .lc{border-radius:18px}
+.lp .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:2;background:linear-gradient(135deg,transparent 55%,var(--t3) 55% 62%,transparent 62% 74%,var(--t3) 74% 81%,transparent 81%);opacity:.55}.lp .rz:hover,.lp .rz:focus-visible{opacity:1}
+.lp .dlg>.rz{right:6px;bottom:6px}.lp .sh{position:relative}.lp .sh .acts{padding-right:26px}
 .lp button{transition:background-color .12s,color .12s,border-color .12s,transform .09s,opacity .12s}.lp :is(.cta,.btn,.pill,.chip,.ib):active:not(:disabled){transform:scale(.95)}
-@keyframes lp-in{from{opacity:0}}@keyframes lp-rise{from{opacity:0;transform:translateY(10px) scale(.975)}}@keyframes lp-drop{from{opacity:0;transform:translateY(-10px)}}@keyframes lp-land{from{transform:scaleX(0)}}
+@keyframes lp-in{from{opacity:0}}@keyframes lp-rise{from{opacity:0;translate:0 10px;scale:.975}}@keyframes lp-drop{from{opacity:0;transform:translateY(-10px)}}@keyframes lp-land{from{transform:scaleX(0)}}
 .lp .ov{animation:lp-in .12s ease-out}.lp .ov>.dlg{animation:lp-rise .17s cubic-bezier(.2,.8,.3,1)}.lp .toast{animation:lp-drop .16s cubic-bezier(.2,.8,.3,1)}
 @media(max-width:560px){.lp .dg button,.lp .dg i{height:48px;font-size:10.5px}.lp .dg .sm{display:none}.lp .cus{grid-template-columns:1fr 1fr}.lp .bgs{flex-wrap:wrap}.lp .bgs button{flex:0 0 72px}.lp .ch{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.lp *{transition:none!important;animation:none!important}}

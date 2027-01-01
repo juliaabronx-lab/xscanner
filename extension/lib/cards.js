@@ -111,11 +111,25 @@
     const close = () => { if (!el.isConnected) return; gone?.(); el.remove(); removeEventListener('keydown', key, true); was?.focus?.({preventScroll: true}) }, key = e => { if (e.key === 'Escape' && el === [...root.querySelectorAll('.ov')].at(-1)) { e.stopPropagation(); close() } };
     addEventListener('keydown', key, true); el.addEventListener('pointerdown', e => { if (e.target === el) close() }); el.querySelector('button')?.focus({preventScroll: true}); return {el, close};
   }
+  /** A value that glides to where it is sent. set runs once per frame, done once after end() when it has arrived. */
+  function ease(from, set, done) {
+    let cur = from, goal = from, last = 0, raf = 0, over = false; const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    const step = t => { raf = 0; const dt = last ? Math.min(50, t - last) : 16; last = t; cur = calm || Math.abs(goal - cur) < .0006 ? goal : cur + (goal - cur) * (1 - Math.exp(-dt / 38)); set(cur); if (cur !== goal) go(); else { last = 0; if (over) { over = false; done() } } }, go = () => { raf ||= requestAnimationFrame(step) };
+    return {to: v => { goal = v; go() }, end: () => { over = true; go() }, stop: () => { cancelAnimationFrame(raf); raf = 0; done() }};
+  }
   /** ctx: {root, ui, saveUI, toast, rate(), trades()} */
   async function share(ctx, make, {periods} = {}) {
     const {ui} = ctx; let k = '1D'; ui.card = {...ui.card}; const now = style(ui);
     const {el} = overlay(ctx.root, `<div class="dlg sh"><canvas class="main" width="${W}" height="${H}"></canvas><div class="bgs"></div><div class="cus" hidden><label>Name on card<input data-k="name" maxlength="18" placeholder="none" value="${esc(now.name)}"></label>${[['text', 'Text'], ['up', 'Profit'], ['down', 'Loss'], ['ink', 'Number']].map(([f, l]) => `<label>${l}<input type="color" data-k="${f}" value="${esc(now[f])}"></label>`).join('')}<label class="c"><input type="checkbox" data-k="bold">Bold number</label><label class="c"><input type="checkbox" data-k="box">Colour block</label><button type="button" class="btn" data-a="plain">Start over</button></div>
-      <div class="acts"><button type="button" class="btn" data-a="unit"></button>${periods ? Object.keys(SPAN).map(p => `<button type="button" class="btn" data-p="${p}">${p}</button>`).join('') : ''}<button type="button" class="btn" data-a="cus">${ICON.brush}Customize</button><span class="sp"></span><button type="button" class="btn" data-a="save">${ICON.down}Download</button><button type="button" class="btn" data-a="copy">${ICON.copy}Copy</button></div><input type="file" accept="image/*" hidden></div>`, 'Share PnL');
+      <div class="acts"><button type="button" class="btn" data-a="unit"></button>${periods ? Object.keys(SPAN).map(p => `<button type="button" class="btn" data-p="${p}">${p}</button>`).join('') : ''}<button type="button" class="btn" data-a="cus">${ICON.brush}Customize</button><span class="sp"></span><button type="button" class="btn" data-a="save">${ICON.down}Download</button><button type="button" class="btn" data-a="copy">${ICON.copy}Copy</button></div><input type="file" accept="image/*" hidden><button type="button" class="rz" title="Drag to resize, double-click to reset" aria-label="Resize"></button></div>`, 'Share PnL');
+    // the whole window grows from its middle, and remembers its size
+    const win = el.firstElementChild, room = () => Math.max(.5, Math.min(1.8, (innerWidth - 20) / win.offsetWidth, (innerHeight - 20) / win.offsetHeight)), size = v => { ui.shareK = v; win.style.transform = v === 1 ? '' : `scale(${v})` }, fitted = v => Math.min(room(), Math.max(.5, v)), grip = el.querySelector('.rz');
+    const sizer = () => { win.style.willChange = 'transform'; return ease(ui.shareK || 1, size, () => { win.style.willChange = ''; ctx.saveUI() }) }; if (ui.shareK) size(fitted(ui.shareK));
+    grip.addEventListener('pointerdown', e => {
+      if (e.button) return; e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId); const r = win.getBoundingClientRect(), k = ui.shareK || 1, s = sizer(), w = r.width / 2, h = r.height / 2;
+      const go = m => s.to(fitted(k * (1 + ((m.clientX - e.clientX) * w + (m.clientY - e.clientY) * h) / (w * w + h * h)))), end = () => { for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) grip.removeEventListener(n, f); s.end() }; for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) grip.addEventListener(n, f);
+    });
+    grip.addEventListener('dblclick', () => { const s = sizer(); s.to(fitted(1)); s.end() });
     const cv = el.querySelector('canvas.main'), input = el.querySelector('[type=file]');
     const paint = async () => {
       const s = style(ui); el.querySelector('[data-a=unit]').innerHTML = ICON.swap + TD.unitName(ui.unit); el.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === k)); el.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === s.bg));
@@ -177,5 +191,5 @@
   const font = theme => Promise.all((TD.LOOKS[TD.look(theme)].files || [['font', 'Larp Geist', '100 900']]).map(([name, family, weight]) => {
     if (!faces.has(name)) faces.set(name, (async () => { const f = new FontFace(family, TD.bytes(await ask('asset', {name})), {weight}); document.fonts.add(await f.load()) })().catch(() => faces.delete(name))); return faces.get(name);
   }));
-  TD.Cards = {draw, share, calendar, position, period, totals, font, overlay, tidy, SPAN};
+  TD.Cards = {draw, share, calendar, position, period, totals, font, overlay, ease, tidy, SPAN};
 })();

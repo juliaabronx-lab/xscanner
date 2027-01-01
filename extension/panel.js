@@ -30,9 +30,11 @@
 .box{border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:10px 0 0}.box .am{white-space:nowrap;display:flex;align-items:center;padding:0 10px;color:var(--t3);font-size:11px;gap:8px}.lp .box .am input{border:0;background:none;text-align:right;height:36px;font-size:14px;padding:0}.box .q{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}.lp .box .q button{height:27px;color:var(--t2);border-left:1px solid var(--line)}.lp .box .q button:first-child{border:0}.lp .box .q button:hover{background:var(--raise);color:var(--t1)}.lp .box select{appearance:none;border:0;background:var(--raise);border-radius:4px;height:22px;padding:0 7px;color:var(--t2);cursor:pointer}.lp select option{background:var(--bg)}
 .hint{color:var(--t3);margin:8px 0 10px;min-height:16px}.hint.sold{margin:0 0 8px}
 .li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.li:first-child{border:0;padding-top:0}.li>span{flex:1;min-width:0}.li>.pic{flex:none}.li b{font-weight:600}.li small{display:block;color:var(--t3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li .r{flex:none;text-align:right}.lp .pill{height:24px;padding:0 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--down) 60%,transparent);color:var(--down);font-weight:600;white-space:nowrap}.lp .pill:hover:not(:disabled){background:color-mix(in srgb,var(--down) 15%,transparent)}.lp .pill.n{border-color:var(--line2);color:var(--t2)}.lp .pill.n:hover{background:var(--raise)}
-.lp .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:2;background:linear-gradient(135deg,transparent 55%,var(--t3) 55% 62%,transparent 62% 74%,var(--t3) 74% 81%,transparent 81%);opacity:.55}.lp .rz:hover,.lp .rz:focus-visible{opacity:1}
+/* invisible grips along every edge of the PnL card; the corners light up under the mouse */
+.lc .gr{position:absolute;z-index:1;touch-action:none}.lc [data-c=n],.lc [data-c=s]{left:0;right:0;height:9px;cursor:ns-resize}.lc [data-c=e],.lc [data-c=w]{top:0;bottom:0;width:9px;cursor:ew-resize}.lc [data-c=n]{top:0}.lc [data-c=s]{bottom:0}.lc [data-c=e]{right:0}.lc [data-c=w]{left:0}.lc :is([data-c=nw],[data-c=ne],[data-c=sw],[data-c=se]){width:24px;height:24px;z-index:2}.lc [data-c=nw]{left:0;top:0;cursor:nwse-resize}.lc [data-c=se]{right:0;bottom:0;cursor:nwse-resize}.lc [data-c=ne]{right:0;top:0;cursor:nesw-resize}.lc [data-c=sw]{left:0;bottom:0;cursor:nesw-resize}
+.lc .gr::after{content:'';position:absolute;inset:4px;opacity:0;transition:opacity .12s;border:0 solid var(--t1)}.lc:hover .gr::after{opacity:.55}.lc .gr:hover::after{opacity:1}.lc [data-c=nw]::after{border-width:2px 0 0 2px}.lc [data-c=ne]::after{border-width:2px 2px 0 0}.lc [data-c=sw]::after{border-width:0 0 2px 2px}.lc .rz{width:24px;height:24px;background-size:16px 16px;background-position:100% 100%;background-repeat:no-repeat}.lc>div{z-index:3}
 .bar{position:fixed;display:flex;align-items:center;gap:14px;height:42px;padding:0 18px 0 11px;background:var(--bg);border:1px solid var(--line2);border-radius:8px;box-shadow:0 12px 40px #000a;cursor:grab;touch-action:none;user-select:none;white-space:nowrap}.bar:active{cursor:grabbing}.bar .in{display:contents}.bar .st{display:flex;gap:6px;align-items:center}.bar .st small{color:var(--t3);font-size:11px}.bar .st b{font-weight:600;font-size:13px}.bar .ps{display:flex;gap:5px}.bar .ps:empty{display:none}.lp .bar .ps .chip{gap:5px;color:var(--t1)}.bar .ic{display:flex;gap:1px}
-.pick{position:relative;display:inline-flex;align-items:center;gap:3px;flex:none;height:20px;padding:0 5px 0 7px;border:1px solid var(--line2);border-radius:99px;color:var(--t2);font-size:11px;font-weight:600;overflow:hidden}.pick:hover,.pick:focus-within{color:var(--t1);border-color:var(--t3)}.pick .i{width:10px;height:10px}.lp .pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:13px}.tb .pick{align-self:center}.tb:has(.pick){gap:12px}
+.pick{position:relative;display:inline-flex;align-items:center;gap:3px;flex:none;height:20px;padding:0 5px 0 7px;border:1px solid var(--line2);border-radius:99px;color:var(--t2);font-size:11px;font-weight:600;overflow:hidden}.pick:hover,.pick:focus-within{color:var(--t1);border-color:var(--t3)}.pick .i{width:10px;height:10px}.lp .pick [data-pick]{position:absolute;inset:0}.lp .pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:13px}.tb .pick{align-self:center}.tb:has(.pick){gap:12px}
 .h .cm{color:var(--t3);font-weight:500;font-size:12px}
 .lc{position:fixed;width:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line2);box-shadow:0 16px 50px #000b;cursor:grab;touch-action:none}.lc canvas{display:block;width:100%;aspect-ratio:1200/808;height:auto}.lc div{position:absolute;right:20px;bottom:6px;display:flex;gap:2px;background:#0b0c0fcc;border-radius:6px;opacity:0;transition:opacity .15s}.lc:hover div,.lc:focus-within div{opacity:1}
 .lp .ov.light{background:#0000004d}.fol{position:relative;width:min(820px,calc(100vw - 120px));height:min(580px,calc(100vh - 120px))}.fol iframe{display:block;width:100%;height:100%;border:0;opacity:0;transition:opacity .12s;color-scheme:dark}.fol iframe.on{opacity:1}.lp .fol>.ib{position:absolute;right:10px;top:8px;width:30px;height:30px;z-index:1;color:var(--t1);background:var(--raise)}
@@ -46,7 +48,7 @@
 .t-armory{--lb:transparent;--lf:#b9f227}.t-armory .rz{right:5px;bottom:5px}.t-armory .toast .i{flex:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`);
   root.adoptedStyleSheets = [css];
-  root.innerHTML = '<div class="lp t-classic"><section class="p" aria-label="Paper trading"></section></div><div class="lp">' + TD.DEFS + '<section class="lc" aria-label="Live PnL card" hidden><canvas width="1200" height="808"></canvas><div></div><button type="button" class="rz" data-rz="card"></button></section><section class="bar" aria-label="Paper balance" hidden><span class="in"></span><button type="button" class="rz" data-rz="bar"></button></section><button type="button" class="quick" hidden></button><div class="toasts" role="status"></div></div>';
+  root.innerHTML = '<div class="lp t-classic"><section class="p" aria-label="Paper trading"></section></div><div class="lp">' + TD.DEFS + '<section class="lc" aria-label="Live PnL card" hidden><canvas width="1200" height="808"></canvas><div></div>' + ['n', 'e', 's', 'w', 'nw', 'ne', 'sw'].map(c => `<span class="gr" data-rz="card" data-c="${c}"></span>`).join('') + '<button type="button" class="rz" data-rz="card" data-c="se"></button></section><section class="bar" aria-label="Paper balance" hidden><span class="in"></span><button type="button" class="rz" data-rz="bar"></button></section><button type="button" class="quick" hidden></button><div class="toasts" role="status"></div></div>';
   const PW = root.firstElementChild, LP = root.lastElementChild, P = root.querySelector('.p'), Q = root.querySelector('.quick'), LC = root.querySelector('.lc'), BAR = root.querySelector('.bar'), $ = s => P.querySelector(s);
   LC.querySelector('div').innerHTML = [['share', 'up', 'Share or customize'], ['live', 'x', 'Hide this card']].map(([d, i, l]) => `<button type="button" class="ib" data-do="${d}" title="${l}" aria-label="${l}">${ICON[i]}</button>`).join('');
   // typing in the panel must not trigger the site's own keyboard shortcuts
@@ -61,10 +63,15 @@
   let saving = 0;
   const saveUI = () => { saving++; chrome.storage.local.set({ui: UI}).catch(() => {}).finally(() => { saving-- }); paint() };
   /** The currency picker on the cards. It is the same choice as the one in the portfolio. The long list is filled in when it is about to open. */
-  const pick = () => `<span class="pick" title="Currency, the same as in your portfolio"><span class="code">${TD.unitName(UI.unit)}</span>${ICON.drop}<select data-pick data-keep aria-label="Currency"></select></span>`;
+  const pick = () => `<span class="pick" title="Currency, the same as in your portfolio"><span class="code">${TD.unitName(UI.unit)}</span>${ICON.drop}<span data-pick data-keep tabindex="0" role="button" aria-label="Currency"></span></span>`;
   LC.querySelector('div').insertAdjacentHTML('afterbegin', pick());
-  for (const ev of ['pointerdown', 'focusin']) root.addEventListener(ev, e => { const s = e.target.closest?.('[data-pick]'), k = TD.unitName(UI.unit) + !!fx; if (s && s._k !== k) { s._k = k; s.innerHTML = TD.currencies(UI, fx) } }, true);
-  root.addEventListener('change', e => { if (!e.target.matches('[data-pick]')) return; TD.pickCurrency(UI, e.target.value); coinage(); saveUI() });
+  // the real list exists only while the mouse or the keyboard is on it: a list that is always there makes every move of the card heavier
+  const slot = e => e.target.closest?.('.pick')?.querySelector('[data-pick]');
+  for (const ev of ['pointerover', 'focusin']) root.addEventListener(ev, e => {
+    const s = slot(e); if (!s || s.firstChild) return; s.innerHTML = `<select aria-label="Currency">${TD.currencies(UI, fx)}</select>`; if (ev === 'focusin') s.firstChild.focus({preventScroll: true});
+  });
+  for (const ev of ['pointerout', 'focusout']) root.addEventListener(ev, e => { const s = slot(e), l = s?.firstChild; if (l && !s.parentNode.contains(e.relatedTarget) && (ev === 'focusout' || root.activeElement !== l)) setTimeout(() => l.remove()) });
+  root.addEventListener('change', e => { if (!e.target.matches('.pick select')) return; TD.pickCurrency(UI, e.target.value); e.target.blur(); coinage(); saveUI() });
 
   // ------------------------------------------------------------ feedback
   function toast(msg, kind = '') { const box = root.querySelector('.toasts'), d = document.createElement('div'); d.className = 'toast ' + kind; d.innerHTML = ICON[kind === 'bad' ? 'x' : 'ok'] + `<span>${esc(msg)}</span>`; box.append(d); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => { d.animate?.([{}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 160, fill: 'forwards'}); setTimeout(() => d.remove(), 170) }, 4300) }
@@ -311,7 +318,7 @@
   async function live_card() {
     const off = !UI.live || !S.book; if (LC.hidden !== off) { LC.hidden = off; if (!off) placeCard() } if (off || drawing) return;
     // drawn as sharp as it is shown, and no more often than eight times a second
-    const size = gesture === LC && LC._size || Math.min(1200, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
+    const size = gesture === LC && LC._size || Math.min(2000, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
     const c = cardNow(), k = JSON.stringify([size, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
     if (k === drawn) return; const wait = drawn && drawT + 120 - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
     LC.querySelector('.code').textContent = TD.unitName(UI.unit); drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size}); drawn = k } finally { drawing = false }
@@ -392,7 +399,7 @@
      work out again. Their own sizes come from an observer instead of being measured on every move. */
   let gesture = null, VW = innerWidth, VH = innerHeight;
   const fit = (el, k, at, low = 8) => {
-    const w = (el._w ?? el.offsetWidth) * k, h = (el._h2 ?? el.offsetHeight) * k, t = `translate3d(${Math.round(Math.max(8, Math.min(at.x, VW - w - 8)))}px,${Math.round(Math.max(8, Math.min(at.y, VH - h - low)))}px,0) scale(${k})`;
+    const w = (el._w ?? el.offsetWidth) * k, h = (el._h2 ?? el.offsetHeight) * k, n = gesture === el ? v => v.toFixed(2) : Math.round, t = `translate3d(${n(Math.max(8, Math.min(at.x, VW - w - 8)))}px,${n(Math.max(8, Math.min(at.y, VH - h - low)))}px,0) scale(${k})`;
     if (el._t !== t) { el._t = t; el.style.transform = t }
   };
   const low = () => !BAR.hidden && !UI.barPos ? 66 : 8;
@@ -405,8 +412,18 @@
   const sizes = new ResizeObserver(list => { for (const {target: el, borderBoxSize: [b]} of list) if (b.inlineSize) { el._w = b.inlineSize; el._h2 = b.blockSize; (el === P ? place : el === BAR ? placeBar : placeCard)() } }); for (const el of [P, BAR, LC]) sizes.observe(el);
   const hold = el => { gesture = el; el.dataset.grab = '' }, letGo = () => { if (gesture) delete gesture.dataset.grab; gesture = null; place(); live_card() };
   /* Drag a corner to make the panel, the bar or the PnL card any size. Everything inside grows with it. Double-click puts it back. */
-  const SIZE = {panel: {el: P, get: () => UI.scale, set: v => { UI.scale = Math.min(1.8, Math.max(.65, v)); place() }}, bar: {el: BAR, get: () => UI.barScale, set: v => { UI.barScale = Math.min(1.8, Math.max(.65, v)); placeBar() }},
-    card: {el: LC, get: () => UI.liveW / 300, set: v => { UI.liveW = Math.min(780, innerWidth - 16, Math.max(170, v * 300)); placeCard() }}};
+  const SIZE = {
+    panel: {el: P, min: .65, max: 1.8, get: () => UI.scale, set: (k, at) => { UI.scale = k; if (at) UI.pos[SITE] = at; place() }},
+    bar: {el: BAR, min: .65, max: 1.8, get: () => UI.barScale, set: (k, at) => { UI.barScale = k; if (at) UI.barPos = at; placeBar() }},
+    card: {el: LC, min: .5, max: 4, get: () => UI.liveW / 300, set: (k, at) => { UI.liveW = k * 300; if (at) UI.livePos = at; placeCard() }}};
+  /** Start sizing a card. The point (ox, oy) of it stays where it is: 0 is its left or top edge, 1 the right or bottom one. The size glides after the hand. */
+  let growing = null;
+  function grow(z, ox, oy) {
+    growing?.stop(); const r = z.el.getBoundingClientRect(), k = z.get(), w = r.width / k, h = r.height / k, ax = r.left + r.width * ox, ay = r.top + r.height * oy; hold(z.el);
+    const room = [ox < 1 && (VW - 8 - ax) / (w * (1 - ox)), ox > 0 && (ax - 8) / (w * ox), oy < 1 && (VH - 8 - ay) / (h * (1 - oy)), oy > 0 && (ay - 8) / (h * oy)].filter(Boolean), top = Math.max(z.min, Math.min(z.max, ...room));
+    const e = Cards.ease(k, v => z.set(v, {x: ax - w * v * ox, y: ay - h * v * oy}), () => { growing = null; letGo(); saveUI() });
+    return growing = {r, k, to: v => e.to(Math.min(top, Math.max(z.min, v))), end: e.end, stop: e.stop};
+  }
   /* The portfolio in a small window over the page, so the coin stays in sight. Closes with the cross, Escape or a click outside. */
   let folioWin = null;
   function folio() {
@@ -417,17 +434,25 @@
   }
   function label() { root.querySelectorAll('.rz').forEach(b => { b.title = 'Drag to resize, double-click to reset'; b.setAttribute('aria-label', 'Resize with the arrow keys') }) }
   root.addEventListener('pointerdown', e => {
-    const h = e.target.closest('.rz'); if (!h || e.button) return; e.preventDefault(); e.stopPropagation(); h.focus({preventScroll: true}); h.setPointerCapture(e.pointerId);
-    const z = SIZE[h.dataset.rz], r = z.el.getBoundingClientRect(), k = z.get(); hold(z.el); if (z.el === P) UI.pos[SITE] = {x: r.left, y: r.top}; if (z.el === BAR) UI.barPos = {x: r.left, y: r.top}; if (z.el === LC) UI.livePos = {x: r.left, y: r.top};
-    // one smooth measure of how far the corner was pulled along the card's own diagonal
-    const go = m => { const dx = m.clientX - e.clientX, dy = m.clientY - e.clientY, w = r.width, t = r.height; z.set(k * (1 + (z.el === BAR ? dx / w : (dx * w + dy * t) / (w * w + t * t)))) };
-    const end = () => { h.removeEventListener('pointermove', go); h.removeEventListener('pointerup', end); h.removeEventListener('pointercancel', end); letGo(); saveUI() }; h.addEventListener('pointermove', go); h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+    const h = e.target.closest('[data-rz]'), z = h && SIZE[h.dataset.rz]; if (!z || e.button) return; e.preventDefault(); e.stopPropagation(); h.focus?.({preventScroll: true}); h.setPointerCapture(e.pointerId);
+    const c = h.dataset.c || 'se', sx = c.includes('w') ? -1 : c.includes('e') ? 1 : 0, sy = c.includes('n') ? -1 : c.includes('s') ? 1 : 0, g = grow(z, sx < 0 ? 1 : sx ? 0 : .5, sy < 0 ? 1 : sy ? 0 : .5), w = g.r.width, t = g.r.height;
+    // how far the grip was pulled: along the card's own diagonal for a corner, straight for an edge
+    const go = m => { const dx = (m.clientX - e.clientX) * sx, dy = (m.clientY - e.clientY) * sy; g.to(g.k * (1 + (!sy || z.el === BAR ? dx / w : !sx ? dy / t : (dx * w + dy * t) / (w * w + t * t)))) };
+    const end = () => { for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.removeEventListener(n, f); g.end() }; for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.addEventListener(n, f);
   });
-  root.addEventListener('dblclick', e => { const h = e.target.closest('.rz'); if (h) { SIZE[h.dataset.rz].set(1); saveUI() } });
-  root.addEventListener('keydown', e => { const h = e.target.closest?.('.rz'), d = {ArrowRight: .05, ArrowUp: .05, ArrowLeft: -.05, ArrowDown: -.05}[e.key]; if (h && d) { e.preventDefault(); const z = SIZE[h.dataset.rz]; z.set(z.get() + d); saveUI() } });
+  const nudge = (z, k) => { const g = grow(z, 0, 0); g.to(k); g.end() };
+  root.addEventListener('dblclick', e => { const z = SIZE[e.target.closest('[data-rz]')?.dataset.rz]; if (z) nudge(z, 1) });
+  root.addEventListener('keydown', e => { const z = SIZE[e.target.closest?.('.rz')?.dataset.rz], d = {ArrowRight: .1, ArrowUp: .1, ArrowLeft: -.1, ArrowDown: -.1}[e.key]; if (z && d) { e.preventDefault(); nudge(z, z.get() + d) } });
+  // two fingers pinched on the trackpad, or Ctrl and the wheel, size the card under the mouse
+  let pinch = null;
+  root.addEventListener('wheel', e => {
+    const z = e.ctrlKey && Object.values(SIZE).find(z => z.el.contains(e.target)); if (!z) return; e.preventDefault();
+    if (!pinch || pinch.z !== z || growing !== pinch.g) { clearTimeout(pinch?.t); pinch = {z, g: grow(z, .5, .5), k: z.get()} } const p = pinch; p.k = Math.min(z.max, Math.max(z.min, p.k * Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * .01))); p.g.to(p.k);
+    clearTimeout(p.t); p.t = setTimeout(() => { p.g.end(); if (pinch === p) pinch = null }, 160);
+  }, {passive: false});
   function drag(el, grip, move, done) {
     el.addEventListener('pointerdown', e => {
-      const h = e.target.closest(grip); if (!h || e.target.closest('.rz') || e.button) return; const onButton = e.target.closest('button,select'); if (!onButton) e.preventDefault();
+      const h = e.target.closest(grip); if (!h || e.target.closest('[data-rz]') || e.button) return; const onButton = e.target.closest('button,select'); if (!onButton) e.preventDefault();
       const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false;
       // a press on a button is a click until the pointer travels a few pixels, then it moves the card instead
       const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId); hold(el) } move({x: m.clientX - dx, y: m.clientY - dy}) };
