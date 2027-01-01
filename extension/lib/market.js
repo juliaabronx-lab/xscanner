@@ -3,17 +3,25 @@ import {num, poolFee} from './engine.js';
 import {curveOf} from './curve.js';
 
 const SOL = 'So11111111111111111111111111111111111111112', MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const JUP = 'https://lite-api.jup.ag', DEX = 'https://api.dexscreener.com';
+/* Jupiter is retiring lite-api and both addresses have small limits, so a busy or closed one rests while the other answers. */
+const JUP = ['https://lite-api.jup.ag', 'https://api.jup.ag'], rest = new Map(), DEX = 'https://api.dexscreener.com';
 const MAX_AGE = 20;                     // never fill on a price older than this (seconds)
 const px = new Map(), info = new Map(), pools = new Map();
-let pausedUntil = 0, running = null;
+let running = null;
 const now = () => Date.now() / 1000;
 
 async function get(url) {
   const r = await fetch(url, {signal: AbortSignal.timeout(7000), credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store'});
-  if (r.status === 429 && new URL(url).origin === JUP) pausedUntil = now() + 8;
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {status: r.status});
   return r.json();
+}
+
+async function jup(path) {
+  for (const base of JUP) {
+    if (now() < (rest.get(base) || 0)) continue;
+    try { return await get(base + path) } catch (e) { rest.set(base, now() + (e.status === 429 ? 8 : 15)) }
+  }
+  throw new Error('Jupiter is resting');
 }
 
 /* Each coin keeps two numbers. `feed` is the price service's last answer. `px` is what we trade at: the price the open coin
@@ -48,8 +56,7 @@ async function load(mints) {
   for (let i = 0; i < mints.length; i += 50) {
     const part = mints.slice(i, i + 50);
     try {
-      if (now() < pausedUntil) throw new Error('paused');
-      const d = await get(`${JUP}/price/v3?ids=${part.join(',')}`), t = now();
+      const d = await jup(`/price/v3?ids=${part.join(',')}`), t = now();
       for (const m of part) if (d?.[m]) put(m, d[m].usdPrice, d[m].liquidity, t);
     } catch { /* the backups below fill the gap */ }
     // DexScreener can trail a fast coin by a minute, so it is asked only when nothing better has answered for a while.
@@ -93,7 +100,7 @@ export async function token(mint, age = 30) {
   if (!MINT.test(mint)) return null;
   const hit = info.get(mint);
   if (hit && now() - hit.t < age) return hit.tok;
-  try { const rows = await get(`${JUP}/tokens/v2/search?query=${mint}`), t = remember((rows || []).find(r => r.id === mint)); if (t) return t } catch { /* try the backup */ }
+  try { const rows = await jup(`/tokens/v2/search?query=${mint}`), t = remember((rows || []).find(r => r.id === mint)); if (t) return t } catch { /* try the backup */ }
   if (hit) return hit.tok;
   const pairs = await get(`${DEX}/tokens/v1/solana/${mint}`).catch(() => []), p = (Array.isArray(pairs) ? pairs : []).find(p => p.baseToken?.address === mint);
   return p ? fromPair(p) : null;
