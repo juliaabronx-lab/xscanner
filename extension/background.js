@@ -2,6 +2,7 @@
    lib/engine.js one action at a time, and saves before answering, so a refresh or a second tab can't lose or repeat a trade. */
 import * as E from './lib/engine.js';
 import * as M from './lib/market.js';
+import * as C from './lib/calls.js';
 import './lib/fmt.js';
 import './lib/sites.js';
 const {TD, TDSites} = globalThis;
@@ -112,7 +113,34 @@ async function rates() {
   return {date: fx.date, usd: fx.usd};
 }
 
+// ---------------------------------------------------------------- callouts
+let priced = 0; const calls = C.tracker(async () => (await store.get('gmgn_key')).gmgn_key || ''), OWN = `chrome-extension://${chrome.runtime.id}/`;
+/** A small window of its own, brought forward if it is already open. */
+async function aside(url, width, height, from) {
+  const id = (await chrome.storage.session.get('aside')).aside?.[url]; if (id && await chrome.windows.update(id, {focused: true}).catch(() => null)) return {};
+  const w = from?.tab && await chrome.windows.get(from.tab.windowId).catch(() => null), box = {url, type: 'popup', width, height};
+  // Chrome refuses a place that is mostly off the screen, and then picks one itself
+  const made = await (w ? chrome.windows.create({...box, left: Math.max(0, w.left + w.width - width - 20), top: w.top + 60}).catch(() => chrome.windows.create(box)) : chrome.windows.create(box));
+  await chrome.storage.session.set({aside: {...(await chrome.storage.session.get('aside')).aside, [url]: made.id}}); return {};
+}
+
 const OPS = {
+  /** The callouts, whole only when they changed, with a fresh price for the coins called last. */
+  calls: async m => {
+    const r = await calls.get(); if (r.state !== 'on') return r; const mints = [...new Set(r.list.map(c => c.mint))].slice(0, 40);
+    if (mints.length && Date.now() - priced > 12000) { priced = Date.now(); await Promise.race([M.refresh(mints, 12), sleep(1500)]).catch(() => {}) }
+    const {list, ...rest} = r; return {...rest, px: Object.fromEntries(mints.map(k => [k, M.quote({mint: k}, 60)?.px]).filter(x => x[1])), ...(m.ver === r.ver ? {} : {list})};
+  },
+  callsSetup: (m, from) => aside(OWN + 'callouts.html', 520, 620, from),
+  /** GMGN's own page, which also lists Pump.fun, Axiom, Fomo and X callouts. Opened for the person to read, never read by us. */
+  radar: (m, from) => aside('https://gmgn.ai/callout-radar?chain=sol', 460, 820, from),
+  /** Save, check or drop the GMGN key. Only our own pages may, and the key is never handed back. */
+  callsKey: async (m, from) => {
+    if (!from.url?.startsWith(OWN)) throw new E.Reject('Not allowed here.'); if (m.key === undefined) return {key: !!(await store.get('gmgn_key')).gmgn_key};
+    if (!m.key) { await store.remove('gmgn_key'); calls.forget(); return {key: false} }
+    try { await C.call(String(m.key), {chains: ['sol'], limit: 1}) } catch (e) { throw new E.Reject(e.key ? "GMGN doesn't accept this key. Copy it again and paste it whole." : e.message) }
+    await store.set({gmgn_key: String(m.key)}); calls.forget(); return {key: true};
+  },
   rates,
   here: async (m, from) => { if (from.tab) await note(n => { n.tabs[m.site] = {id: from.tab.id, t: Date.now()} }); return {} },
   /** Where "back" would lead, for the portfolio's button. */

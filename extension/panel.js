@@ -4,7 +4,7 @@
   if (globalThis.__lpPanel) return; globalThis.__lpPanel = true;
   const {esc, price, sol, pct, qty, cls, now, cap, ask, amt, money, ICON, SOLM, LOGO, BRAND, Cards} = TD, Sites = globalThis.TDSites;
   const SITE = Sites.find(location.href)?.site; if (!SITE) return;
-  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, liveX: 1, liveY: 1, scale: 1, panW: 324, panH: 0, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, feel: true, theme: 'armory', tint: '', cur: 'USD', fx: {}, tone: 'laser', laser: true};
+  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, liveX: 1, liveY: 1, scale: 1, panW: 324, panH: 0, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, feel: true, theme: 'armory', tint: '', cur: 'USD', fx: {}, tone: 'laser', laser: true, calls: {}};
   const S = {href: '', key: null, tok: null, px: null, now: null, feed: null, raw: null, rate: null, err: '', book: null, tab: 'instant', busy: '', seen: null, edit: false, gone: false, fails: 0,
     form: {side: 'buy', type: 'market', by: 'mc', px: '', buy: '', sell: ''}};
 
@@ -243,7 +243,7 @@
   function paint() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const t = performance.now(); render(); cost = cost * .9 + (performance.now() - t) * .1 }) } }
   function render() {
     const b = S.book, p = holding(), t = S.tok; P.hidden = UI.min || !S.key; LK();   // the cards belong to a chart: off it, only the small bar stays
-    const bo = UI.feel ? ' bo' : ''; LP.className = `lp t-${UI.theme}${bo}`; PW.className = `lp t-classic${bo}${{glass: ' gl', neon: ' ne'}[UI.tint] || ''}`; glass(); tint(); if (!UI.full) S.tab = 'instant'; paintBar(b);
+    const bo = UI.feel ? ' bo' : ''; LP.className = `lp t-${UI.theme}${bo}`; PW.className = `lp t-classic${bo}${{glass: ' gl', neon: ' ne'}[UI.tint] || ''}`; glass(); tint(); if (!UI.full) S.tab = 'instant'; paintBar(b); CALLS.paint();
     const sk = String(UI.full); if (sk !== shell) { shell = sk; bodyKey = bodyTab = ''; P.innerHTML = '<div class="hd"></div>' + (UI.full ? '<div class="cn"></div><div class="tb"></div>' : '') + '<div class="bd"></div><button type="button" class="ft" data-do="unit" title="Switch between SOL and your currency"></button><button type="button" class="rz" data-rz="panel"></button>' + ['n', 'e', 's', 'w'].map(c => `<span class="gr" data-rz="panel" data-c="${c}"></span>`).join(''); label() }
     if (P.hidden) { settle(); return live_card() }
     const hard = UI.mode === 'hard';
@@ -258,7 +258,7 @@
   }
   function paintBar(b) {
     BAR.hidden = !(UI.bar || (UI.min && S.key)) || !b; if (BAR.hidden) return; const all = b.equity - b.funded, el = BAR.firstElementChild, top = [...b.positions].sort((x, y) => (y.value || 0) - (x.value || 0));
-    const html = `${LOGO(20)}<span class="st"><small>Balance</small><b>${cash(b.equity)}</b></span><span class="st"><small>PnL</small><b class="${cls(all)}">${cash(all, true)} (${pct(b.funded ? all / b.funded * 100 : 0)})</b></span><span class="ps">${top.slice(0, 3).map(p => `<button type="button" class="chip" data-go="${esc(p.mint)}" title="Open ${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pnl)}">${pct(TD.pnlPct(p))}</span></button>`).join('')}${top.length > 3 ? `<span class="chip">+${top.length - 3}</span>` : ''}</span><span class="ic">${!S.key ? btn('settings', 'gear', 'Settings, looks and backup') : (UI.min ? btn('min', 'panel', 'Show the trade panel') : '') + btn('live', 'card', 'Live PnL card', UI.live)}${btn('share', 'up', 'Share PnL')}${btn('cal', 'cal', 'PnL calendar')}${btn('portfolio', 'list', 'Portfolio')}</span>`;
+    const html = `${LOGO(20)}<span class="st"><small>Balance</small><b>${cash(b.equity)}</b></span><span class="st"><small>PnL</small><b class="${cls(all)}">${cash(all, true)} (${pct(b.funded ? all / b.funded * 100 : 0)})</b></span><span class="ps">${top.slice(0, 3).map(p => `<button type="button" class="chip" data-go="${esc(p.mint)}" title="Open ${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pnl)}">${pct(TD.pnlPct(p))}</span></button>`).join('')}${top.length > 3 ? `<span class="chip">+${top.length - 3}</span>` : ''}</span><span class="ic">${!S.key ? btn('settings', 'gear', 'Settings, looks and backup') : (UI.min ? btn('min', 'panel', 'Show the trade panel') : '') + btn('live', 'card', 'Live PnL card', UI.live)}${btn('calls', 'horn', 'Callouts', CALLS.on)}${btn('share', 'up', 'Share PnL')}${btn('cal', 'cal', 'PnL calendar')}${btn('portfolio', 'list', 'Portfolio')}</span>`;
     if (el._h !== html) { el._h = html; TD.patch(el, html) }
   }
   /** Rebuild the body only when its structure changes, so typing and focus survive the live updates. */
@@ -379,7 +379,7 @@
   const tune = (settings, done) => { if (S.raw && !S.busy && !settings.preset) { S.raw = {...S.raw, settings: {...S.raw.settings, ...settings}}; mark() } return act('settings', {settings}, 'set', done) };
   function saveAmounts() { const list = q => [...P.querySelectorAll(q)].map(i => i.value); tune({preset: {i: set().active, buys: list('[data-b]'), sells: list('[data-s]')}}, () => { S.edit = false; toast('Amounts saved', 'good') }) }
   const DO = {
-    refresh: () => location.reload(), min: () => { UI.min = !UI.min; saveUI() }, full: () => { UI.full = !UI.full; UI.panH = 0; saveUI() }, unit: () => { UI.unit = UI.unit === 'usd' ? 'sol' : 'usd'; saveUI() }, live: () => { UI.live = !UI.live; drawn = ''; saveUI() }, share: shareNow, settings: settingsWindow,
+    refresh: () => location.reload(), min: () => { UI.min = !UI.min; saveUI() }, full: () => { UI.full = !UI.full; UI.panH = 0; saveUI() }, unit: () => { UI.unit = UI.unit === 'usd' ? 'sol' : 'usd'; saveUI() }, live: () => { UI.live = !UI.live; drawn = ''; saveUI() }, share: shareNow, settings: settingsWindow, calls: () => CALLS.toggle(),
     cal: async () => { if (S.book) { await getTrades(); Cards.calendar(ctx, () => S.book) } },
     mode: () => { if (S.busy) return; UI.mode = UI.mode === 'hard' ? 'practice' : 'hard'; S.book = S.raw = null; S.seen = null; S.edit = false; saveUI(); toast(UI.mode === 'hard' ? 'Hard mode: 1 SOL a day, no resets' : 'Practice mode'); live() },
     edit: () => { if (!S.edit) { S.edit = true; S.tab = 'instant'; paint() } else if (P.querySelector('[data-b]')) saveAmounts(); else { S.edit = false; paint() } },
@@ -516,6 +516,10 @@
     try { const t = await ask('resolve', {key, seen: await seen(0)}); if (!t) throw new Error('No live price for this coin yet.'); await act('buy', {mint: t.mint, sol: v}) }
     catch (x) { toast(x.message, 'bad') } finally { Q.hidden = true }
   });
+
+  // ------------------------------------------------------------ callouts at the side (tracker.js)
+  const firstBuy = () => S.book ? now_p().buys[0] : 0.1;
+  const CALLS = TD.tracker({root, home: LP, ui: UI, save: saveUI, toast, amount: firstBuy, busy: mint => landing.has('call' + mint), stamp: () => [...landing.keys()].filter(k => k.startsWith('call')), buy: mint => act('buy', {mint, sol: firstBuy()}, 'call' + mint), open: mint => { if (mint !== S.tok?.mint) location.href = Sites.link(SITE, mint) }});
 
   // ------------------------------------------------------------ start
   chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n || saving) return; if (document.hasFocus()) { for (const k of ['unit', 'cur', 'fx']) if (n[k]) UI[k] = n[k]; coinage(); return paint() } const m = UI.mode, th = UI.theme; Object.assign(UI, n); coinage(); if (th !== UI.theme) dress(); if (m !== UI.mode) { S.book = S.raw = null; S.seen = null; live() } paint() });

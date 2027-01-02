@@ -16,6 +16,10 @@ TRADE LIKE IT'S REAL
 - Limit buys, take profits, stop losses and trailing stops
 - Fills include fees, landing time and slippage limits, so results are closer to real trading
 
+FOLLOW CALLOUTS
+- See the latest GMGN callouts at the side of the page, with the price since each call
+- Needs your own free GMGN key
+
 SEE HOW YOU ARE DOING
 - Your entries and exits marked on the site's own chart, where the chart allows it
 - A portfolio with your win rate, best coin, average hold and a PnL calendar
@@ -50,9 +54,11 @@ All trades are simulated. Paper results don't predict real ones. The trading sit
 - `notifications`: says when a paper order fills.
 - Host permissions: the content scripts run only on Axiom, GMGN, Pump.fun and Terminal. They read which coin is open and the price shown, and add the paper trading panel, the portfolio window and the trade marks on the chart. Requests to Jupiter and DexScreener fetch live prices and coin details.
 
-**Remote code:** No. All code is in the package. Only price and currency data is downloaded.
+- Optional host permission `openapi.gmgn.ai`: asked for only when a person connects their own GMGN key, to download the public callouts shown in the callout list.
 
-**Data collected:** tick "Web history" (the address of the coin page that is open is used to ask for its price) and "Website content" (the price and coin addresses shown on the page). Tick nothing else. Then tick all three statements: not sold, not used for unrelated purposes, not used for creditworthiness.
+**Remote code:** No. All code is in the package. Only price, currency and callout data is downloaded.
+
+**Data collected:** tick "Web history" (the address of the coin page that is open is used to ask for its price) and "Website content" (the price and coin addresses shown on the page). Also tick "Authentication information" (the GMGN key a person may choose to save; it goes only to GMGN). Tick nothing else. Then tick all three statements: not sold, not used for unrelated purposes, not used for creditworthiness.
 
 **Privacy policy URL:** https://github.com/juliaabronx-lab/xscanner/blob/main/extension/PRIVACY.md (works once this is on `main`)
 
