@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{BRAND}} · Memecoin paper trading</title>
+<meta name="description" content="Practise trading Solana memecoins with live prices and play money. Limit orders, take profit, stop loss and trailing stops. No sign-up and no wallet connection.">
+<meta name="theme-color" content="#0e1013">
+<meta property="og:title" content="{{BRAND}} · Memecoin paper trading">
+<meta property="og:description" content="Live memecoin prices, play money, real trading tools. No sign-up.">
+<link rel="icon" href="/web/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/web/style.css?v={{V}}">
+</head>
+<body data-view="trade" data-mode="practice">
+<header class="top">
+  <a class="brand" href="/" data-nav="trade"><img src="/web/icon.svg" alt="" width="26" height="26"><b id="brand">{{BRAND}}</b></a>
+  <nav class="links" aria-label="Pages"><a href="/" data-nav="trade">Trade</a><a href="/portfolio" data-nav="portfolio">Portfolio</a></nav>
+  <form class="search" id="searchForm" role="search"><input id="search" type="search" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Search a coin or paste its address" aria-label="Search a coin or paste its address"><div id="results" class="results" hidden></div></form>
+  <div class="seg mode" role="group" aria-label="Mode"><button type="button" data-mode="practice">Practice</button><button type="button" data-mode="hard">Hard</button></div>
+  <button type="button" class="worth" id="worth" data-nav="portfolio" aria-label="Open portfolio"><small>Paper balance</small><b id="worthV">–</b></button>
+  <button type="button" class="icon" id="menuBtn" aria-label="Wallet and settings" title="Wallet and settings"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+</header>
+<div id="offline" class="strip" role="status" hidden></div>
+
+<main>
+  <aside class="find" aria-label="Find a coin">
+    <div class="seg wide" id="kinds" role="group" aria-label="List"><button type="button" data-kind="trending">Trending</button><button type="button" data-kind="hot">5 min</button><button type="button" data-kind="volume">Volume</button><button type="button" data-kind="new">New</button></div>
+    <div id="board" class="board"></div>
+  </aside>
+
+  <section class="center">
+    <div id="tok" class="tok"></div>
+    <div class="chartbar"><div class="seg" id="tfs" role="group" aria-label="Timeframe"></div><div class="seg" id="unit" role="group" aria-label="Chart shows"><button type="button" data-unit="mc">Market cap</button><button type="button" data-unit="px">Price</button></div></div>
+    <div class="chart"><div id="chart"></div><p id="chartMsg" class="chartmsg"></p></div>
+    <div class="tabs" id="tabs" role="group" aria-label="Details"><button type="button" data-tab="positions">Positions</button><button type="button" data-tab="orders">Orders</button><button type="button" data-tab="trades">My trades</button><button type="button" data-tab="info">Coin info</button></div>
+    <div id="pane" class="pane"></div>
+    <p class="credit">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>. Prices from Jupiter and DexScreener.</p>
+  </section>
+
+  <aside class="panel" id="panel" aria-label="Paper trade"></aside>
+
+  <section class="portfolio" id="portfolio"></section>
+</main>
+
+<footer class="foot"><span>Play money only. Not financial advice.</span><span><a href="/terms">Terms</a> <a href="/privacy">Privacy</a></span></footer>
+<nav class="dock" aria-label="Sections"><button type="button" data-nav="find">Find</button><button type="button" data-nav="trade">Trade</button><button type="button" data-nav="portfolio">Portfolio</button></nav>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<dialog id="dlg"><form method="dialog"><button class="icon x" aria-label="Close">×</button></form><div id="dlgBody"></div></dialog>
+<noscript><p class="strip">This site needs JavaScript to show live prices.</p></noscript>
+<script src="/vendor/charts.js" defer></script>
+<script src="/web/app.js?v={{V}}" defer></script>
+</body>
+</html>
