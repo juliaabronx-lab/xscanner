@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Larping: Memecoin Paper Trading",
   "short_name": "Larping",
-  "version": "0.11.2",
+  "version": "0.12.1",
   "description": "Practise memecoin trading on Axiom, GMGN, Pump.fun and Terminal with live prices and play money. No wallet and no sign-up.",
   "minimum_chrome_version": "130",
   "icons": {
@@ -33,6 +33,9 @@
     "https://datapi.jup.ag/*",
     "https://api.dexscreener.com/*"
   ],
+  "optional_host_permissions": [
+    "https://openapi.gmgn.ai/*"
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -47,6 +50,7 @@
         "lib/theme.js",
         "lib/cards.js",
         "lib/laser.js",
+        "tracker.js",
         "panel.js"
       ],
       "run_at": "document_idle"
@@ -66,7 +70,7 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://lite-api.jup.ag https://api.jup.ag https://datapi.jup.ag https://api.dexscreener.com https://cdn.jsdelivr.net https://latest.currency-api.pages.dev; object-src 'none'"
+    "extension_pages": "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://openapi.gmgn.ai https://lite-api.jup.ag https://api.jup.ag https://datapi.jup.ag https://api.dexscreener.com https://cdn.jsdelivr.net https://latest.currency-api.pages.dev; object-src 'none'"
   },
   "web_accessible_resources": [
     {

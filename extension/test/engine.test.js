@@ -109,3 +109,20 @@ test('a busy or closed Jupiter address hands over to the other one', async () =>
     assert.equal(M.solUsd(), 60); assert.deepEqual(asked, ['lite-api.jup.ag', 'api.jup.ag']);
   } finally { globalThis.fetch = was }
 });
+
+test('callouts are read, shared between tabs, and a limit from GMGN is respected', async () => {
+  const C = await import('../lib/calls.js'), was = globalThis.fetch, asked = [], rec = (ulid, ago, more = {}) => ({ulid, chain: 'sol', call_wallet: B, call_token: A, call_price: '0.001', call_mc: '1000000', token_price: '0.002', multiplier: '3', create_time: Date.now() - ago * 1000, token_symbol: 'AAA', is_safe: 'risk', is_kol: true, twitter_username: 'bob', current_holding_usd: '', call_thesis: {source_content: '你好', translation_content: {en: 'hello'}}, ...more});
+  const c = C.read(rec('1', 5)); assert.deepEqual([c.supply, c.who, c.by, c.safe, c.hold, c.text, c.own], [1e9, '@bob', B, -1, null, 'hello', '你好']);
+  for (const bad of [{call_token: 'x'}, {chain: 'bsc'}, {create_time: ''}, {ulid: null}]) assert.equal(C.read(rec('2', 5, bad)), null);
+  assert.equal(C.read(rec('3', 5, {token_logo: 'javascript:alert(1)'})).icon, ''); assert.equal(C.read(rec('3', 5, {twitter_username: '<b>'})).who, B.slice(0, 4) + '…' + B.slice(-4));
+  let answer = {ok: true, status: 200, headers: new Headers(), json: async () => ({code: 0, data: {list: [rec('1', 50), rec('2', 5)], next_page_token: 'more'}})};
+  globalThis.fetch = async (url, o) => { asked.push([new URL(url), o]); return answer };
+  try {
+    let key = ''; const t = C.tracker(async () => key); assert.equal((await t.get()).state, 'setup'); assert.equal(asked.length, 0);
+    key = 'k'; const [a, b] = await Promise.all([t.get(), t.get()]); assert.deepEqual(a.list.map(x => x.id), ['2', '1']); assert.equal(a.ver, b.ver); assert.equal(asked.length, 1);
+    assert.equal(asked[0][0].origin, C.HOST); assert.equal(asked[0][1].headers['X-APIKEY'], 'k'); assert.match(asked[0][0].searchParams.get('timestamp'), /^\d{10}$/); assert.deepEqual(JSON.parse(asked[0][1].body), {chains: ['sol'], limit: 50});
+    key = 'bad'; answer = {ok: false, status: 401, headers: new Headers(), json: async () => ({code: 401, error: 'AUTH_KEY_INVALID'})}; assert.equal((await t.get()).state, 'setup');
+    await t.get(); assert.equal(asked.length, 2);      // stays quiet after a refusal
+    answer = {ok: false, status: 429, headers: new Headers({'retry-after': '120'}), json: async () => ({error: 'RATE_LIMIT_BANNED'})}; await assert.rejects(C.call('k', {}), e => e.wait === 120 && !e.key);
+  } finally { globalThis.fetch = was }
+});
