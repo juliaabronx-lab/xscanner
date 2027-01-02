@@ -13,7 +13,7 @@ async function draw(done) {
   const {key} = await ask('callsKey', {});
   $('#main').innerHTML = key || done ? `<h1>GMGN is connected</h1><p>Callouts show in ${BRAND} at the side of your trading page. You can close this window.</p><p class="say" role="status"></p><button type="button" class="btn" id="off">Disconnect</button>`
     : `<h1>Connect GMGN</h1><p>Callouts come from GMGN, which gives everyone a free key to read them.</p><ol>
-      <li><b>1. Make your key on GMGN</b><p>Sign in there first. The form already has a public key in it: leave that as it is, leave any trading option off, and create the key. GMGN then shows your new <b class="in">API key</b>, which usually starts with gmgn_. Copy that one.</p><button type="button" class="btn" id="make">Open GMGN</button></li>
+      <li><b>1. Make your key on GMGN</b><p>Sign in there first. GMGN may ask you to set up 2-step verification before it gives a key. The form already has a public key in it: leave that as it is, leave any trading option off, and create the key. GMGN then shows your new <b class="in">API key</b>, which usually starts with gmgn_. Copy that one.</p><button type="button" class="btn" id="make">Open GMGN</button></li>
       <li><b>2. Paste the API key here</b><p>Chrome then asks whether ${BRAND} may read from GMGN's API.</p><form><input type="password" id="key" autocomplete="off" spellcheck="false" aria-label="GMGN API key" placeholder="GMGN API key"><button class="cta">Connect</button></form></li></ol><p class="say" role="status"></p><p class="note">The key stays in this browser, goes only to GMGN, and is left out of backups.</p>`;
 }
 document.addEventListener('click', async e => {
