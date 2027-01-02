@@ -327,7 +327,7 @@
     // drawn as sharp as it is shown, and no more often than eight times a second
     const size = (gesture === LC || LC._j?.on) && LC._size || Math.min(3840, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
     const c = cardNow(), k = JSON.stringify([size, UI.liveX, UI.liveY, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
-    if (k === drawn) return; const wait = drawn && drawT + (gesture === LC || LC._j?.on ? 24 : 120) - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
+    if (k === drawn) return; const wait = drawn && drawT + (gesture === LC ? 24 : 120) - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
     LC.querySelector('.code').textContent = TD.unitName(UI.unit); drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size, wide: UI.liveX, tall: UI.liveY}); drawn = k } finally { drawing = false }
   }
   const getTrades = async () => { rows = (await ask('trades', {mode: UI.mode})).rows };
@@ -414,7 +414,7 @@
      work out again. Their own sizes come from an observer instead of being measured on every move. */
   let gesture = null, VW = innerWidth, VH = innerHeight;
   const fit = (el, k, at, low = 8) => {
-    const w = (el._w ?? el.offsetWidth) * k, h = (el._h2 ?? el.offsetHeight) * k, n = gesture === el ? v => +v.toFixed(2) : Math.round, x = n(Math.max(8, Math.min(at.x, VW - w - 8))), y = n(Math.max(8, Math.min(at.y, VH - h - low))), t = `translate3d(${x}px,${y}px,0) scale(${k})` + (el._j?.on ? bend(el._j, w / k, h / k) : '');
+    const w = (el._w ?? el.offsetWidth) * k, h = (el._h2 ?? el.offsetHeight) * k, n = gesture === el ? v => +v.toFixed(2) : Math.round, x = n(Math.max(8, Math.min(at.x, VW - w - 8))), y = n(Math.max(8, Math.min(at.y, VH - h - low))), t = `translate3d(${x}px,${y}px,0) scale(${k})`;
     el._at = {x, y}; if (el._t !== t) { el._t = t; el.style.transform = t }
   };
   const low = () => !BAR.hidden && !UI.barPos ? 66 : 8;
@@ -427,21 +427,8 @@
   /** After a redraw: put things in their place only if something about their place changed. */
   function settle() { const k = JSON.stringify([UI.scale, UI.pos[SITE], UI.barScale, UI.barPos, UI.liveW, UI.liveX, UI.liveY, UI.panW, UI.panH, UI.livePos, BAR.hidden, P.hidden, LC.hidden]); if (k !== spot) { spot = k; placeAll() } }
   const sizes = new ResizeObserver(list => { for (const {target: el, borderBoxSize: [b]} of list) if (b.inlineSize) { el._w = b.inlineSize; el._h2 = b.blockSize; (el === P ? place : el === BAR ? placeBar : placeCard)() } }); for (const el of [P, BAR, LC]) sizes.observe(el);
-  /* Jelly. On top of its real place and size a card has a stretch sideways, a stretch up and down and a lean, each on a soft spring. The hand pulls them,
-     letting go sets them free, and they swing out around the point that is held still (ox, oy). It is all in the transform. */
-  const bend = (j, w, h) => ` translate(${(w * j.ox).toFixed(2)}px,${(h * j.oy).toFixed(2)}px) skewX(${j.s.p.toFixed(5)}rad) scale(${j.x.p.toFixed(5)},${j.y.p.toFixed(5)}) translate(${(-w * j.ox).toFixed(2)}px,${(-h * j.oy).toFixed(2)}px)`;
-  const still = matchMedia('(prefers-reduced-motion:reduce)'), again = el => (el === P ? place : el === BAR ? placeBar : placeCard)();
-  function jelly(el, ox, oy) {
-    if (!UI.feel || still.matches) return null; const j = el._j ||= {x: {p: 1, v: 0, g: 1, r: 1, m: .3}, y: {p: 1, v: 0, g: 1, r: 1, m: .3}, s: {p: 0, v: 0, g: 0, r: 0, m: .12}, raf: 0, last: 0}, all = [j.x, j.y, j.s]; j.ox = ox; j.oy = oy;
-    const step = t => {
-      let dt = Math.min(.04, j.last ? (t - j.last) / 1000 : .016); j.last = t; const drag = gesture === el ? 18 : 8.5;
-      for (; dt > 0; dt -= .004) { const d = Math.min(dt, .004); for (const q of all) { q.v += (-430 * (q.p - q.g) - drag * q.v) * d; q.p = Math.max(q.r - q.m, Math.min(q.r + q.m, q.p + q.v * d)) } }
-      j.on = gesture === el || all.some(q => Math.abs(q.p - q.r) > .0008 || Math.abs(q.v) > .012); if (j.on) j.raf = requestAnimationFrame(step); else { j.raf = j.last = 0; for (const q of all) { q.p = q.r; q.v = 0 } delete el.dataset.grab }
-      again(el); if (!j.on) live_card();
-    };
-    j.on = true; j.raf ||= requestAnimationFrame(step); return j;
-  }
-  const hold = el => { gesture = el; el.dataset.grab = '' }, letGo = () => { const el = gesture, j = el?._j; gesture = null; if (j?.on) { j.x.g = j.y.g = 1; j.s.g = 0 } else if (el) delete el.dataset.grab; place(); live_card() };
+  const still = matchMedia('(prefers-reduced-motion:reduce)');
+  const hold = el => { gesture = el; el.dataset.grab = '' }, letGo = () => { if (gesture) delete gesture.dataset.grab; gesture = null; place(); live_card() };
   /* A corner makes the trade card, the bar or the PnL card bigger or smaller in its own shape. An edge of the two cards pulls that side alone, wider or taller.
      A size is k, how big everything inside is, and w and h, the card's own width and height at that k. base is the smallest w and h its contents fit in,
      most how many times that it can be pulled out to. Double-click puts it back. */
@@ -452,18 +439,17 @@
   /** Start sizing a card. The point (ox, oy) of it stays where it is: 0 is its left or top edge, 1 the right or bottom one. The size glides after the hand. */
   let growing = null;
   function grow(z, ox, oy) {
-    growing?.stop(); TD.still(z.el); const s0 = z.get(), base = z.base(), w0 = s0.w * s0.k, h0 = s0.h * s0.k, at = z.el._at, ax = at.x + w0 * ox, ay = at.y + h0 * oy, clip = (v, a, b) => Math.max(a, Math.min(b, v)); hold(z.el); const j = jelly(z.el, ox, oy);
+    growing?.stop(); TD.still(z.el); const s0 = z.get(), base = z.base(), w0 = s0.w * s0.k, h0 = s0.h * s0.k, at = z.el._at, ax = at.x + w0 * ox, ay = at.y + h0 * oy, clip = (v, a, b) => Math.max(a, Math.min(b, v)); hold(z.el);
     const roomW = Math.min(ox < 1 ? (VW - 8 - ax) / (1 - ox) : 1e9, ox > 0 ? (ax - 8) / ox : 1e9), roomH = Math.min(oy < 1 ? (VH - 8 - ay) / (1 - oy) : 1e9, oy > 0 ? (ay - 8) / oy : 1e9);
     /** The nearest size there is to w by h on the screen. */
     const near = (w, h) => { const k = clip(Math.min(w / base.w, h / base.h), z.min, z.max), side = (v, b, was) => { v = clip(v, b, b * z.most); return Math.abs(v - was) < .7 ? was : Math.abs(v - b) < .7 ? b : +v.toFixed(1) }; return {k, base, w: side(w / k, base.w, s0.w), h: side(h / k, base.h, s0.h)} };
     let w = w0, h = h0, tw = w0, th = h0, raf = 0, last = 0, over = false;
     const show = () => { const s = near(w, h); z.set(s, {x: ax - s.w * s.k * ox, y: ay - s.h * s.k * oy}) }, done = () => { cancelAnimationFrame(raf); raf = 0; if (growing === g) growing = null; letGo(); saveUI() };
     const step = t => { raf = 0; const a = still.matches ? 1 : 1 - Math.exp(-(last ? Math.min(50, t - last) : 16) / 38); last = t; w += (tw - w) * a; h += (th - h) * a; if (Math.abs(tw - w) + Math.abs(th - h) < .2) { w = tw; h = th } show(); if (w !== tw || h !== th) go(); else { last = 0; if (over) done() } }, go = () => { raf ||= requestAnimationFrame(step) };
-    const g = {w0, h0, j, stop: done, end: () => { over = true; go() },
+    const g = {w0, h0, stop: done, end: () => { over = true; go() },
       room: (w, h) => { const s = near(Math.max(40, Math.min(w, roomW)), Math.max(30, Math.min(h, roomH))); return [s.w * s.k, s.h * s.k] },
       whole: f => Math.min(Math.max(f, z.min / s0.k), z.max / s0.k, roomW / w0, roomH / h0),
-      // every change of size also gives the jelly a push, and what grows one way gets thinner the other way
-      to(a, b) { if (j) { const x = Math.log(a / tw), y = Math.log(b / th); j.x.v += 30 * x - 13 * y; j.y.v += 30 * y - 13 * x } tw = a; th = b; go() }};
+      to(a, b) { tw = a; th = b; go() }};
     return growing = g;
   }
   /* The portfolio in a small window over the page, so the coin stays in sight. Closes with the cross, Escape or a click outside. */
@@ -478,17 +464,12 @@
   root.addEventListener('pointerdown', e => { if (UI.feel && e.target.closest('button:not(:disabled)')) TD.tap() }, true);
   root.addEventListener('pointerdown', e => {
     const h = e.target.closest('[data-rz]'), z = h && SIZE[h.dataset.rz]; if (!z || e.button) return; e.preventDefault(); e.stopPropagation(); h.focus?.({preventScroll: true}); h.setPointerCapture(e.pointerId);
-    const c = h.dataset.c || 'se', sx = c.includes('w') ? -1 : c.includes('e') ? 1 : 0, sy = c.includes('n') ? -1 : c.includes('s') ? 1 : 0, g = grow(z, sx < 0 ? 1 : sx ? 0 : .5, sy < 0 ? 1 : sy ? 0 : .5), {w0, h0, j} = g; let goal = [w0, h0];
-    const soft = v => .24 * Math.tanh(v / .24), ln = (a, b) => Math.log(Math.max(.2, a / b));
+    const c = h.dataset.c || 'se', sx = c.includes('w') ? -1 : c.includes('e') ? 1 : 0, sy = c.includes('n') ? -1 : c.includes('s') ? 1 : 0, g = grow(z, sx < 0 ? 1 : sx ? 0 : .5, sy < 0 ? 1 : sy ? 0 : .5), {w0, h0} = g;
     const go = m => {
-      const dx = (m.clientX - e.clientX) * sx, dy = (m.clientY - e.clientY) * sy, both = sx && sy, hw = w0 + dx, hh = h0 + dy;
-      if (both) { const f = g.whole(1 + (z.el === BAR ? dx / w0 : (dx * w0 + dy * h0) / (w0 * w0 + h0 * h0))); goal = [w0 * f, h0 * f] } else goal = g.room(hw, hh);
-      if (!j) return g.to(...goal);
-      // the pulled side stays with the hand: part of the pull is stretch, and the card itself catches up when it is let go
-      const [w, h] = goal, lx = soft(.3 * ln(w, w0)), ly = soft(.3 * ln(h, h0)), thin = both ? 0 : .4;
-      j.x.g = Math.exp(lx + (z.el === BAR && !dx ? 0 : soft(ln(hw, w))) - thin * ly); j.y.g = Math.exp(ly + (z.el === BAR ? 0 : soft(ln(hh, h))) - thin * lx); g.to(w * Math.exp(-lx), h * Math.exp(-ly));
+      const dx = (m.clientX - e.clientX) * sx, dy = (m.clientY - e.clientY) * sy;
+      if (sx && sy) { const f = g.whole(1 + (z.el === BAR ? dx / w0 : (dx * w0 + dy * h0) / (w0 * w0 + h0 * h0))); g.to(w0 * f, h0 * f) } else g.to(...g.room(w0 + dx, h0 + dy));
     };
-    const end = () => { for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.removeEventListener(n, f); if (growing === g) { if (j) j.x.g = j.y.g = 1; g.to(...goal); g.end() } }; for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.addEventListener(n, f);
+    const end = () => { for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.removeEventListener(n, f); if (growing === g) g.end() }; for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.addEventListener(n, f);
   });
   const nudge = (z, f) => { const g = grow(z, 0, 0), k = g.whole(f); g.to(g.w0 * k, g.h0 * k); g.end() };
   root.addEventListener('dblclick', e => { const z = SIZE[e.target.closest('[data-rz]')?.dataset.rz]; if (z) { const g = grow(z, 0, 0), b = z.base(); g.to(b.w, b.h); g.end() } });
@@ -503,9 +484,9 @@
   function drag(el, grip, move, done) {
     el.addEventListener('pointerdown', e => {
       const h = e.target.closest(grip); if (!h || e.target.closest('[data-rz]') || e.button) return; const onButton = e.target.closest('button,select'); if (!onButton) e.preventDefault();
-      TD.still(el); const r = {left: el._at.x, top: el._at.y}, dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false, j = null, px = e.clientX, py = e.clientY;
+      TD.still(el); const r = {left: el._at.x, top: el._at.y}, dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false;
       // a press on a button is a click until the pointer travels a few pixels, then it moves the card instead
-      const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId); growing?.stop(); hold(el); const b = el.getBoundingClientRect(); j = jelly(el, dx / b.width, dy / b.height) } move({x: m.clientX - dx, y: m.clientY - dy}); if (j) { j.s.v -= (m.clientX - px) * .026; j.y.v -= (m.clientY - py) * .02 } px = m.clientX; py = m.clientY };
+      const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId); growing?.stop(); hold(el) } move({x: m.clientX - dx, y: m.clientY - dy}) };
       const end = () => {
         for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) removeEventListener(n, f, true); if (!moved) return; letGo();
         const stop = c => { c.stopPropagation(); c.preventDefault() }; root.addEventListener('click', stop, {capture: true, once: true}); setTimeout(() => root.removeEventListener('click', stop, true), 50);
