@@ -7,7 +7,7 @@
   function tidy(ui) {
     const old = {text: '#fcfcfc', up: '#2fe3ac', down: '#ec397a', ink: '#0b0c0f', bold: true, box: true}, c = ui.card = {...ui.card}; if (!TD.LOOKS[ui.theme]) { ui.theme = 'armory'; if (c.bg !== 'mine') delete c.bg; for (const k in old) if (c[k] === old[k]) delete c[k] }
   }
-  const files = new Map(), art = new Map(), layers = new Map(), fontsReady = new Set();
+  const files = new Map(), art = new Map(), layers = new Map(), scenes = new Map(), fontsReady = new Set();
   /** The picture file for a background, fetched once. */
   function file(k) {
     if (!files.has(k)) files.set(k, (async () => {
@@ -22,7 +22,7 @@
     if (!art.has(id)) { art.set(id, file(w > W && /^\d$/.test(k) ? '4k/' + k : k).then(f => f && createImageBitmap(f, {resizeWidth: w, resizeHeight: Math.round(w * H / W), resizeQuality: 'high'})).catch(() => { art.delete(id); return null })); if (w > 300 && art.size > 24) art.delete([...art.keys()].find(x => !x.endsWith(':208'))) }
     return art.get(id);
   }
-  const forget = k => { files.delete(k); for (const m of [art, layers]) for (const id of [...m.keys()]) if (id.includes(k)) m.delete(id) };
+  const forget = k => { files.delete(k); for (const m of [art, layers, scenes]) for (const id of [...m.keys()]) if (id.includes(k)) m.delete(id) };
   /** The biggest pictures take a lot of memory, so only the newest two are kept. */
   const big = () => { const l = [...layers.keys()].filter(id => +id.split(',')[2] > 1600); while (l.length > 1) layers.delete(l.shift()) };
   function solMark(x, X, Y, h, color) {
@@ -63,58 +63,62 @@
   }
   const RANKS = [[1000, 'Mythic'], [300, 'Legendary'], [100, 'Epic'], [25, 'Rare'], [0, 'Common'], [-Infinity, 'Fallen']];
   /** card: {title, pnl, pct, rows: [[label, SOL amount | text, colour]]}. Amounts are paper SOL. */
-  async function draw(cv, card, {unit, rate, look, theme, tag = TAG, size = W}) {
-    theme = TD.look(theme); const T = TD.LOOKS[theme], FONT = T.font, l = style({theme, card: look}), h = Math.round(size * H / W), id = [theme, l.bg, size].join();
+  async function draw(cv, card, {unit, rate, look, theme, tag = TAG, size = W, wide = 1, tall = 1}) {
+    // wide and tall pull the card out of its usual shape: words keep their size and place along the edges, the picture fills what there is
+    theme = TD.look(theme); const T = TD.LOOKS[theme], FONT = T.font, l = style({theme, card: look}), CW = W * wide, CH = H * tall, px = size / W, pw = Math.round(CW * px), h = Math.round(CH * px), id = [theme, l.bg, size, wide, tall].join(), fill = Math.max(wide, tall);
     if (!fontsReady.has(FONT)) { await Promise.all([500, 700].map(w => document.fonts.load(`${w} 40px ${FONT}`))).catch(() => {}); if (document.fonts.check('500 40px ' + FONT)) fontsReady.add(FONT) }
     // everything that stays the same between two prices is drawn once and reused
     let layer = layers.get(id);
     if (!layer) {
-      const bg = l.bg === 'none' ? null : await bitmap(l.bg, size) || await bitmap(T.bg, size); layer = {bg: !!bg, cv: new OffscreenCanvas(size, h)}; const y = layer.cv.getContext('2d'); y.scale(size / W, h / H); plain(y, theme); if (bg) { y.drawImage(bg, 0, 0, W, H); shade(y, theme) }
-      if (size > 1600) { art.delete(l.bg + ':' + size); big() } if (layers.size > 3) layers.delete(layers.keys().next().value); layers.set(id, layer);
+      const sharp = Math.min(FULL, size * Math.ceil(fill * 2) / 2), key = [theme, l.bg, sharp].join(); let scene = scenes.get(key);
+      // the picture itself is drawn once, and laid in again for each new shape
+      if (!scene) { const bg = l.bg === 'none' ? null : await bitmap(l.bg, sharp) || await bitmap(T.bg, sharp), s = new OffscreenCanvas(sharp, Math.round(sharp * H / W)), z = s.getContext('2d'); z.scale(sharp / W, sharp / W); plain(z, theme); if (bg) z.drawImage(bg, 0, 0, W, H); scene = {bg: !!bg, cv: s}; art.delete(sharp > 1600 && l.bg + ':' + sharp); if (scenes.size > 2) scenes.delete(scenes.keys().next().value); scenes.set(key, scene) }
+      const bg = scene.bg; layer = {bg, cv: new OffscreenCanvas(pw, h)}; const y = layer.cv.getContext('2d'); y.scale(px, px); y.drawImage(scene.cv, CW - W * fill, (CH - H * fill) / 2, W * fill, H * fill); y.globalAlpha = bg ? 1 : Math.min(1, (fill - 1) * 3); shade(y, theme, CW, CH)
+      if (size > 1600) { big() } if (layers.size > 3) layers.delete(layers.keys().next().value); layers.set(id, layer);
     }
-    if (cv.width !== size) { cv.width = size; cv.height = h } const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.drawImage(layer.cv, 0, 0); x.scale(size / W, h / H); x.textBaseline = 'alphabetic'; x.textAlign = 'left';
-    const usd = unit === 'usd' && rate, f = (w, s) => { x.font = `${w} ${s}px ${FONT}` }, val = (v, plus) => usd ? TD.bucks(v * rate, plus) : amt(v, plus); (theme === 'classic' ? classic : modern)(x, card, {l, usd, rate, tag, f, val, bg: layer.bg, round: theme === 'liquid' || theme === 'neon', lit: theme === 'neon' && T});
+    if (cv.width !== pw || cv.height !== h) { cv.width = pw; cv.height = h } const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.drawImage(layer.cv, 0, 0); x.scale(px, px); x.textBaseline = 'alphabetic'; x.textAlign = 'left';
+    const usd = unit === 'usd' && rate, f = (w, s) => { x.font = `${w} ${s}px ${FONT}` }, val = (v, plus) => usd ? TD.bucks(v * rate, plus) : amt(v, plus); (theme === 'classic' ? classic : modern)(x, card, {l, usd, rate, tag, f, val, bg: layer.bg, round: theme === 'liquid' || theme === 'neon', lit: theme === 'neon' && T, W: CW, H: CH, drop: Math.round((CH - H) * .45)});
   }
   /** Darkens a picture where the words go. */
-  function shade(x, theme) {
+  function shade(x, theme, W, H) {
     const run = (x0, y0, x1, y1, stops, box) => { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([at, a]) => g.addColorStop(at, `rgba(0,0,0,${a})`)); x.fillStyle = g; x.fillRect(...box) };
-    if (theme === 'classic') run(0, 0, 0, 170, [[0, .72], [1, 0]], [0, 0, W, 170]); else { run(0, 0, W * .72, 0, [[0, .66], [1, 0]], [0, 0, W, H]); run(0, 590, 0, H, [[0, 0], [1, .8]], [0, 590, W, H - 590]) }
+    if (theme === 'classic') run(0, 0, 0, 170, [[0, .72], [1, 0]], [0, 0, W, 170]); else { run(0, 0, W * .72, 0, [[0, .66], [1, 0]], [0, 0, W, H]); run(0, H - 218, 0, H, [[0, 0], [1, .8]], [0, H - 218, W, 218]) }
   }
-  function modern(x, card, {l, usd, rate, tag, f, val, bg, round, lit}) {
+  function modern(x, card, {l, usd, rate, tag, f, val, bg, round, lit, W, H, drop}) {
     const slab = (X, Y, w, h) => { x.beginPath(); x.roundRect(X, Y, w, h, round ? Math.min(h / 2, 44) : 0); x.fill() };
     const good = card.pnl >= 0, c = good ? l.up : l.down, dim = a => { x.globalAlpha = a }, L = 64, main = card.pct == null ? val(card.pnl, true) : pctText(card.pct);
     sword(x, 84, 84, .62, l.up); x.fillStyle = l.text; f(700, 42); x.fillText(BRAND, 124, 99);
     if (card.pct != null) { const r = RANKS.find(r => card.pct >= r[0])[1]; f(700, 34); const w = x.measureText(r).width + 48; x.fillStyle = c; slab(W - L - w, 56, w, 58); x.fillStyle = l.ink; x.fillText(r, W - L - w + 24, 97) }
-    x.fillStyle = l.text; f(500, 50); x.fillText(card.title, L, 236, 620);
+    x.fillStyle = l.text; f(500, 50); x.fillText(card.title, L, 236 + drop, 620 + W - 1200);
     let size = 158; const wt = l.bold ? 700 : 500; do f(wt, size); while (x.measureText(main).width > (lit ? 612 : l.box ? 640 : 690) && (size -= 4) > 40); const mk = card.pct == null && !usd ? size * .8 : 0;
-    if (l.box) { x.fillStyle = c; slab(L, 268, x.measureText(main).width + mk + 56, 156) } x.fillStyle = l.box ? l.ink : c; const X = l.box ? L + 28 : L - 4; if (lit && !l.box) { glow(x, c, 34); const side = good ? 'up' : 'down'; if (l[side] === lit[side]) { const g = x.createLinearGradient(X, 0, X + mk + x.measureText(main).width, 0); g.addColorStop(0, c); g.addColorStop(1, lit[side + '2']); x.fillStyle = g } } if (mk) solMark(x, X, 346 - size * .28, size * .56, x.fillStyle); x.fillText(main, X + mk, 346 + size * .36); x.shadowBlur = 0;
-    if (card.pct != null) { f(700, 52); let q = L; if (!usd) q += solMark(x, L, 455, 38) + 16; const t = val(card.pnl, true); x.fillStyle = l.text; x.fillText(t, q, 493); q += x.measureText(t).width + 24; if (rate) { f(500, 38); dim(.72); x.fillText(usd ? amt(card.pnl, true) + ' SOL' : TD.bucks(card.pnl * rate, true), q, 493); dim(1) } }
-    if (l.name) { x.fillStyle = l.text; f(600, 40); x.fillText('@' + l.name, L, 576, 520) }
+    if (l.box) { x.fillStyle = c; slab(L, 268 + drop, x.measureText(main).width + mk + 56, 156) } x.fillStyle = l.box ? l.ink : c; const X = l.box ? L + 28 : L - 4; if (lit && !l.box) { glow(x, c, 34); const side = good ? 'up' : 'down'; if (l[side] === lit[side]) { const g = x.createLinearGradient(X, 0, X + mk + x.measureText(main).width, 0); g.addColorStop(0, c); g.addColorStop(1, lit[side + '2']); x.fillStyle = g } } if (mk) solMark(x, X, 346 + drop - size * .28, size * .56, x.fillStyle); x.fillText(main, X + mk, 346 + drop + size * .36); x.shadowBlur = 0;
+    if (card.pct != null) { f(700, 52); let q = L; if (!usd) q += solMark(x, L, 455 + drop, 38) + 16; const t = val(card.pnl, true); x.fillStyle = l.text; x.fillText(t, q, 493 + drop); q += x.measureText(t).width + 24; if (rate) { f(500, 38); dim(.72); x.fillText(usd ? amt(card.pnl, true) + ' SOL' : TD.bucks(card.pnl * rate, true), q, 493 + drop); dim(1) } }
+    if (l.name) { x.fillStyle = l.text; f(600, 40); x.fillText('@' + l.name, L, 576 + drop, 520) }
     let X0 = L; for (const [label, v, col] of card.rows.filter(r => r[2] !== 'pnl')) {
-      const color = k => k === 'up' ? l.up : k === 'down' ? l.down : l.text; x.fillStyle = l.text; f(500, 28); dim(.72); x.fillText(label, X0, 690); dim(1); let w = x.measureText(label).width, q = X0; f(600, 38);
-      if (Array.isArray(v)) for (const [t, k] of v) { x.fillStyle = color(k); x.fillText(t, q, 738); q += x.measureText(t).width }
-      else { if (typeof v === 'number' && !usd) q += solMark(x, X0, 711, 27) + 10; const t = typeof v === 'number' ? val(v, !!col) : v; x.fillStyle = color(col); x.fillText(t, q, 738); q += x.measureText(t).width }
+      const color = k => k === 'up' ? l.up : k === 'down' ? l.down : l.text; x.fillStyle = l.text; f(500, 28); dim(.72); x.fillText(label, X0, H - 118); dim(1); let w = x.measureText(label).width, q = X0; f(600, 38);
+      if (Array.isArray(v)) for (const [t, k] of v) { x.fillStyle = color(k); x.fillText(t, q, H - 70); q += x.measureText(t).width }
+      else { if (typeof v === 'number' && !usd) q += solMark(x, X0, H - 97, 27) + 10; const t = typeof v === 'number' ? val(v, !!col) : v; x.fillStyle = color(col); x.fillText(t, q, H - 70); q += x.measureText(t).width }
       X0 = Math.max(X0 + w, q) + 46;
     }
     // "Paper" is always on the card, so it can never pass for a real trade
-    x.fillStyle = l.text; f(600, 32); const t = tag.replace(TAG, TAG + ' trade'); if (bg) glow(x, '#000', 14); x.fillText(t, W - L - x.measureText(t).width, 738); x.shadowBlur = 0;
+    x.fillStyle = l.text; f(600, 32); const t = tag.replace(TAG, TAG + ' trade'); if (bg) glow(x, '#000', 14); x.fillText(t, W - L - x.measureText(t).width, H - 70); x.shadowBlur = 0;
   }
-  function classic(x, card, {l, usd, tag, f, val, bg}) {
+  function classic(x, card, {l, usd, tag, f, val, bg, W, H, drop}) {
     const wt = l.bold ? 700 : 500; x.fillStyle = l.text;
     // our mark, and the name with "Paper" beside it, so a card can never pass for a real trade
     sword(x, 92, 88, 1, l.text);
     f(500, 38); const tw = x.measureText(tag).width; x.fillStyle = l.text; x.fillText(tag, W - 54 - tw, 108); f(500, 58); const nw = x.measureText(BRAND.toUpperCase()).width; x.fillText(BRAND.toUpperCase(), W - 62 - tw - nw, 108);
-    f(500, 58); x.fillText(card.title, 62, 226, 600); if (card.note) { f(500, 30); x.fillText(card.note, 90 + Math.min(600, (f(500, 58), x.measureText(card.title).width)), 224) }
+    f(500, 58); x.fillText(card.title, 62, 226 + drop, 600); if (card.note) { f(500, 30); x.fillText(card.note, 90 + Math.min(600, (f(500, 58), x.measureText(card.title).width)), 224 + drop) }
     const good = card.pnl >= 0, c = good ? l.up : l.down, big = val(card.pnl, true); f(wt, 84); const mk = usd ? 0 : 88, bw = Math.max(555, x.measureText(big).width + mk + 56);
-    if (l.box) { x.fillStyle = c; x.fillRect(60, 254, bw, 114) } x.fillStyle = l.box ? l.ink : c; if (!usd) solMark(x, 86, 284, 54, x.fillStyle); x.fillText(big, 86 + mk, 341);
+    if (l.box) { x.fillStyle = c; x.fillRect(60, 254 + drop, bw, 114) } x.fillStyle = l.box ? l.ink : c; if (!usd) solMark(x, 86, 284 + drop, 54, x.fillStyle); x.fillText(big, 86 + mk, 341 + drop);
     card.rows.forEach(([label, v, col], i) => {
-      const y = 456 + i * 59, color = col === 'pnl' ? c : col === 'up' ? l.up : col === 'down' ? l.down : l.text; f(500, 38); x.fillStyle = col === 'pnl' ? c : l.text; x.fillText(label, 86, y);
+      const y = 456 + drop + i * 59, color = col === 'pnl' ? c : col === 'up' ? l.up : col === 'down' ? l.down : l.text; f(500, 38); x.fillStyle = col === 'pnl' ? c : l.text; x.fillText(label, 86, y);
       if (Array.isArray(v)) { let X = 446; for (const [t, k] of v) { x.fillStyle = k === 'up' ? l.up : k === 'down' ? l.down : l.text; x.fillText(t, X, y); X += x.measureText(t).width } return }
       if (typeof v === 'string') { x.fillStyle = color; x.fillText(v, 446, y); return }
       const m = usd ? 0 : solMark(x, 446, y - 27, 27) + 10; x.fillStyle = color; x.fillText(val(v, !!col), 446 + m, y);
     });
-    if (l.name) { x.fillStyle = '#526fff'; x.fillRect(58, 636, 68, 68); x.fillStyle = '#fff'; f(700, 42); x.textAlign = 'center'; x.fillText(l.name[0].toUpperCase(), 92, 685); x.textAlign = 'left'; x.fillStyle = l.text; f(500, 56); x.fillText('@' + l.name, 148, 690, 520) }
-    f(500, 27); x.fillStyle = l.text; x.globalAlpha = .8; x.fillText('Paper trade, play money', 58, 748); x.globalAlpha = 1;
+    if (l.name) { x.fillStyle = '#526fff'; x.fillRect(58, H - 172, 68, 68); x.fillStyle = '#fff'; f(700, 42); x.textAlign = 'center'; x.fillText(l.name[0].toUpperCase(), 92, H - 123); x.textAlign = 'left'; x.fillStyle = l.text; f(500, 56); x.fillText('@' + l.name, 148, H - 118, 520) }
+    f(500, 27); x.fillStyle = l.text; x.globalAlpha = .8; x.fillText('Paper trade, play money', 58, H - 60); x.globalAlpha = 1;
   }
 
   // ------------------------------------------------------------ ready-made cards

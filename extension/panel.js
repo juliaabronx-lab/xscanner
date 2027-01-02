@@ -4,7 +4,7 @@
   if (globalThis.__lpPanel) return; globalThis.__lpPanel = true;
   const {esc, price, sol, pct, qty, cls, now, cap, ask, amt, money, ICON, SOLM, LOGO, BRAND, Cards} = TD, Sites = globalThis.TDSites;
   const SITE = Sites.find(location.href)?.site; if (!SITE) return;
-  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, scale: 1, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, feel: true, theme: 'armory', tint: '', cur: 'USD', fx: {}, tone: 'soft'};
+  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, liveX: 1, liveY: 1, scale: 1, panW: 324, panH: 0, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, feel: true, theme: 'armory', tint: '', cur: 'USD', fx: {}, tone: 'laser', laser: true};
   const S = {href: '', key: null, tok: null, px: null, now: null, feed: null, raw: null, rate: null, err: '', book: null, tab: 'instant', busy: '', seen: null, edit: false, gone: false, fails: 0,
     form: {side: 'buy', type: 'market', by: 'mc', px: '', buy: '', sell: ''}};
 
@@ -20,9 +20,9 @@
 .tb{display:flex;gap:15px;padding:0 10px;border-bottom:1px solid var(--line);flex:none}.lp .tb button{height:32px;color:var(--t3);border-bottom:2px solid transparent;white-space:nowrap;margin-bottom:-1px}.lp .tb button:hover{color:var(--t2)}.lp .tb .on{color:var(--t1);border-color:var(--t1)}
 .bd{overflow:auto;padding:10px;scrollbar-width:thin;overscroll-behavior:contain;flex:1}
 .h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;white-space:nowrap}.h>b{font-weight:600;font-size:13px}.h>span{overflow:hidden;text-overflow:ellipsis;color:var(--t2)}
-.gd{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.lp .gd button{height:28px;border-radius:99px;border:1px solid;font-weight:600;position:relative;overflow:hidden}.lp .gd .gb{color:var(--up);border-color:color-mix(in srgb,var(--up) 60%,transparent)}.lp .gd .gs{color:var(--down);border-color:color-mix(in srgb,var(--down) 60%,transparent)}.lp .gd .gb:hover:not(:disabled){background:color-mix(in srgb,var(--up) 15%,transparent)}.lp .gd .gs:hover:not(:disabled){background:color-mix(in srgb,var(--down) 15%,transparent)}.lp .gd button:active:not(:disabled){transform:scale(.93)}.lp .gd button sup{font-size:9px;margin-left:3px;line-height:0}
+.gd{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.bd:has(>.gd){display:flex;flex-direction:column}.bd>*{flex:none}.bd>.gd{flex:1 0 auto;grid-auto-rows:minmax(28px,1fr)}.lp .gd button{height:auto;min-height:28px;border-radius:14px;border:1px solid;font-weight:600;position:relative;overflow:hidden}.lp .gd .gb{color:var(--up);border-color:color-mix(in srgb,var(--up) 60%,transparent)}.lp .gd .gs{color:var(--down);border-color:color-mix(in srgb,var(--down) 60%,transparent)}.lp .gd .gb:hover:not(:disabled){background:color-mix(in srgb,var(--up) 15%,transparent)}.lp .gd .gs:hover:not(:disabled){background:color-mix(in srgb,var(--down) 15%,transparent)}.lp .gd button:active:not(:disabled){transform:scale(.93)}.lp .gd button sup{font-size:9px;margin-left:3px;line-height:0}
 .lp .land::after{content:'';position:absolute;inset:0;background:currentColor;opacity:.24;transform-origin:0 0;animation:lp-land var(--land,.8s) linear both}.lp .rl .land{opacity:.6}.bd.new{animation:lp-in .14s ease-out}
-.lp .gd input{height:28px;border-radius:99px;text-align:center;padding:0 4px}
+.lp .gd input{height:auto;min-height:28px;border-radius:14px;text-align:center;padding:0 4px}
 .rl{display:flex;align-items:center;gap:12px;margin-top:9px;height:18px;color:var(--t2);white-space:nowrap}.rl span,.lp .rl button,.rl label{display:inline-flex;align-items:center;gap:4px}.rl .i{width:12px;height:12px}.rl .e{margin-left:auto}.rl label{cursor:pointer;gap:6px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:7px}.fld{display:flex;align-items:center;background:var(--field);border:1px solid var(--line);border-radius:6px;padding-left:9px;color:var(--t3);white-space:nowrap;height:32px}.fld:focus-within{border-color:var(--acc)}.lp .fld input{border:0;background:none;text-align:right;color:var(--t1);height:30px}
 .tpsl{margin-top:9px}.tb.in{padding:0;margin-top:4px}.sep{border-top:1px solid var(--line);margin:11px -10px}
@@ -31,12 +31,12 @@
 .hint{color:var(--t3);margin:8px 0 10px;min-height:16px}.hint.sold{margin:0 0 8px}
 .li{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.li:first-child{border:0;padding-top:0}.li>span{flex:1;min-width:0}.li>.pic{flex:none}.li b{font-weight:600}.li small{display:block;color:var(--t3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.li .r{flex:none;text-align:right}.lp .pill{height:24px;padding:0 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--down) 60%,transparent);color:var(--down);font-weight:600;white-space:nowrap}.lp .pill:hover:not(:disabled){background:color-mix(in srgb,var(--down) 15%,transparent)}.lp .pill.n{border-color:var(--line2);color:var(--t2)}.lp .pill.n:hover{background:var(--raise)}
 /* invisible grips along every edge of the PnL card; the corners light up under the mouse */
-.lc .gr{position:absolute;z-index:1;touch-action:none}.lc [data-c=n],.lc [data-c=s]{left:0;right:0;height:9px;cursor:ns-resize}.lc [data-c=e],.lc [data-c=w]{top:0;bottom:0;width:9px;cursor:ew-resize}.lc [data-c=n]{top:0}.lc [data-c=s]{bottom:0}.lc [data-c=e]{right:0}.lc [data-c=w]{left:0}.lc :is([data-c=nw],[data-c=ne],[data-c=sw],[data-c=se]){width:24px;height:24px;z-index:2}.lc [data-c=nw]{left:0;top:0;cursor:nwse-resize}.lc [data-c=se]{right:0;bottom:0;cursor:nwse-resize}.lc [data-c=ne]{right:0;top:0;cursor:nesw-resize}.lc [data-c=sw]{left:0;bottom:0;cursor:nesw-resize}
-.lc .gr::after{content:'';position:absolute;inset:4px;opacity:0;transition:opacity .12s;border:0 solid var(--t1)}.lc:hover .gr::after{opacity:.55}.lc .gr:hover::after{opacity:1}.lc [data-c=nw]::after{border-width:2px 0 0 2px}.lc [data-c=ne]::after{border-width:2px 2px 0 0}.lc [data-c=sw]::after{border-width:0 0 2px 2px}.lc .rz{width:24px;height:24px;background-size:16px 16px;background-position:100% 100%;background-repeat:no-repeat}.lc>div{z-index:3}
+:is(.lc,.p) .gr{position:absolute;z-index:1;touch-action:none}:is(.lc,.p) [data-c=n],:is(.lc,.p) [data-c=s]{left:0;right:0;height:9px;cursor:ns-resize}:is(.lc,.p) [data-c=e],:is(.lc,.p) [data-c=w]{top:0;bottom:0;width:9px;cursor:ew-resize}:is(.lc,.p) [data-c=n]{top:0}:is(.lc,.p) [data-c=s]{bottom:0}:is(.lc,.p) [data-c=e]{right:0}:is(.lc,.p) [data-c=w]{left:0}:is(.lc,.p) :is([data-c=nw],[data-c=ne],[data-c=sw],[data-c=se]){width:24px;height:24px;z-index:2}:is(.lc,.p) [data-c=nw]{left:0;top:0;cursor:nwse-resize}:is(.lc,.p) [data-c=se]{right:0;bottom:0;cursor:nwse-resize}:is(.lc,.p) [data-c=ne]{right:0;top:0;cursor:nesw-resize}:is(.lc,.p) [data-c=sw]{left:0;bottom:0;cursor:nesw-resize}
+:is(.lc,.p) .gr::after{content:'';position:absolute;inset:4px;opacity:0;transition:opacity .12s;border:0 solid var(--t1)}:is(.lc,.p):hover .gr::after{opacity:.55}:is(.lc,.p) .gr:hover::after{opacity:1}:is(.lc,.p) [data-c=nw]::after{border-width:2px 0 0 2px}:is(.lc,.p) [data-c=ne]::after{border-width:2px 2px 0 0}:is(.lc,.p) [data-c=sw]::after{border-width:0 0 2px 2px}.lp .p :is([data-c=e],[data-c=w]){width:5px}.lp .p :is([data-c=n],[data-c=s]){height:5px}.lc .rz{width:24px;height:24px;background-size:16px 16px;background-position:100% 100%;background-repeat:no-repeat}.lc>div{z-index:3}
 .bar{position:fixed;display:flex;align-items:center;gap:14px;height:42px;padding:0 18px 0 11px;background:var(--bg);border:1px solid var(--line2);border-radius:8px;box-shadow:0 12px 40px #000a;cursor:grab;touch-action:none;user-select:none;white-space:nowrap}.bar:active{cursor:grabbing}.bar .in{display:contents}.bar .st{display:flex;gap:6px;align-items:center}.bar .st small{color:var(--t3);font-size:11px}.bar .st b{font-weight:600;font-size:13px}.bar .ps{display:flex;gap:5px}.bar .ps:empty{display:none}.lp .bar .ps .chip{gap:5px;color:var(--t1)}.bar .ic{display:flex;gap:1px}
 .pick{position:relative;display:inline-flex;align-items:center;gap:3px;flex:none;height:20px;padding:0 5px 0 7px;border:1px solid var(--line2);border-radius:99px;color:var(--t2);font-size:11px;font-weight:600;overflow:hidden}.pick:hover,.pick:focus-within{color:var(--t1);border-color:var(--t3)}.pick .i{width:10px;height:10px}.lp .pick [data-pick]{position:absolute;inset:0}.lp .pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:13px}.tb .pick{align-self:center}.tb:has(.pick){gap:12px}
 .h .cm{color:var(--t3);font-weight:500;font-size:12px}
-.lc{position:fixed;width:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line2);box-shadow:0 16px 50px #000b;cursor:grab;touch-action:none}.lc canvas{display:block;width:100%;aspect-ratio:1200/808;height:auto}.lc div{position:absolute;right:20px;bottom:6px;display:flex;gap:2px;background:#0b0c0fcc;border-radius:6px;opacity:0;transition:opacity .15s}.lc:hover div,.lc:focus-within div{opacity:1}
+.lc{position:fixed;width:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line2);box-shadow:0 16px 50px #000b;cursor:grab;touch-action:none}.lc canvas{display:block;width:100%;height:100%}.lc div{position:absolute;right:20px;bottom:6px;display:flex;gap:2px;background:#0b0c0fcc;border-radius:6px;opacity:0;transition:opacity .15s}.lc:hover div,.lc:focus-within div{opacity:1}
 .lp .ov.light{background:#0000004d}.fol{position:relative;width:min(820px,calc(100vw - 120px));height:min(580px,calc(100vh - 120px))}.fol iframe{display:block;width:100%;height:100%;border:0;opacity:0;transition:opacity .12s;color-scheme:dark}.fol iframe.on{opacity:1}.lp .fol>.ib{position:absolute;right:10px;top:8px;width:30px;height:30px;z-index:1;color:var(--t1);background:var(--raise)}
 .set{width:400px}.set .in{padding:12px;display:flex;flex-direction:column;gap:12px;min-height:min(500px,calc(100vh - 140px))}.set .in>.cta{margin-top:auto}.set .tb{padding:0 14px}.lp .set .tb button{font-size:13px;height:34px}.bk b{display:block;font-weight:600;font-size:13.5px;margin-bottom:5px}.lp .set .in .btn{height:36px;justify-content:center}.set .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.set .tri{border:1px solid var(--line2);border-radius:8px;overflow:hidden;text-align:center}.set .tri:focus-within{border-color:var(--acc)}.lp .set .tri input{border:0;border-radius:0;background:none;text-align:center;height:38px;font-size:14px}.set .tri span{display:flex;justify-content:center;gap:5px;align-items:center;border-top:1px solid var(--line);height:28px;font-size:10.5px;color:var(--t3);background:var(--bg2)}.set .ck{display:flex;align-items:center;gap:8px;color:var(--t2);cursor:pointer}.set p{margin:0;color:var(--t3)}.set .cap{color:var(--t3);font-size:11px;margin:0 0 6px}.set .in>*{min-width:0}.set .cur{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lp .set select{width:100%;min-width:0;height:32px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:0 8px;color:var(--t1);cursor:pointer}.set .cur label{display:flex;align-items:center;gap:7px;color:var(--t2);white-space:nowrap}.set .cap.b{margin:6px 0 0}.lp .cap button{color:var(--acc);text-decoration:underline}.lp select optgroup{background:var(--bg);color:var(--t3)}.lp select option{color:var(--t1)}
 .set .tints{display:flex;gap:5px;align-items:center}.lp .tints button{width:25px;height:25px;border:1px solid var(--line2);flex:none;border-radius:7px}.lp .tints button.on{outline:2px solid var(--t1);outline-offset:1px}.tints label{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--t2);white-space:nowrap}.lp .tints input{width:36px;height:26px}
@@ -77,7 +77,9 @@
   function toast(msg, kind = '') { const box = root.querySelector('.toasts'), d = document.createElement('div'); d.className = 'toast ' + kind; d.innerHTML = ICON[kind === 'bad' ? 'x' : 'ok'] + `<span>${esc(msg)}</span>`; box.append(d); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => { d.animate?.([{}, {opacity: 0, transform: 'translateY(-8px)'}], {duration: 160, fill: 'forwards'}); setTimeout(() => d.remove(), 170) }, 4300) }
   let audio;
   function beep(kind) {
-    if (!UI.sound) return; const [wave, vol, len] = {soft: ['triangle', .08, .16], chime: ['sine', .1, .45], arcade: ['square', .025, .1]}[UI.tone] || ['triangle', .08, .16];
+    if (!UI.sound) return;
+    if (UI.tone === 'laser' && kind !== 'bad') { try { audio ||= new AudioContext(); audio.resume(); TD.laser(audio, kind === 'buy' ? 'buy' : 'sell') } catch {} return }
+    const [wave, vol, len] = {soft: ['triangle', .08, .16], chime: ['sine', .1, .45], arcade: ['square', .025, .1]}[UI.tone] || ['triangle', .08, .16];
     try { audio ||= new AudioContext(); audio.resume(); ({buy: [440, 660], win: [523, 659, 784], loss: [392, 294], bad: [180]})[kind].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .08; o.type = wave; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + .01) }) } catch {}
   }
   const tell = t => { const won = (UI.fees ? t.pnl : t.gross_pct ?? t.pnl) >= 0; S.seen?.add(t.id); toast(TD.fillText(t), t.side === 'buy' || won ? 'good' : 'loss'); beep(t.side === 'buy' ? 'buy' : won ? 'win' : 'loss'); bump(LC, .95); bump(BAR, .95) };
@@ -241,7 +243,7 @@
   function paint() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const t = performance.now(); render(); cost = cost * .9 + (performance.now() - t) * .1 }) } }
   function render() {
     const b = S.book, p = holding(), t = S.tok; P.hidden = UI.min; LK(); const bo = UI.feel ? ' bo' : ''; LP.className = `lp t-${UI.theme}${bo}`; PW.className = `lp t-classic${bo}${{glass: ' gl', neon: ' ne'}[UI.tint] || ''}`; glass(); tint(); if (!UI.full) S.tab = 'instant'; paintBar(b);
-    const sk = String(UI.full); if (sk !== shell) { shell = sk; bodyKey = bodyTab = ''; P.innerHTML = '<div class="hd"></div>' + (UI.full ? '<div class="cn"></div><div class="tb"></div>' : '') + '<div class="bd"></div><button type="button" class="ft" data-do="unit" title="Switch between SOL and your currency"></button><button type="button" class="rz" data-rz="panel"></button>'; label() }
+    const sk = String(UI.full); if (sk !== shell) { shell = sk; bodyKey = bodyTab = ''; P.innerHTML = '<div class="hd"></div>' + (UI.full ? '<div class="cn"></div><div class="tb"></div>' : '') + '<div class="bd"></div><button type="button" class="ft" data-do="unit" title="Switch between SOL and your currency"></button><button type="button" class="rz" data-rz="panel"></button>' + ['n', 'e', 's', 'w'].map(c => `<span class="gr" data-rz="panel" data-c="${c}"></span>`).join(''); label() }
     if (UI.min) { settle(); return live_card() }
     const hard = UI.mode === 'hard';
     put('.hd', LOGO(18) + [0, 1, 2].map(i => `<button type="button" class="pre ${b?.settings.active === i ? 'on' : ''}" data-pre="${i}" aria-pressed="${b?.settings.active === i}">P${i + 1}</button>`).join('') + btn('edit', S.edit ? 'ok' : 'pen', S.edit ? 'Save amounts' : 'Edit button amounts', S.edit) + btn('settings', 'gear', 'Settings, looks and backup') + `<span class="sp"></span><button type="button" class="chip ${hard ? 'hard' : ''}" data-do="mode" title="Play money. Click to switch between practice and hard mode.">${ICON.wallet}${hard ? 'Hard' : 'Practice'}</button>` + btn('full', UI.full ? 'less' : 'more', UI.full ? 'Show only instant trade' : 'Show orders and positions') + btn('min', 'x', 'Hide the panel'));
@@ -323,10 +325,10 @@
   async function live_card() {
     const off = !UI.live || !S.book; if (LC.hidden !== off) { LC.hidden = off; if (!off) { placeCard(); bump(LC, .88) } } if (off || drawing) return;
     // drawn as sharp as it is shown, and no more often than eight times a second
-    const size = gesture === LC && LC._size || Math.min(3840, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
-    const c = cardNow(), k = JSON.stringify([size, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
-    if (k === drawn) return; const wait = drawn && drawT + 120 - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
-    LC.querySelector('.code').textContent = TD.unitName(UI.unit); drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size}); drawn = k } finally { drawing = false }
+    const size = (gesture === LC || LC._j?.on) && LC._size || Math.min(3840, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
+    const c = cardNow(), k = JSON.stringify([size, UI.liveX, UI.liveY, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
+    if (k === drawn) return; const wait = drawn && drawT + (gesture === LC || LC._j?.on ? 24 : 120) - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
+    LC.querySelector('.code').textContent = TD.unitName(UI.unit); drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size, wide: UI.liveX, tall: UI.liveY}); drawn = k } finally { drawing = false }
   }
   const getTrades = async () => { rows = (await ask('trades', {mode: UI.mode})).rows };
   async function shareNow() {
@@ -349,7 +351,7 @@
         <div><p class="cap">Currency</p><div class="cur"><select data-cur aria-label="Currency">${TD.currencies(UI, fx)}</select>${UI.unit === 'usd' && TD.cur.code !== 'USD' ? `<label>1 USD =<input type="number" step="any" min="0" data-rate value="${+TD.cur.rate.toPrecision(6)}" aria-label="${TD.cur.code} for 1 US dollar">${TD.cur.code}</label>` : ''}</div>${UI.unit === 'usd' && TD.cur.code !== 'USD' ? `<p class="cap b">${UI.fx[TD.cur.code] ? '<button type="button" data-live>Your own rate. Use the market rate</button>' : `Market rate from ${fx.date}. Type over it to use your own.`}</p>` : ''}</div>
         <p>Your balance always pays the site, pool and tip fees.</p>` : page === 'look' ? `<div><p class="cap">Look of the PnL card, calendar, bar and portfolio</p><div class="looks" role="group" aria-label="Look">${Object.entries(TD.LOOKS).map(([v, l]) => `<button type="button" data-theme="${v}" class="lookb ${UI.theme === v ? 'on' : ''}" aria-pressed="${UI.theme === v}"><svg width="66" height="21" viewBox="0 0 44 14" aria-hidden="true"><rect width="44" height="14" fill="${l.page}"/><rect x="4" y="4" width="22" height="6" fill="${l.up}"/><rect x="30" y="4" width="10" height="6" fill="${l.down}"/></svg>${l.name}</button>`).join('')}</div></div>
         <div><p class="cap">Trade card background</p><div class="tints" role="group" aria-label="Trade card background">${TINTS.map((v, n) => `<button type="button" data-tint="${v}" class="${(UI.tint || TINTS[0]) === v ? 'on' : ''}" title="${n ? 'Use this color' : 'Original'}" aria-label="${n ? 'Color ' + v : 'Original color'}"></button>`).join('')}${Object.entries(COATS).map(([v, [l]]) => `<button type="button" data-tint="${v}" class="${UI.tint === v ? 'on' : ''}" title="${l}" aria-label="${l}"></button>`).join('')}<label>Any<input type="color" aria-label="Any color" data-tintc value="${esc(COATS[UI.tint] ? TINTS[0] : UI.tint || TINTS[0])}"></label></div></div>
-        <div><p class="cap">Sound and feel</p><div class="sg" role="group" aria-label="Sound">${[['', 'No sound'], ['soft', 'Soft'], ['chime', 'Chime'], ['arcade', 'Arcade']].map(([v, l]) => `<button type="button" data-tone="${v}" class="${(UI.sound ? UI.tone : '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div><div class="two">${[['feel', 'Bouncy feel'], ['bar', 'PnL bar']].map(([u, l]) => ck(`data-u="${u}"`, UI[u], l)).join('')}</div>` : copy ? `<div class="bk"><b>Replace what is here?</b><p>This copy was saved ${esc(copy.at ? new Date(copy.at).toLocaleString() : 'earlier')}. Your balance, coins, orders and trades here, in Practice and Hard, will be replaced by the ones in it.</p></div><div class="two"><button type="button" class="btn" data-bk="no">Keep what I have</button><button type="button" class="btn on" data-bk="yes">Replace</button></div>` : `<div class="bk"><b>Keep your trades safe</b><p>Closing ${TD.BRAND} or Chrome deletes nothing. Removing ${TD.BRAND} from Chrome does, so save a copy first. It holds your balance, coins, orders and trades.</p></div><div class="two"><button type="button" class="btn on" data-bk="save">${ICON.down}Save a copy</button><button type="button" class="btn" data-bk="open">${ICON.up}Open a copy</button></div><input type="file" accept="application/json,.json" hidden>`}${page === 'backup' ? '' : '<button class="cta">Continue</button>'}</div>`;
+        <div><p class="cap">Sound and feel</p><div class="sg" role="group" aria-label="Sound">${[['', 'No sound'], ['laser', 'Laser'], ['soft', 'Soft'], ['chime', 'Chime'], ['arcade', 'Arcade']].map(([v, l]) => `<button type="button" data-tone="${v}" class="${(UI.sound ? UI.tone : '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div><div class="two">${[['feel', 'Bouncy feel'], ['bar', 'PnL bar']].map(([u, l]) => ck(`data-u="${u}"`, UI[u], l)).join('')}</div>` : copy ? `<div class="bk"><b>Replace what is here?</b><p>This copy was saved ${esc(copy.at ? new Date(copy.at).toLocaleString() : 'earlier')}. Your balance, coins, orders and trades here, in Practice and Hard, will be replaced by the ones in it.</p></div><div class="two"><button type="button" class="btn" data-bk="no">Keep what I have</button><button type="button" class="btn on" data-bk="yes">Replace</button></div>` : `<div class="bk"><b>Keep your trades safe</b><p>Closing ${TD.BRAND} or Chrome deletes nothing. Removing ${TD.BRAND} from Chrome does, so save a copy first. It holds your balance, coins, orders and trades.</p></div><div class="two"><button type="button" class="btn on" data-bk="save">${ICON.down}Save a copy</button><button type="button" class="btn" data-bk="open">${ICON.up}Open a copy</button></div><input type="file" accept="application/json,.json" hidden>`}${page === 'backup' ? '' : '<button class="cta">Continue</button>'}</div>`;
       box.querySelectorAll('[data-tint]').forEach(b => { b.style.background = COATS[b.dataset.tint]?.[1] || b.dataset.tint });      // from script, because a site's rules can block inline styles
     };
     box.addEventListener('input', e => { if ('tintc' in e.target.dataset) { UI.tint = e.target.value; tint(); return } const f = e.target.dataset.f; if (f) { if (f in D) D[f] = e.target.value; else D.presets[i][k][f] = e.target.value } });
@@ -376,7 +378,7 @@
   const tune = (settings, done) => { if (S.raw && !S.busy && !settings.preset) { S.raw = {...S.raw, settings: {...S.raw.settings, ...settings}}; mark() } return act('settings', {settings}, 'set', done) };
   function saveAmounts() { const list = q => [...P.querySelectorAll(q)].map(i => i.value); tune({preset: {i: set().active, buys: list('[data-b]'), sells: list('[data-s]')}}, () => { S.edit = false; toast('Amounts saved', 'good') }) }
   const DO = {
-    refresh: () => location.reload(), min: () => { UI.min = !UI.min; saveUI() }, full: () => { UI.full = !UI.full; saveUI() }, unit: () => { UI.unit = UI.unit === 'usd' ? 'sol' : 'usd'; saveUI() }, live: () => { UI.live = !UI.live; drawn = ''; saveUI() }, share: shareNow, settings: settingsWindow,
+    refresh: () => location.reload(), min: () => { UI.min = !UI.min; saveUI() }, full: () => { UI.full = !UI.full; UI.panH = 0; saveUI() }, unit: () => { UI.unit = UI.unit === 'usd' ? 'sol' : 'usd'; saveUI() }, live: () => { UI.live = !UI.live; drawn = ''; saveUI() }, share: shareNow, settings: settingsWindow,
     cal: async () => { if (S.book) { await getTrades(); Cards.calendar(ctx, () => S.book) } },
     mode: () => { if (S.busy) return; UI.mode = UI.mode === 'hard' ? 'practice' : 'hard'; S.book = S.raw = null; S.seen = null; S.edit = false; saveUI(); toast(UI.mode === 'hard' ? 'Hard mode: 1 SOL a day, no resets' : 'Practice mode'); live() },
     edit: () => { if (!S.edit) { S.edit = true; S.tab = 'instant'; paint() } else if (P.querySelector('[data-b]')) saveAmounts(); else { S.edit = false; paint() } },
@@ -412,30 +414,57 @@
      work out again. Their own sizes come from an observer instead of being measured on every move. */
   let gesture = null, VW = innerWidth, VH = innerHeight;
   const fit = (el, k, at, low = 8) => {
-    const w = (el._w ?? el.offsetWidth) * k, h = (el._h2 ?? el.offsetHeight) * k, n = gesture === el ? v => v.toFixed(2) : Math.round, t = `translate3d(${n(Math.max(8, Math.min(at.x, VW - w - 8)))}px,${n(Math.max(8, Math.min(at.y, VH - h - low)))}px,0) scale(${k})`;
-    if (el._t !== t) { el._t = t; el.style.transform = t }
+    const w = (el._w ?? el.offsetWidth) * k, h = (el._h2 ?? el.offsetHeight) * k, n = gesture === el ? v => +v.toFixed(2) : Math.round, x = n(Math.max(8, Math.min(at.x, VW - w - 8))), y = n(Math.max(8, Math.min(at.y, VH - h - low))), t = `translate3d(${x}px,${y}px,0) scale(${k})` + (el._j?.on ? bend(el._j, w / k, h / k) : '');
+    el._at = {x, y}; if (el._t !== t) { el._t = t; el.style.transform = t }
   };
   const low = () => !BAR.hidden && !UI.barPos ? 66 : 8;
-  function place() { const m = Math.round((VH - 8 - low()) / UI.scale) + 'px'; if (P._m !== m && gesture !== P) { P._m = m; P.style.maxHeight = m } fit(P, UI.scale, UI.pos[SITE] || {x: VW - 650, y: VH}, low()) }
+  /** A card's own width and height before scaling. Said here as well, so nothing waits for the browser to measure it. */
+  const measure = (el, w, h, css) => { const id = w + ' ' + h; if (el._wh === id) return; el._wh = id; el.style.width = w + 'px'; el.style[css] = h ? h + 'px' : ''; el._w = w; if (h) el._h2 = h };
+  function place() { measure(P, UI.panW, UI.panH, 'minHeight'); const m = Math.round((VH - 8 - low()) / UI.scale) + 'px'; if (P._m !== m && gesture !== P) { P._m = m; P.style.maxHeight = m } fit(P, UI.scale, UI.pos[SITE] || {x: VW - 650, y: VH}, low()) }
   function placeBar() { fit(BAR, UI.barScale, UI.barPos || {x: (VW - (BAR._w ?? BAR.offsetWidth) * UI.barScale) / 2, y: VH - 58}) }
-  function placeCard() { fit(LC, UI.liveW / 300, UI.livePos || {x: VW - 980, y: 90}) }
+  function placeCard() { measure(LC, +(300 * UI.liveX).toFixed(1), +(202 * UI.liveY).toFixed(1), 'height'); fit(LC, UI.liveW / 300, UI.livePos || {x: VW - 980, y: 90}) }
   const placeAll = () => { place(); placeBar(); placeCard() };
   /** After a redraw: put things in their place only if something about their place changed. */
-  function settle() { const k = JSON.stringify([UI.scale, UI.pos[SITE], UI.barScale, UI.barPos, UI.liveW, UI.livePos, BAR.hidden, P.hidden, LC.hidden]); if (k !== spot) { spot = k; placeAll() } }
+  function settle() { const k = JSON.stringify([UI.scale, UI.pos[SITE], UI.barScale, UI.barPos, UI.liveW, UI.liveX, UI.liveY, UI.panW, UI.panH, UI.livePos, BAR.hidden, P.hidden, LC.hidden]); if (k !== spot) { spot = k; placeAll() } }
   const sizes = new ResizeObserver(list => { for (const {target: el, borderBoxSize: [b]} of list) if (b.inlineSize) { el._w = b.inlineSize; el._h2 = b.blockSize; (el === P ? place : el === BAR ? placeBar : placeCard)() } }); for (const el of [P, BAR, LC]) sizes.observe(el);
-  const hold = el => { gesture = el; el.dataset.grab = '' }, letGo = () => { if (gesture) delete gesture.dataset.grab; gesture = null; place(); live_card() };
-  /* Drag a corner to make the panel, the bar or the PnL card any size. Everything inside grows with it. Double-click puts it back. */
+  /* Jelly. On top of its real place and size a card has a stretch sideways, a stretch up and down and a lean, each on a soft spring. The hand pulls them,
+     letting go sets them free, and they swing out around the point that is held still (ox, oy). It is all in the transform. */
+  const bend = (j, w, h) => ` translate(${(w * j.ox).toFixed(2)}px,${(h * j.oy).toFixed(2)}px) skewX(${j.s.p.toFixed(5)}rad) scale(${j.x.p.toFixed(5)},${j.y.p.toFixed(5)}) translate(${(-w * j.ox).toFixed(2)}px,${(-h * j.oy).toFixed(2)}px)`;
+  const still = matchMedia('(prefers-reduced-motion:reduce)'), again = el => (el === P ? place : el === BAR ? placeBar : placeCard)();
+  function jelly(el, ox, oy) {
+    if (!UI.feel || still.matches) return null; const j = el._j ||= {x: {p: 1, v: 0, g: 1, r: 1, m: .3}, y: {p: 1, v: 0, g: 1, r: 1, m: .3}, s: {p: 0, v: 0, g: 0, r: 0, m: .12}, raf: 0, last: 0}, all = [j.x, j.y, j.s]; j.ox = ox; j.oy = oy;
+    const step = t => {
+      let dt = Math.min(.04, j.last ? (t - j.last) / 1000 : .016); j.last = t; const drag = gesture === el ? 18 : 8.5;
+      for (; dt > 0; dt -= .004) { const d = Math.min(dt, .004); for (const q of all) { q.v += (-430 * (q.p - q.g) - drag * q.v) * d; q.p = Math.max(q.r - q.m, Math.min(q.r + q.m, q.p + q.v * d)) } }
+      j.on = gesture === el || all.some(q => Math.abs(q.p - q.r) > .0008 || Math.abs(q.v) > .012); if (j.on) j.raf = requestAnimationFrame(step); else { j.raf = j.last = 0; for (const q of all) { q.p = q.r; q.v = 0 } delete el.dataset.grab }
+      again(el); if (!j.on) live_card();
+    };
+    j.on = true; j.raf ||= requestAnimationFrame(step); return j;
+  }
+  const hold = el => { gesture = el; el.dataset.grab = '' }, letGo = () => { const el = gesture, j = el?._j; gesture = null; if (j?.on) { j.x.g = j.y.g = 1; j.s.g = 0 } else if (el) delete el.dataset.grab; place(); live_card() };
+  /* A corner makes the trade card, the bar or the PnL card bigger or smaller in its own shape. An edge of the two cards pulls that side alone, wider or taller.
+     A size is k, how big everything inside is, and w and h, the card's own width and height at that k. base is the smallest w and h its contents fit in,
+     most how many times that it can be pulled out to. Double-click puts it back. */
   const SIZE = {
-    panel: {el: P, min: .65, max: 1.8, get: () => UI.scale, set: (k, at) => { UI.scale = k; if (at) UI.pos[SITE] = at; place() }},
-    bar: {el: BAR, min: .65, max: 1.8, get: () => UI.barScale, set: (k, at) => { UI.barScale = k; if (at) UI.barPos = at; placeBar() }},
-    card: {el: LC, min: .5, max: 4, get: () => UI.liveW / 300, set: (k, at) => { UI.liveW = k * 300; if (at) UI.livePos = at; placeCard() }}};
+    panel: {el: P, min: .65, max: 1.8, most: 2, base: () => { const was = P.style.minHeight; P.style.minHeight = ''; const h = P.offsetHeight; P.style.minHeight = was; return {w: 324, h} }, get: () => ({k: UI.scale, w: UI.panW, h: P._h2 ?? P.offsetHeight}), set: (s, at) => { UI.scale = s.k; UI.panW = s.w; UI.panH = s.h > s.base.h + 1 ? s.h : 0; UI.pos[SITE] = at; place() }},
+    bar: {el: BAR, min: .65, max: 1.8, most: 1, base: () => ({w: BAR._w ?? BAR.offsetWidth, h: BAR._h2 ?? BAR.offsetHeight}), get: () => ({k: UI.barScale, ...SIZE.bar.base()}), set: (s, at) => { UI.barScale = s.k; UI.barPos = at; placeBar() }},
+    card: {el: LC, min: .5, max: 4, most: 2.2, base: () => ({w: 300, h: 202}), get: () => ({k: UI.liveW / 300, w: 300 * UI.liveX, h: 202 * UI.liveY}), set: (s, at) => { const x = +(s.w / 300).toFixed(3), y = +(s.h / 202).toFixed(3), new_shape = x !== UI.liveX || y !== UI.liveY; Object.assign(UI, {liveW: s.k * 300, liveX: x, liveY: y, livePos: at}); placeCard(); if (new_shape) live_card() }}};
   /** Start sizing a card. The point (ox, oy) of it stays where it is: 0 is its left or top edge, 1 the right or bottom one. The size glides after the hand. */
   let growing = null;
   function grow(z, ox, oy) {
-    growing?.stop(); TD.still(z.el); const r = z.el.getBoundingClientRect(), k = z.get(), w = r.width / k, h = r.height / k, ax = r.left + r.width * ox, ay = r.top + r.height * oy; hold(z.el);
-    const room = [ox < 1 && (VW - 8 - ax) / (w * (1 - ox)), ox > 0 && (ax - 8) / (w * ox), oy < 1 && (VH - 8 - ay) / (h * (1 - oy)), oy > 0 && (ay - 8) / (h * oy)].filter(Boolean), top = Math.max(z.min, Math.min(z.max, ...room));
-    const e = Cards.ease(k, v => z.set(v, {x: ax - w * v * ox, y: ay - h * v * oy}), () => { growing = null; letGo(); saveUI(); bump(z.el, .985) });
-    return growing = {r, k, to: v => e.to(Math.min(top, Math.max(z.min, v))), end: e.end, stop: e.stop};
+    growing?.stop(); TD.still(z.el); const s0 = z.get(), base = z.base(), w0 = s0.w * s0.k, h0 = s0.h * s0.k, at = z.el._at, ax = at.x + w0 * ox, ay = at.y + h0 * oy, clip = (v, a, b) => Math.max(a, Math.min(b, v)); hold(z.el); const j = jelly(z.el, ox, oy);
+    const roomW = Math.min(ox < 1 ? (VW - 8 - ax) / (1 - ox) : 1e9, ox > 0 ? (ax - 8) / ox : 1e9), roomH = Math.min(oy < 1 ? (VH - 8 - ay) / (1 - oy) : 1e9, oy > 0 ? (ay - 8) / oy : 1e9);
+    /** The nearest size there is to w by h on the screen. */
+    const near = (w, h) => { const k = clip(Math.min(w / base.w, h / base.h), z.min, z.max), side = (v, b, was) => { v = clip(v, b, b * z.most); return Math.abs(v - was) < .7 ? was : Math.abs(v - b) < .7 ? b : +v.toFixed(1) }; return {k, base, w: side(w / k, base.w, s0.w), h: side(h / k, base.h, s0.h)} };
+    let w = w0, h = h0, tw = w0, th = h0, raf = 0, last = 0, over = false;
+    const show = () => { const s = near(w, h); z.set(s, {x: ax - s.w * s.k * ox, y: ay - s.h * s.k * oy}) }, done = () => { cancelAnimationFrame(raf); raf = 0; if (growing === g) growing = null; letGo(); saveUI() };
+    const step = t => { raf = 0; const a = still.matches ? 1 : 1 - Math.exp(-(last ? Math.min(50, t - last) : 16) / 38); last = t; w += (tw - w) * a; h += (th - h) * a; if (Math.abs(tw - w) + Math.abs(th - h) < .2) { w = tw; h = th } show(); if (w !== tw || h !== th) go(); else { last = 0; if (over) done() } }, go = () => { raf ||= requestAnimationFrame(step) };
+    const g = {w0, h0, j, stop: done, end: () => { over = true; go() },
+      room: (w, h) => { const s = near(Math.max(40, Math.min(w, roomW)), Math.max(30, Math.min(h, roomH))); return [s.w * s.k, s.h * s.k] },
+      whole: f => Math.min(Math.max(f, z.min / s0.k), z.max / s0.k, roomW / w0, roomH / h0),
+      // every change of size also gives the jelly a push, and what grows one way gets thinner the other way
+      to(a, b) { if (j) { const x = Math.log(a / tw), y = Math.log(b / th); j.x.v += 30 * x - 13 * y; j.y.v += 30 * y - 13 * x } tw = a; th = b; go() }};
+    return growing = g;
   }
   /* The portfolio in a small window over the page, so the coin stays in sight. Closes with the cross, Escape or a click outside. */
   let folioWin = null;
@@ -445,35 +474,42 @@
     const late = setTimeout(() => { close(); ask('portfolio', {mode: UI.mode}).catch(() => {}) }, 2500);
     el.classList.add('light'); el.querySelector('button').onclick = close; f.src = chrome.runtime.getURL('portfolio.html') + `?window#${UI.mode}`; folioWin = {close, ready: () => { clearTimeout(late); f.classList.add('on'); f.focus() }};
   }
-  function label() { root.querySelectorAll('.rz').forEach(b => { b.title = 'Drag to resize, double-click to reset'; b.setAttribute('aria-label', 'Resize with the arrow keys') }) }
+  function label() { root.querySelectorAll('.rz').forEach(b => { b.title = 'Drag to resize, or pull an edge. Double-click to reset'; b.setAttribute('aria-label', 'Resize with the arrow keys') }) }
   root.addEventListener('pointerdown', e => { if (UI.feel && e.target.closest('button:not(:disabled)')) TD.tap() }, true);
   root.addEventListener('pointerdown', e => {
     const h = e.target.closest('[data-rz]'), z = h && SIZE[h.dataset.rz]; if (!z || e.button) return; e.preventDefault(); e.stopPropagation(); h.focus?.({preventScroll: true}); h.setPointerCapture(e.pointerId);
-    const c = h.dataset.c || 'se', sx = c.includes('w') ? -1 : c.includes('e') ? 1 : 0, sy = c.includes('n') ? -1 : c.includes('s') ? 1 : 0, g = grow(z, sx < 0 ? 1 : sx ? 0 : .5, sy < 0 ? 1 : sy ? 0 : .5), w = g.r.width, t = g.r.height;
-    // how far the grip was pulled: along the card's own diagonal for a corner, straight for an edge
-    const go = m => { const dx = (m.clientX - e.clientX) * sx, dy = (m.clientY - e.clientY) * sy; g.to(g.k * (1 + (!sy || z.el === BAR ? dx / w : !sx ? dy / t : (dx * w + dy * t) / (w * w + t * t)))) };
-    const end = () => { for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.removeEventListener(n, f); g.end() }; for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.addEventListener(n, f);
+    const c = h.dataset.c || 'se', sx = c.includes('w') ? -1 : c.includes('e') ? 1 : 0, sy = c.includes('n') ? -1 : c.includes('s') ? 1 : 0, g = grow(z, sx < 0 ? 1 : sx ? 0 : .5, sy < 0 ? 1 : sy ? 0 : .5), {w0, h0, j} = g; let goal = [w0, h0];
+    const soft = v => .24 * Math.tanh(v / .24), ln = (a, b) => Math.log(Math.max(.2, a / b));
+    const go = m => {
+      const dx = (m.clientX - e.clientX) * sx, dy = (m.clientY - e.clientY) * sy, both = sx && sy, hw = w0 + dx, hh = h0 + dy;
+      if (both) { const f = g.whole(1 + (z.el === BAR ? dx / w0 : (dx * w0 + dy * h0) / (w0 * w0 + h0 * h0))); goal = [w0 * f, h0 * f] } else goal = g.room(hw, hh);
+      if (!j) return g.to(...goal);
+      // the pulled side stays with the hand: part of the pull is stretch, and the card itself catches up when it is let go
+      const [w, h] = goal, lx = soft(.3 * ln(w, w0)), ly = soft(.3 * ln(h, h0)), thin = both ? 0 : .4;
+      j.x.g = Math.exp(lx + (z.el === BAR && !dx ? 0 : soft(ln(hw, w))) - thin * ly); j.y.g = Math.exp(ly + (z.el === BAR ? 0 : soft(ln(hh, h))) - thin * lx); g.to(w * Math.exp(-lx), h * Math.exp(-ly));
+    };
+    const end = () => { for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.removeEventListener(n, f); if (growing === g) { if (j) j.x.g = j.y.g = 1; g.to(...goal); g.end() } }; for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) h.addEventListener(n, f);
   });
-  const nudge = (z, k) => { const g = grow(z, 0, 0); g.to(k); g.end() };
-  root.addEventListener('dblclick', e => { const z = SIZE[e.target.closest('[data-rz]')?.dataset.rz]; if (z) nudge(z, 1) });
-  root.addEventListener('keydown', e => { const z = SIZE[e.target.closest?.('.rz')?.dataset.rz], d = {ArrowRight: .1, ArrowUp: .1, ArrowLeft: -.1, ArrowDown: -.1}[e.key]; if (z && d) { e.preventDefault(); nudge(z, z.get() + d) } });
+  const nudge = (z, f) => { const g = grow(z, 0, 0), k = g.whole(f); g.to(g.w0 * k, g.h0 * k); g.end() };
+  root.addEventListener('dblclick', e => { const z = SIZE[e.target.closest('[data-rz]')?.dataset.rz]; if (z) { const g = grow(z, 0, 0), b = z.base(); g.to(b.w, b.h); g.end() } });
+  root.addEventListener('keydown', e => { const z = SIZE[e.target.closest?.('.rz')?.dataset.rz], d = {ArrowRight: .1, ArrowUp: .1, ArrowLeft: -.1, ArrowDown: -.1}[e.key]; if (z && d) { e.preventDefault(); nudge(z, 1 + d / z.get().k) } });
   // two fingers pinched on the trackpad, or Ctrl and the wheel, size the card under the mouse
   let pinch = null;
   root.addEventListener('wheel', e => {
     const z = e.ctrlKey && Object.values(SIZE).find(z => z.el.contains(e.target)); if (!z) return; e.preventDefault();
-    if (!pinch || pinch.z !== z || growing !== pinch.g) { clearTimeout(pinch?.t); pinch = {z, g: grow(z, .5, .5), k: z.get()} } const p = pinch; p.k = Math.min(z.max, Math.max(z.min, p.k * Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * .01))); p.g.to(p.k);
+    if (!pinch || pinch.z !== z || growing !== pinch.g) { clearTimeout(pinch?.t); pinch = {z, g: grow(z, .5, .5), f: 1} } const p = pinch; p.f = p.g.whole(p.f * Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * .01)); p.g.to(p.g.w0 * p.f, p.g.h0 * p.f);
     clearTimeout(p.t); p.t = setTimeout(() => { p.g.end(); if (pinch === p) pinch = null }, 160);
   }, {passive: false});
   function drag(el, grip, move, done) {
     el.addEventListener('pointerdown', e => {
       const h = e.target.closest(grip); if (!h || e.target.closest('[data-rz]') || e.button) return; const onButton = e.target.closest('button,select'); if (!onButton) e.preventDefault();
-      TD.still(el); const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false;
+      TD.still(el); const r = {left: el._at.x, top: el._at.y}, dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false, j = null, px = e.clientX, py = e.clientY;
       // a press on a button is a click until the pointer travels a few pixels, then it moves the card instead
-      const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId); hold(el) } move({x: m.clientX - dx, y: m.clientY - dy}) };
+      const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId); growing?.stop(); hold(el); const b = el.getBoundingClientRect(); j = jelly(el, dx / b.width, dy / b.height) } move({x: m.clientX - dx, y: m.clientY - dy}); if (j) { j.s.v -= (m.clientX - px) * .026; j.y.v -= (m.clientY - py) * .02 } px = m.clientX; py = m.clientY };
       const end = () => {
         for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) removeEventListener(n, f, true); if (!moved) return; letGo();
         const stop = c => { c.stopPropagation(); c.preventDefault() }; root.addEventListener('click', stop, {capture: true, once: true}); setTimeout(() => root.removeEventListener('click', stop, true), 50);
-        const q = el.getBoundingClientRect(); done({x: q.left, y: q.top}); saveUI(); bump(el, .975);
+        done({...el._at}); saveUI();
       };
       for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) addEventListener(n, f, true);
     });
@@ -502,6 +538,6 @@
   // ------------------------------------------------------------ start
   chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n || saving) return; if (document.hasFocus()) { for (const k of ['unit', 'cur', 'fx']) if (n[k]) UI[k] = n[k]; coinage(); return paint() } const m = UI.mode, th = UI.theme; Object.assign(UI, n); coinage(); if (th !== UI.theme) dress(); if (m !== UI.mode) { S.book = S.raw = null; S.seen = null; live() } paint() });
   chrome.storage.local.get('ui').then(d => {
-    Object.assign(UI, d.ui || {}); TD.fees = UI.fees; Cards.tidy(UI); dress(); rates(); setInterval(rates, 36e5); document.documentElement.append(host); paint(); watch(); live(); setInterval(watch, 300); globalThis.navigation?.addEventListener('currententrychange', () => setTimeout(watch)); setInterval(live, 1500); setInterval(follow, 400); document.addEventListener('visibilitychange', () => { if (!document.hidden) live() });
+    Object.assign(UI, d.ui || {}); if (d.ui && !d.ui.laser) { UI.sound = true; UI.tone = 'laser'; saveUI() } TD.fees = UI.fees; Cards.tidy(UI); dress(); rates(); setInterval(rates, 36e5); document.documentElement.append(host); paint(); watch(); live(); setInterval(watch, 300); globalThis.navigation?.addEventListener('currententrychange', () => setTimeout(watch)); setInterval(live, 1500); setInterval(follow, 400); document.addEventListener('visibilitychange', () => { if (!document.hidden) live() });
   });
 })();
