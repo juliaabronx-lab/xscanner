@@ -175,15 +175,16 @@
       if (b.dataset.bg) { ui.card.bg = b.dataset.bg; change() } else if (b.dataset.p) { k = b.dataset.p; paint() } else if (a === 'unit') { ui.unit = ui.unit === 'usd' ? 'sol' : 'usd'; change() } else if (a === 'cus') { const c = el.querySelector('.cus'); c.hidden = !c.hidden; b.classList.toggle('on', !c.hidden) }
       else if (a === 'plain') { ui.card = Object.fromEntries(['name', 'bg'].filter(k => ui.card[k]).map(k => [k, ui.card[k]])); change() } else if (a === 'upload') input.click();
       else if (a === 'save') { const u = URL.createObjectURL(await blob(FULL, 'image/jpeg')), l = document.createElement('a'); l.href = u; l.download = `${BRAND.toLowerCase()}-pnl-4k.jpg`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 5000) }
-      else if (a === 'copy') navigator.clipboard.write([new ClipboardItem({'image/png': blob(2560, 'image/png')})]).then(() => ctx.toast('Card copied', 'good'), () => ctx.toast("Couldn't copy here. Download it instead.", 'bad'));
+      else if (a === 'copy') navigator.clipboard.write([new ClipboardItem({'image/png': blob(2560, 'image/png').then(p => p.size > 5e6 ? blob(1600, 'image/png') : p)})]).then(() => ctx.toast('Card copied', 'good'), () => ctx.toast("Couldn't copy here. Download it instead.", 'bad'));
     });
     el.addEventListener('input', e => { const i = e.target, f = i.dataset?.k; if (!f) return; ui.card[f] = i.type === 'checkbox' ? i.checked : f === 'name' ? i.value.replace(/^@+/, '').trim() : i.value; change() });
     input.addEventListener('change', async () => {
       const f = input.files[0]; input.value = ''; if (!f) return;
       try {
-        const b = await createImageBitmap(f), c = document.createElement('canvas'); w = Math.round(Math.max(W, Math.min(FULL, b.width, b.height * W / H))), h = Math.round(w * H / W); c.width = w; c.height = h; const x = c.getContext('2d'), s = Math.max(w / b.width, h / b.height); x.imageSmoothingQuality = 'high'; x.drawImage(b, (w - b.width * s) / 2, (h - b.height * s) / 2, b.width * s, b.height * s);
+        const b = await createImageBitmap(f), c = document.createElement('canvas'), w = Math.round(Math.max(W, Math.min(FULL, b.width, b.height * W / H))), h = Math.round(w * H / W); c.width = w; c.height = h; const x = c.getContext('2d'), s = Math.max(w / b.width, h / b.height); x.imageSmoothingQuality = 'high'; x.drawImage(b, (w - b.width * s) / 2, (h - b.height * s) / 2, b.width * s, b.height * s);
         const g = x.createLinearGradient(0, 0, w * .7, 0); g.addColorStop(0, 'rgba(4,5,10,.72)'); g.addColorStop(1, 'rgba(4,5,10,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h);      // keeps the numbers readable
-        let url, q = .92; do url = c.toDataURL('image/jpeg', q); while (url.length > 3e6 && (q -= .1) > .3); await chrome.storage.local.set({card_bg: url});       // leaves plenty of room for the trades forget('mine'); ui.card.bg = 'mine'; ctx.saveUI(); thumbs();
+        // kept small enough to leave plenty of room for the trades
+        let url, q = .92; do url = c.toDataURL('image/jpeg', q); while (url.length > 3e6 && (q -= .1) > .3); await chrome.storage.local.set({card_bg: url}); forget('mine'); ui.card.bg = 'mine'; ctx.saveUI(); thumbs();
       } catch { ctx.toast("That picture couldn't be opened.", 'bad') }
     });
     thumbs(); await paint();
