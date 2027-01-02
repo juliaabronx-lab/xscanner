@@ -164,7 +164,7 @@ const OPS = {
   trades: async m => ({rows: [...mem.trades[modeOf(m)]].reverse()}),
   /** Our own font and card artwork, handed to the panel as text because a trading site can't load extension files itself. */
   asset: async m => {
-    const file = {font: 'fonts/geist-latin.woff2', chakra5: 'fonts/chakra-500.woff2', chakra6: 'fonts/chakra-600.woff2', chakra7: 'fonts/chakra-700.woff2', onest: 'fonts/onest-latin.woff2'}[m.name] || /^[1-8]$/.test(m.name) && `art/${m.name}.webp`; if (!file) return null;
+    const file = {font: 'fonts/geist-latin.woff2', chakra5: 'fonts/chakra-500.woff2', chakra6: 'fonts/chakra-600.woff2', chakra7: 'fonts/chakra-700.woff2', onest: 'fonts/onest-latin.woff2'}[m.name] || /^(4k\/)?[1-8]$/.test(m.name) && `art/${m.name}.webp`; if (!file) return null;
     const a = new Uint8Array(await (await fetch(chrome.runtime.getURL(file))).arrayBuffer()); let s = '';
     for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192));
     return btoa(s);

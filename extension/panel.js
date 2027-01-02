@@ -4,7 +4,7 @@
   if (globalThis.__lpPanel) return; globalThis.__lpPanel = true;
   const {esc, price, sol, pct, qty, cls, now, cap, ask, amt, money, ICON, SOLM, LOGO, BRAND, Cards} = TD, Sites = globalThis.TDSites;
   const SITE = Sites.find(location.href)?.site; if (!SITE) return;
-  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, scale: 1, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, theme: 'armory', tint: '', cur: 'USD', fx: {}, tone: 'soft'};
+  const UI = {mode: 'practice', min: false, pos: {}, sound: true, quick: true, unit: 'sol', card: {}, live: false, livePos: null, liveW: 300, scale: 1, full: false, bar: true, barPos: null, barScale: 1, fees: false, marks: true, feel: true, theme: 'armory', tint: '', cur: 'USD', fx: {}, tone: 'soft'};
   const S = {href: '', key: null, tok: null, px: null, now: null, feed: null, raw: null, rate: null, err: '', book: null, tab: 'instant', busy: '', seen: null, edit: false, gone: false, fails: 0,
     form: {side: 'buy', type: 'market', by: 'mc', px: '', buy: '', sell: ''}};
 
@@ -39,12 +39,12 @@
 .lc{position:fixed;width:300px;border-radius:8px;overflow:hidden;border:1px solid var(--line2);box-shadow:0 16px 50px #000b;cursor:grab;touch-action:none}.lc canvas{display:block;width:100%;aspect-ratio:1200/808;height:auto}.lc div{position:absolute;right:20px;bottom:6px;display:flex;gap:2px;background:#0b0c0fcc;border-radius:6px;opacity:0;transition:opacity .15s}.lc:hover div,.lc:focus-within div{opacity:1}
 .lp .ov.light{background:#0000004d}.fol{position:relative;width:min(820px,calc(100vw - 120px));height:min(580px,calc(100vh - 120px))}.fol iframe{display:block;width:100%;height:100%;border:0;opacity:0;transition:opacity .12s;color-scheme:dark}.fol iframe.on{opacity:1}.lp .fol>.ib{position:absolute;right:10px;top:8px;width:30px;height:30px;z-index:1;color:var(--t1);background:var(--raise)}
 .set{width:400px}.set .in{padding:12px;display:grid;gap:12px}.set .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.set .tri{border:1px solid var(--line2);border-radius:8px;overflow:hidden;text-align:center}.set .tri:focus-within{border-color:var(--acc)}.lp .set .tri input{border:0;border-radius:0;background:none;text-align:center;height:38px;font-size:14px}.set .tri span{display:flex;justify-content:center;gap:5px;align-items:center;border-top:1px solid var(--line);height:28px;font-size:10.5px;color:var(--t3);background:var(--bg2)}.set .ck{display:flex;align-items:center;gap:8px;color:var(--t2);cursor:pointer}.set p{margin:0;color:var(--t3)}.set .cap{color:var(--t3);font-size:11px;margin:0 0 6px}.set .in>*{min-width:0}.set .cur{display:grid;grid-template-columns:1fr 1fr;gap:10px}.lp .set select{width:100%;min-width:0;height:32px;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:0 8px;color:var(--t1);cursor:pointer}.set .cur label{display:flex;align-items:center;gap:7px;color:var(--t2);white-space:nowrap}.set .cap.b{margin:6px 0 0}.lp .cap button{color:var(--acc);text-decoration:underline}.lp select optgroup{background:var(--bg);color:var(--t3)}.lp select option{color:var(--t1)}
-.set .tints{display:flex;gap:6px;align-items:center}.lp .tints button{width:26px;height:26px;border:1px solid var(--line2);flex:none;border-radius:7px}.lp .tints button.on{outline:2px solid var(--t1);outline-offset:1px}.tints label{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--t2);white-space:nowrap}.lp .tints input{width:36px;height:26px}
+.set .tints{display:flex;gap:5px;align-items:center}.lp .tints button{width:25px;height:25px;border:1px solid var(--line2);flex:none;border-radius:7px}.lp .tints button.on{outline:2px solid var(--t1);outline-offset:1px}.tints label{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--t2);white-space:nowrap}.lp .tints input{width:36px;height:26px}
 .set .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .lp .ov{z-index:2147483001}.toasts{position:fixed;left:50%;top:18px;transform:translateX(-50%);display:grid;gap:6px;width:max-content;max-width:360px;z-index:2147483002}.toast{background:var(--bg);border:1px solid var(--line2);border-radius:7px;padding:9px 12px;box-shadow:0 10px 30px #000a;display:flex;gap:8px;align-items:center}.toast .i{color:var(--acc)}.toast.good .i{color:var(--up)}.toast.bad .i,.toast.loss .i{color:var(--down)}
 .lp .quick{position:fixed;left:0;top:0;transition:none;height:26px;border-radius:99px;padding:0 10px;font-weight:700;color:var(--ink);background:var(--acc);box-shadow:0 6px 18px #0009;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}.lp .quick .i{width:12px;height:12px}.lp .quick:hover{filter:brightness(1.12)}
-.lp:not(.t-classic) .bar{height:46px}.t-glass{--lb:transparent;--lf:#fff}.t-glass .rz{right:5px;bottom:5px}
-.lp .looks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.lp .lookb{height:58px;border-radius:8px;border:1px solid var(--line2);background:var(--bg2);color:var(--t2);display:grid;place-items:center;align-content:center;gap:7px}.lp .lookb:hover{color:var(--t1)}.lp .lookb.on{background:var(--raise);color:var(--t1);box-shadow:inset 0 -2px 0 var(--acc)}.lookb svg{display:block}
+.lp:not(.t-classic) .bar{height:46px}:is(.t-glass,.t-liquid,.t-neon){--lb:transparent;--lf:#fff}:is(.t-glass,.t-liquid,.t-neon) .rz{right:5px;bottom:5px}
+.lp .looks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.lp .lookb{height:50px;border-radius:8px;border:1px solid var(--line2);background:var(--bg2);color:var(--t2);display:grid;place-items:center;align-content:center;gap:7px}.lp .lookb:hover{color:var(--t1)}.lp .lookb.on{background:var(--raise);color:var(--t1);box-shadow:inset 0 -2px 0 var(--acc)}.lookb svg{display:block}
 .t-armory{--lb:transparent;--lf:#b9f227}.t-armory .rz{right:5px;bottom:5px}.t-armory .toast .i{flex:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`);
   root.adoptedStyleSheets = [css];
@@ -80,7 +80,8 @@
     if (!UI.sound) return; const [wave, vol, len] = {soft: ['triangle', .08, .16], chime: ['sine', .1, .45], arcade: ['square', .025, .1]}[UI.tone] || ['triangle', .08, .16];
     try { audio ||= new AudioContext(); audio.resume(); ({buy: [440, 660], win: [523, 659, 784], loss: [392, 294], bad: [180]})[kind].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .08; o.type = wave; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + .01) }) } catch {}
   }
-  const tell = t => { const won = (UI.fees ? t.pnl : t.gross_pct ?? t.pnl) >= 0; S.seen?.add(t.id); toast(TD.fillText(t), t.side === 'buy' || won ? 'good' : 'loss'); beep(t.side === 'buy' ? 'buy' : won ? 'win' : 'loss') };
+  const tell = t => { const won = (UI.fees ? t.pnl : t.gross_pct ?? t.pnl) >= 0; S.seen?.add(t.id); toast(TD.fillText(t), t.side === 'buy' || won ? 'good' : 'loss'); beep(t.side === 'buy' ? 'buy' : won ? 'win' : 'loss'); bump(LC, .95); bump(BAR, .95) };
+  const bump = (el, k) => { if (UI.feel && gesture !== el) TD.bump(el, k) };
 
   // ------------------------------------------------------------ talking to the background
   function setBook(b) { if (b && b.mode === UI.mode && !(S.book?.mode === b.mode && b.ver < S.book.ver)) { S.raw = b; mark(); paint(); sendMarks() } }
@@ -217,7 +218,11 @@
   }
   // The trade card's background can be any colour. Everything on it is worked out from that colour so it stays readable.
   const TINTS = ['#101114', '#000000', '#0c1222', '#160f1e', '#0d1a14', '#1e2118', '#240f14', '#2a1c0c'];
+  /** Two looks dress the trade card too, unless it has a background of its own. */
+  const COAT = {liquid: 'glass', neon: 'neon'}, COATS = {glass: ['Liquid glass', 'linear-gradient(135deg,#dff1ff,#5f8fe0 38%,#6a4bd0 68%,#ffc4de)'], neon: ['Neon', 'linear-gradient(135deg,#00f0ff,#2b6bff 34%,#8a2cff 62%,#ff00e5)']};
   let tinted = '';
+  /** Liquid glass is on for the bar and the windows with its look, and for the trade card with its own background choice. */
+  function glass() { const on = UI.theme === 'liquid'; for (const [el, yes] of [[BAR, on], [P, UI.tint === 'glass'], ...[...LP.querySelectorAll('.ov>.dlg')].map(d => [d, on])]) if (yes) TD.lens(el, el === P ? PW : LP); else el._lens?.() }
   function tint() {
     if (UI.tint === tinted) return; tinted = UI.tint; const set = (k, v) => v ? PW.style.setProperty('--' + k, v) : PW.style.removeProperty('--' + k), keys = ['bg', 'bg2', 'field', 'raise', 'raise2', 'hov', 'line', 'line2', 't1', 't2', 't3', 'up', 'down', 'acc', 'acct', 'warn', 'ink'];
     keys.forEach(k => set(k)); if (!/^#[0-9a-f]{6}$/i.test(tinted) || tinted === TINTS[0]) return;
@@ -235,7 +240,7 @@
   /** Ask for a redraw. However many things change at once, the screen is drawn once, just before the next frame. */
   function paint() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const t = performance.now(); render(); cost = cost * .9 + (performance.now() - t) * .1 }) } }
   function render() {
-    const b = S.book, p = holding(), t = S.tok; P.hidden = UI.min; LK(); LP.className = `lp t-${UI.theme}`; tint(); if (!UI.full) S.tab = 'instant'; paintBar(b);
+    const b = S.book, p = holding(), t = S.tok; P.hidden = UI.min; LK(); const bo = UI.feel ? ' bo' : ''; LP.className = `lp t-${UI.theme}${bo}`; PW.className = `lp t-classic${bo}${{glass: ' gl', neon: ' ne'}[UI.tint] || ''}`; glass(); tint(); if (!UI.full) S.tab = 'instant'; paintBar(b);
     const sk = String(UI.full); if (sk !== shell) { shell = sk; bodyKey = bodyTab = ''; P.innerHTML = '<div class="hd"></div>' + (UI.full ? '<div class="cn"></div><div class="tb"></div>' : '') + '<div class="bd"></div><button type="button" class="ft" data-do="unit" title="Switch between SOL and your currency"></button><button type="button" class="rz" data-rz="panel"></button>'; label() }
     if (UI.min) { settle(); return live_card() }
     const hard = UI.mode === 'hard';
@@ -316,9 +321,9 @@
   let rows = [], drawn = '', drawing = false, late = 0, drawT = 0;
   const ctx = {root: LP, ui: UI, saveUI, toast, rate: () => S.rate, trades: () => rows, tag: () => TD.TAG + (UI.mode === 'hard' ? ' · Hard' : '')};
   async function live_card() {
-    const off = !UI.live || !S.book; if (LC.hidden !== off) { LC.hidden = off; if (!off) placeCard() } if (off || drawing) return;
+    const off = !UI.live || !S.book; if (LC.hidden !== off) { LC.hidden = off; if (!off) { placeCard(); bump(LC, .88) } } if (off || drawing) return;
     // drawn as sharp as it is shown, and no more often than eight times a second
-    const size = gesture === LC && LC._size || Math.min(2000, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
+    const size = gesture === LC && LC._size || Math.min(3840, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
     const c = cardNow(), k = JSON.stringify([size, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
     if (k === drawn) return; const wait = drawn && drawT + 120 - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
     LC.querySelector('.code').textContent = TD.unitName(UI.unit); drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size}); drawn = k } finally { drawing = false }
@@ -339,17 +344,17 @@
       box.innerHTML = `<div class="ch"><h2>Trading Settings</h2><span class="sp"></span><button type="button" class="ib" data-x="close" aria-label="Close">${ICON.x}</button></div><div class="in"><div class="sg">${[0, 1, 2].map(n => `<button type="button" data-i="${n}" class="${n === i ? 'on' : ''}">PRESET ${n + 1}</button>`).join('')}</div><div class="sg"><button type="button" data-k="b" class="g ${k === 'b' ? 'on' : ''}">Buy Settings</button><button type="button" data-k="s" class="r ${k === 's' ? 'on' : ''}">Sell Settings</button></div>
         <div class="three">${tri('slip', '% SLIPPAGE', 'slip', r.slip)}${tri('pri', 'PRIORITY', 'gas', hard ? .001 : r.pri, lock)}${tri('bribe', 'BRIBE', 'coin', hard ? .001 : r.bribe, lock)}</div>
         <div class="two">${tri('fee_pct', '% SITE FEE', '', D.fee_pct, lock)}${tri('delay_s', 'SECONDS TO LAND', '', D.auto_delay || hard ? speed(k, D, i) : D.delay_s, D.auto_delay || hard ? 'disabled' : '')}</div>
-        <div class="two">${ck('data-d="auto_delay"', D.auto_delay || hard, 'Higher fees land faster', lock)}${[['fees', 'Count fees in PnL'], ['marks', 'My trades on the chart'], ['quick', 'Quick buy on coin lists'], ['bar', 'PnL bar']].map(([u, l]) => ck(`data-u="${u}"`, UI[u], l)).join('')}</div>
+        <div class="two">${ck('data-d="auto_delay"', D.auto_delay || hard, 'Higher fees land faster', lock)}${[['fees', 'Count fees in PnL'], ['marks', 'My trades on the chart'], ['quick', 'Quick buy on coin lists'], ['bar', 'PnL bar'], ['feel', 'Bouncy feel']].map(([u, l]) => ck(`data-u="${u}"`, UI[u], l)).join('')}</div>
         <div class="sg" role="group" aria-label="Sound">${[['', 'No sound'], ['soft', 'Soft'], ['chime', 'Chime'], ['arcade', 'Arcade']].map(([v, l]) => `<button type="button" data-tone="${v}" class="${(UI.sound ? UI.tone : '') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div><p class="cap">Currency</p><div class="cur"><select data-cur aria-label="Currency">${TD.currencies(UI, fx)}</select>${UI.unit === 'usd' && TD.cur.code !== 'USD' ? `<label>1 USD =<input type="number" step="any" min="0" data-rate value="${+TD.cur.rate.toPrecision(6)}" aria-label="${TD.cur.code} for 1 US dollar">${TD.cur.code}</label>` : ''}</div>${UI.unit === 'usd' && TD.cur.code !== 'USD' ? `<p class="cap b">${UI.fx[TD.cur.code] ? '<button type="button" data-live>Your own rate. Use the market rate</button>' : `Market rate from ${fx.date}. Type over it to use your own.`}</p>` : ''}</div>
-        <div><p class="cap">Trade card background</p><div class="tints" role="group" aria-label="Trade card background">${TINTS.map((v, n) => `<button type="button" data-tint="${v}" class="${(UI.tint || TINTS[0]) === v ? 'on' : ''}" title="${n ? 'Use this color' : 'Original'}" aria-label="${n ? 'Color ' + v : 'Original color'}"></button>`).join('')}<label>Any color<input type="color" data-tintc value="${esc(UI.tint || TINTS[0])}"></label></div></div>
+        <div><p class="cap">Trade card background</p><div class="tints" role="group" aria-label="Trade card background">${TINTS.map((v, n) => `<button type="button" data-tint="${v}" class="${(UI.tint || TINTS[0]) === v ? 'on' : ''}" title="${n ? 'Use this color' : 'Original'}" aria-label="${n ? 'Color ' + v : 'Original color'}"></button>`).join('')}${Object.entries(COATS).map(([v, [l]]) => `<button type="button" data-tint="${v}" class="${UI.tint === v ? 'on' : ''}" title="${l}" aria-label="${l}"></button>`).join('')}<label>Any<input type="color" aria-label="Any color" data-tintc value="${esc(COATS[UI.tint] ? TINTS[0] : UI.tint || TINTS[0])}"></label></div></div>
         <div><p class="cap">Look of the PnL card, calendar, bar and portfolio</p><div class="looks" role="group" aria-label="Look">${Object.entries(TD.LOOKS).map(([v, l]) => `<button type="button" data-theme="${v}" class="lookb ${UI.theme === v ? 'on' : ''}" aria-pressed="${UI.theme === v}"><svg width="44" height="14" aria-hidden="true"><rect width="44" height="14" fill="${l.page}"/><rect x="4" y="4" width="22" height="6" fill="${l.up}"/><rect x="30" y="4" width="10" height="6" fill="${l.down}"/></svg>${l.name}</button>`).join('')}</div></div>
         <p>Your balance always pays the site, pool and tip fees.</p><button class="cta">Continue</button></div>`;
-      box.querySelectorAll('[data-tint]').forEach(b => { b.style.background = b.dataset.tint });      // from script, because a site's rules can block inline styles
+      box.querySelectorAll('[data-tint]').forEach(b => { b.style.background = COATS[b.dataset.tint]?.[1] || b.dataset.tint });      // from script, because a site's rules can block inline styles
     };
     box.addEventListener('input', e => { if ('tintc' in e.target.dataset) { UI.tint = e.target.value; tint(); return } const f = e.target.dataset.f; if (f) { if (f in D) D[f] = e.target.value; else D.presets[i][k][f] = e.target.value } });
     box.addEventListener('change', e => { if ('cur' in e.target.dataset) { TD.pickCurrency(UI, e.target.value); coinage(); saveUI(); draw(); return box.querySelector('[data-cur]').focus() } if ('rate' in e.target.dataset) { const v = +e.target.value, c = TD.cur.code; UI.fx = {...UI.fx}; if (v > 0 && v < 1e9) UI.fx[c] = v; else delete UI.fx[c]; coinage(); saveUI(); return draw() } if ('tintc' in e.target.dataset) { saveUI(); return draw() } const u = e.target.dataset.u; if (u) { UI[u] = e.target.checked; mark(); saveUI(); sendMarks() } if (e.target.dataset.d) { D.auto_delay = e.target.checked; draw() } });
-    box.addEventListener('click', e => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.x) close(); if ('live' in d) { UI.fx = {...UI.fx}; delete UI.fx[TD.cur.code]; coinage(); saveUI(); draw() } if (d.i) { i = +d.i; draw() } if (d.k) { k = d.k; draw() } if (d.tint) { UI.tint = d.tint === TINTS[0] ? '' : d.tint; saveUI(); draw() } if (d.theme) { UI.theme = d.theme; saveUI(); draw(); dress(); sendMarks() } if ('tone' in d) { UI.sound = !!d.tone; UI.tone = d.tone || UI.tone; saveUI(); beep('buy'); draw() } });
+    box.addEventListener('click', e => { const d = e.target.closest('button')?.dataset; if (!d) return; if (d.x) close(); if ('live' in d) { UI.fx = {...UI.fx}; delete UI.fx[TD.cur.code]; coinage(); saveUI(); draw() } if (d.i) { i = +d.i; draw() } if (d.k) { k = d.k; draw() } if (d.tint) { UI.tint = d.tint === TINTS[0] ? '' : d.tint; saveUI(); draw() } if (d.theme) { if (UI.tint === COAT[UI.theme]) UI.tint = ''; UI.tint ||= COAT[d.theme] || ''; UI.theme = d.theme; saveUI(); draw(); dress(); sendMarks() } if ('tone' in d) { UI.sound = !!d.tone; UI.tone = d.tone || UI.tone; saveUI(); beep('buy'); draw() } });
     box.addEventListener('submit', async e => {
       e.preventDefault(); if (S.busy) return;
       try { let r; for (const n of [0, 1, 2]) r = await ask('settings', {mode: UI.mode, settings: n ? {preset: {i: n, b: D.presets[n].b, s: D.presets[n].s}} : {fee_pct: D.fee_pct, delay_s: D.delay_s, auto_delay: D.auto_delay, active: i, preset: {i: 0, b: D.presets[0].b, s: D.presets[0].s}}}); setBook(r.book); close(); toast('Settings saved', 'good') } catch (x) { toast(x.message, 'bad') }
@@ -419,9 +424,9 @@
   /** Start sizing a card. The point (ox, oy) of it stays where it is: 0 is its left or top edge, 1 the right or bottom one. The size glides after the hand. */
   let growing = null;
   function grow(z, ox, oy) {
-    growing?.stop(); const r = z.el.getBoundingClientRect(), k = z.get(), w = r.width / k, h = r.height / k, ax = r.left + r.width * ox, ay = r.top + r.height * oy; hold(z.el);
+    growing?.stop(); TD.still(z.el); const r = z.el.getBoundingClientRect(), k = z.get(), w = r.width / k, h = r.height / k, ax = r.left + r.width * ox, ay = r.top + r.height * oy; hold(z.el);
     const room = [ox < 1 && (VW - 8 - ax) / (w * (1 - ox)), ox > 0 && (ax - 8) / (w * ox), oy < 1 && (VH - 8 - ay) / (h * (1 - oy)), oy > 0 && (ay - 8) / (h * oy)].filter(Boolean), top = Math.max(z.min, Math.min(z.max, ...room));
-    const e = Cards.ease(k, v => z.set(v, {x: ax - w * v * ox, y: ay - h * v * oy}), () => { growing = null; letGo(); saveUI() });
+    const e = Cards.ease(k, v => z.set(v, {x: ax - w * v * ox, y: ay - h * v * oy}), () => { growing = null; letGo(); saveUI(); bump(z.el, .985) });
     return growing = {r, k, to: v => e.to(Math.min(top, Math.max(z.min, v))), end: e.end, stop: e.stop};
   }
   /* The portfolio in a small window over the page, so the coin stays in sight. Closes with the cross, Escape or a click outside. */
@@ -433,6 +438,7 @@
     el.classList.add('light'); el.querySelector('button').onclick = close; f.src = chrome.runtime.getURL('portfolio.html') + `?window#${UI.mode}`; folioWin = {close, ready: () => { clearTimeout(late); f.classList.add('on'); f.focus() }};
   }
   function label() { root.querySelectorAll('.rz').forEach(b => { b.title = 'Drag to resize, double-click to reset'; b.setAttribute('aria-label', 'Resize with the arrow keys') }) }
+  root.addEventListener('pointerdown', e => { if (UI.feel && e.target.closest('button:not(:disabled)')) TD.tap() }, true);
   root.addEventListener('pointerdown', e => {
     const h = e.target.closest('[data-rz]'), z = h && SIZE[h.dataset.rz]; if (!z || e.button) return; e.preventDefault(); e.stopPropagation(); h.focus?.({preventScroll: true}); h.setPointerCapture(e.pointerId);
     const c = h.dataset.c || 'se', sx = c.includes('w') ? -1 : c.includes('e') ? 1 : 0, sy = c.includes('n') ? -1 : c.includes('s') ? 1 : 0, g = grow(z, sx < 0 ? 1 : sx ? 0 : .5, sy < 0 ? 1 : sy ? 0 : .5), w = g.r.width, t = g.r.height;
@@ -453,13 +459,13 @@
   function drag(el, grip, move, done) {
     el.addEventListener('pointerdown', e => {
       const h = e.target.closest(grip); if (!h || e.target.closest('[data-rz]') || e.button) return; const onButton = e.target.closest('button,select'); if (!onButton) e.preventDefault();
-      const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false;
+      TD.still(el); const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top; let moved = false;
       // a press on a button is a click until the pointer travels a few pixels, then it moves the card instead
       const go = m => { if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return; if (!moved) { moved = true; h.setPointerCapture(e.pointerId); hold(el) } move({x: m.clientX - dx, y: m.clientY - dy}) };
       const end = () => {
         for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) removeEventListener(n, f, true); if (!moved) return; letGo();
         const stop = c => { c.stopPropagation(); c.preventDefault() }; root.addEventListener('click', stop, {capture: true, once: true}); setTimeout(() => root.removeEventListener('click', stop, true), 50);
-        const q = el.getBoundingClientRect(); done({x: q.left, y: q.top}); saveUI();
+        const q = el.getBoundingClientRect(); done({x: q.left, y: q.top}); saveUI(); bump(el, .975);
       };
       for (const [n, f] of [['pointermove', go], ['pointerup', end], ['pointercancel', end]]) addEventListener(n, f, true);
     });

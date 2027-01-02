@@ -2,12 +2,12 @@
 'use strict';
 const {esc, price, usd, sol, pct, amt, money, cls, ago, now, ask, KIND, BRAND, TAG, ICON, LOGO, SOLM, Cards} = TD, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const S = {mode: location.hash === '#hard' ? 'hard' : 'practice', b: null, rows: [], rate: null, per: 'MAX', tab: 'positions', welcome: location.hash === '#welcome', busy: false};
-const UI = {unit: 'sol', card: {}, theme: 'armory', cur: 'USD', fx: {}}, sheet = new CSSStyleSheet(); sheet.replaceSync(TD.CSS); document.adoptedStyleSheets = [sheet];
+const UI = {unit: 'sol', card: {}, theme: 'armory', cur: 'USD', fx: {}, feel: true}, sheet = new CSSStyleSheet(); sheet.replaceSync(TD.CSS); document.adoptedStyleSheets = [sheet];
 document.body.insertAdjacentHTML('beforeend', TD.DEFS); document.title = `Portfolio · ${BRAND}`; $('#brand').innerHTML = `${LOGO(26)}${BRAND}<small>${TAG}</small>`; $('.x').innerHTML = ICON.x;
 const WIN = location.search === '?window' && parent !== window; if (WIN) { document.documentElement.classList.add('win'); ask('inside', {say: 'ready'}).catch(() => {}) }
 /** In the small window: close it, back to the coin. */
 const shut = () => ask('inside', {say: 'shut'}).catch(() => {});
-const LK = () => TD.LOOKS[UI.theme], dress = () => { UI.theme = TD.look(UI.theme); document.body.className = `lp t-${UI.theme}`; Cards.font(UI.theme) };
+const LK = () => TD.LOOKS[UI.theme], dress = () => { UI.theme = TD.look(UI.theme); document.body.className = `lp t-${UI.theme}${UI.feel ? ' bo' : ''}`; Cards.font(UI.theme) };
 const saveUI = async () => { const d = await chrome.storage.local.get('ui'); await chrome.storage.local.set({ui: {...d.ui, unit: UI.unit, card: UI.card, cur: UI.cur, shareK: UI.shareK}}); if (S.b) paint() };
 const ctx = {root: document.body, ui: UI, saveUI, toast, rate: () => S.rate, trades: () => S.rows, tag: () => TAG + (S.mode === 'hard' ? ' · Hard' : '')}, cash = (v, plus) => money(v, UI.unit, S.rate, plus);
 
@@ -119,5 +119,6 @@ document.addEventListener('click', e => {
   else if (d.reviewclosed) { const c = past(d.reviewclosed); if (c) review({...c, pct: c.pnl_pct, back: c.sold, from: c.opened, to: c.closed}) }
   else if (d.share) { let p = held(d.share); Cards.share(ctx, () => Cards.position(p = held(d.share) || p)) } else if (d.shareclosed) { const c = past(d.shareclosed); if (c) Cards.share(ctx, () => Cards.position({...c, closed: true, ended: c.closed})) }
 });
-dress(); chrome.storage.local.get('ui').then(d => { TD.fees = !!d.ui?.fees; for (const k of ['unit', 'card', 'theme', 'cur', 'fx', 'shareK']) if (d.ui?.[k]) UI[k] = d.ui[k]; Cards.tidy(UI); dress(); rates(); load() }); setInterval(rates, 36e5);
-chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n) return; const was = UI.theme; for (const k of ['unit', 'theme', 'cur', 'fx']) if (n[k]) UI[k] = n[k]; TD.currency(UI, fx); if (was !== UI.theme) { painted = ''; dress() } if (S.b) paint() }); setInterval(() => { load(); if (!document.hidden) where() }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); where() } }); where();
+dress(); chrome.storage.local.get('ui').then(d => { TD.fees = !!d.ui?.fees; for (const k of ['unit', 'card', 'theme', 'cur', 'fx', 'shareK']) if (d.ui?.[k]) UI[k] = d.ui[k]; UI.feel = d.ui?.feel !== false; Cards.tidy(UI); dress(); rates(); load() }); setInterval(rates, 36e5);
+chrome.storage.onChanged.addListener((c, area) => { const n = area === 'local' && c.ui?.newValue; if (!n) return; const was = UI.theme; for (const k of ['unit', 'theme', 'cur', 'fx']) if (n[k]) UI[k] = n[k]; const feel = n.feel !== false, swap = feel !== UI.feel; UI.feel = feel; TD.currency(UI, fx); if (was !== UI.theme || swap) { painted = ''; dress() } if (S.b) paint() }); setInterval(() => { load(); if (!document.hidden) where() }, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); where() } }); where();
+document.addEventListener('pointerdown', e => { if (UI.feel && e.target.closest('button:not(:disabled)')) TD.tap() }, true);
