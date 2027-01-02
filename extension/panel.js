@@ -82,7 +82,7 @@
     const [wave, vol, len] = {soft: ['triangle', .08, .16], chime: ['sine', .1, .45], arcade: ['square', .025, .1]}[UI.tone] || ['triangle', .08, .16];
     try { audio ||= new AudioContext(); audio.resume(); ({buy: [440, 660], win: [523, 659, 784], loss: [392, 294], bad: [180]})[kind].forEach((f, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .08; o.type = wave; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + .01) }) } catch {}
   }
-  const tell = t => { const won = (UI.fees ? t.pnl : t.gross_pct ?? t.pnl) >= 0; S.seen?.add(t.id); toast(TD.fillText(t), t.side === 'buy' || won ? 'good' : 'loss'); beep(t.side === 'buy' ? 'buy' : won ? 'win' : 'loss'); bump(LC, .95); bump(BAR, .95) };
+  const tell = t => { const won = (UI.fees ? t.pnl : t.gross_pct ?? t.pnl) >= 0; S.seen?.add(t.id); toast(TD.fillText(t), t.side === 'buy' || won ? 'good' : 'loss'); beep(t.side === 'buy' ? 'buy' : won ? 'win' : 'loss'); bump(LC, .985); bump(BAR, .985) };
   const bump = (el, k) => { if (UI.feel && gesture !== el) TD.bump(el, k) };
 
   // ------------------------------------------------------------ talking to the background
@@ -242,9 +242,10 @@
   /** Ask for a redraw. However many things change at once, the screen is drawn once, just before the next frame. */
   function paint() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; const t = performance.now(); render(); cost = cost * .9 + (performance.now() - t) * .1 }) } }
   function render() {
-    const b = S.book, p = holding(), t = S.tok; P.hidden = UI.min; LK(); const bo = UI.feel ? ' bo' : ''; LP.className = `lp t-${UI.theme}${bo}`; PW.className = `lp t-classic${bo}${{glass: ' gl', neon: ' ne'}[UI.tint] || ''}`; glass(); tint(); if (!UI.full) S.tab = 'instant'; paintBar(b);
+    const b = S.book, p = holding(), t = S.tok; P.hidden = UI.min || !S.key; LK();   // the cards belong to a chart: off it, only the small bar stays
+    const bo = UI.feel ? ' bo' : ''; LP.className = `lp t-${UI.theme}${bo}`; PW.className = `lp t-classic${bo}${{glass: ' gl', neon: ' ne'}[UI.tint] || ''}`; glass(); tint(); if (!UI.full) S.tab = 'instant'; paintBar(b);
     const sk = String(UI.full); if (sk !== shell) { shell = sk; bodyKey = bodyTab = ''; P.innerHTML = '<div class="hd"></div>' + (UI.full ? '<div class="cn"></div><div class="tb"></div>' : '') + '<div class="bd"></div><button type="button" class="ft" data-do="unit" title="Switch between SOL and your currency"></button><button type="button" class="rz" data-rz="panel"></button>' + ['n', 'e', 's', 'w'].map(c => `<span class="gr" data-rz="panel" data-c="${c}"></span>`).join(''); label() }
-    if (UI.min) { settle(); return live_card() }
+    if (P.hidden) { settle(); return live_card() }
     const hard = UI.mode === 'hard';
     put('.hd', LOGO(18) + [0, 1, 2].map(i => `<button type="button" class="pre ${b?.settings.active === i ? 'on' : ''}" data-pre="${i}" aria-pressed="${b?.settings.active === i}">P${i + 1}</button>`).join('') + btn('edit', S.edit ? 'ok' : 'pen', S.edit ? 'Save amounts' : 'Edit button amounts', S.edit) + btn('settings', 'gear', 'Settings, looks and backup') + `<span class="sp"></span><button type="button" class="chip ${hard ? 'hard' : ''}" data-do="mode" title="Play money. Click to switch between practice and hard mode.">${ICON.wallet}${hard ? 'Hard' : 'Practice'}</button>` + btn('full', UI.full ? 'less' : 'more', UI.full ? 'Show only instant trade' : 'Show orders and positions') + btn('min', 'x', 'Hide the panel'));
     put('.cn', (t ? `${pic(t)}<b title="${esc(t.name)}">${esc(t.symbol)}</b><span class="mc">${S.now ? cap(S.now, t.supply) + (t.supply ? ' MC' : '') : 'No price'}</span>` : `<b>${SITE}</b><span class="mc">no coin open</span>`) + '<span class="sp"></span>' + btn('live', 'card', 'Live PnL card', UI.live) + btn('share', 'up', 'Share PnL') + btn('cal', 'cal', 'PnL calendar') + btn('portfolio', 'list', 'Portfolio'));
@@ -256,8 +257,8 @@
     settle(); live_card();
   }
   function paintBar(b) {
-    BAR.hidden = !(UI.bar || UI.min) || !b; if (BAR.hidden) return; const all = b.equity - b.funded, el = BAR.firstElementChild, top = [...b.positions].sort((x, y) => (y.value || 0) - (x.value || 0));
-    const html = `${LOGO(20)}<span class="st"><small>Balance</small><b>${cash(b.equity)}</b></span><span class="st"><small>PnL</small><b class="${cls(all)}">${cash(all, true)} (${pct(b.funded ? all / b.funded * 100 : 0)})</b></span><span class="ps">${top.slice(0, 3).map(p => `<button type="button" class="chip" data-go="${esc(p.mint)}" title="Open ${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pnl)}">${pct(TD.pnlPct(p))}</span></button>`).join('')}${top.length > 3 ? `<span class="chip">+${top.length - 3}</span>` : ''}</span><span class="ic">${UI.min ? btn('min', 'panel', 'Show the trade panel') : ''}${btn('live', 'card', 'Live PnL card', UI.live)}${btn('share', 'up', 'Share PnL')}${btn('cal', 'cal', 'PnL calendar')}${btn('portfolio', 'list', 'Portfolio')}</span>`;
+    BAR.hidden = !(UI.bar || (UI.min && S.key)) || !b; if (BAR.hidden) return; const all = b.equity - b.funded, el = BAR.firstElementChild, top = [...b.positions].sort((x, y) => (y.value || 0) - (x.value || 0));
+    const html = `${LOGO(20)}<span class="st"><small>Balance</small><b>${cash(b.equity)}</b></span><span class="st"><small>PnL</small><b class="${cls(all)}">${cash(all, true)} (${pct(b.funded ? all / b.funded * 100 : 0)})</b></span><span class="ps">${top.slice(0, 3).map(p => `<button type="button" class="chip" data-go="${esc(p.mint)}" title="Open ${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pnl)}">${pct(TD.pnlPct(p))}</span></button>`).join('')}${top.length > 3 ? `<span class="chip">+${top.length - 3}</span>` : ''}</span><span class="ic">${!S.key ? btn('settings', 'gear', 'Settings, looks and backup') : (UI.min ? btn('min', 'panel', 'Show the trade panel') : '') + btn('live', 'card', 'Live PnL card', UI.live)}${btn('share', 'up', 'Share PnL')}${btn('cal', 'cal', 'PnL calendar')}${btn('portfolio', 'list', 'Portfolio')}</span>`;
     if (el._h !== html) { el._h = html; TD.patch(el, html) }
   }
   /** Rebuild the body only when its structure changes, so typing and focus survive the live updates. */
@@ -323,7 +324,7 @@
   let rows = [], drawn = '', drawing = false, late = 0, drawT = 0;
   const ctx = {root: LP, ui: UI, saveUI, toast, rate: () => S.rate, trades: () => rows, tag: () => TD.TAG + (UI.mode === 'hard' ? ' · Hard' : '')};
   async function live_card() {
-    const off = !UI.live || !S.book; if (LC.hidden !== off) { LC.hidden = off; if (!off) { placeCard(); bump(LC, .88) } } if (off || drawing) return;
+    const off = !UI.live || !S.book || !S.key; if (LC.hidden !== off) { LC.hidden = off; if (!off) { placeCard(); bump(LC, .97) } } if (off || drawing) return;
     // drawn as sharp as it is shown, and no more often than eight times a second
     const size = gesture === LC && LC._size || Math.min(3840, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
     const c = cardNow(), k = JSON.stringify([size, UI.liveX, UI.liveY, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);

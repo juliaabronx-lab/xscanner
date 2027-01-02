@@ -59,19 +59,19 @@ TD.CSS = `
 .t-glass :is(.p,.dlg,.card,.list,.lc){border-radius:24px}.t-glass .bar,.t-glass .btn,.t-glass .toast{border-radius:99px}.t-glass :is(.p,.bar,.dlg,.toast){backdrop-filter:blur(26px) saturate(1.5);box-shadow:0 30px 70px #0009,inset 0 1px 0 #ffffff24}.t-glass .dlg{--bg:#1a2a2ff5}.t-glass .pic{border-radius:50%}.t-glass select option{background:#1a2a2f}.t-glass .lc{border-radius:18px}
 .lp .rz{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:2;background:linear-gradient(135deg,transparent 55%,var(--t3) 55% 62%,transparent 62% 74%,var(--t3) 74% 81%,transparent 81%);opacity:.55}.lp .rz:hover,.lp .rz:focus-visible{opacity:1}
 .lp .dlg>.rz{right:6px;bottom:6px}.lp .sh{position:relative}.lp .sh .acts{padding-right:26px}
-.lp button{transition:background-color .12s,color .12s,border-color .12s,transform .09s,opacity .12s,scale .6s linear(0,0.355,0.801,1.151,1.32,1.318,1.207,1.067,0.955,0.899,0.899,0.933,0.978,1.014,1.032,1.032,1.021,1.007,0.996,0.99,0.99,0.993,0.998,1.001,1)}.lp :is(.cta,.btn,.pill,.chip,.ib):active:not(:disabled){transform:scale(.95)}
+.lp button{transition:background-color .12s,color .12s,border-color .12s,transform .09s,opacity .12s,scale .26s linear(0,.3 15%,.72 32%,.95 47%,1.05 62%,1.04 72%,1.01 86%,1)}.lp :is(.cta,.btn,.pill,.chip,.ib):active:not(:disabled){transform:scale(.95)}
 @keyframes lp-in{from{opacity:0}}@keyframes lp-rise{from{opacity:0;translate:0 10px;scale:.975}}@keyframes lp-drop{from{opacity:0;transform:translateY(-10px)}}@keyframes lp-land{from{transform:scaleX(0)}}
 .lp .ov{animation:lp-in .12s ease-out}.lp .ov>.dlg{animation:lp-rise .17s cubic-bezier(.2,.8,.3,1)}.lp .toast{animation:lp-drop .16s cubic-bezier(.2,.8,.3,1)}
 /* the bounce: a button gives way under the press and springs back, windows and messages spring in */
-.lp.bo button:active:not(:disabled,.rz,.quick){transform:none!important}.lp.bo button:active:not(:disabled,.rz){scale:.9;transition-duration:.12s,.12s,.12s,0s,.12s,.07s}.lp.bo :is(.ft,.cta,.lookb):active:not(:disabled){scale:.965}
-.bo .ov>.dlg{animation:lp-pop .46s linear(0,.22 6%,.58 13%,.9 21%,1.07 29%,1.12 36%,1.09 44%,1.02 54%,.985 63%,.98 69%,.995 81%,1.003 90%,1)}.bo .toast{animation:lp-slam .46s linear(0,.22 6%,.58 13%,.9 21%,1.07 29%,1.12 36%,1.09 44%,1.02 54%,.985 63%,.98 69%,.995 81%,1.003 90%,1)}@keyframes lp-pop{from{opacity:0;scale:.9}}@keyframes lp-slam{from{opacity:0;transform:translateY(-22px) scale(.92)}}
+.lp.bo button:active:not(:disabled,.rz,.quick){transform:none!important}.lp.bo button:active:not(:disabled,.rz){scale:.96;transition-duration:.12s,.12s,.12s,0s,.12s,.07s}.lp.bo :is(.ft,.cta,.lookb):active:not(:disabled){scale:.985}
+.bo .ov>.dlg{animation:lp-pop .26s linear(0,.3 15%,.72 32%,.95 47%,1.05 62%,1.04 72%,1.01 86%,1)}.bo .toast{animation:lp-slam .26s linear(0,.3 15%,.72 32%,.95 47%,1.05 62%,1.04 72%,1.01 86%,1)}@keyframes lp-pop{from{opacity:0;scale:.97}}@keyframes lp-slam{from{opacity:0;transform:translateY(-10px) scale(.98)}}
 @media(max-width:560px){.lp .dg button,.lp .dg i{height:48px;font-size:10.5px}.lp .dg .sm{display:none}.lp .cus{grid-template-columns:1fr 1fr}.lp .bgs{flex-wrap:wrap}.lp .bgs button{flex:0 0 72px}.lp .ch{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.lp *{transition:none!important;animation:none!important}}
 `;
 /** A card's own little bounce, played on top of wherever it stands. k is the size it springs back from. */
 TD.bump = (el, k = .975) => {
   if (!el?.animate || el.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) return; TD.still(el);
-  const x = (el._w ?? el.offsetWidth) / 2, y = (el._h2 ?? el.offsetHeight) / 2; el._bump = el.animate([{transform: `translate(${x}px,${y}px) scale(${k}) translate(${-x}px,${-y}px)`}, {transform: 'translate(0,0) scale(1) translate(0,0)'}], {duration: 460, easing: 'linear(0,.22 6%,.58 13%,.9 21%,1.07 29%,1.12 36%,1.09 44%,1.02 54%,.985 63%,.98 69%,.995 81%,1.003 90%,1)', composite: 'add'});
+  const x = (el._w ?? el.offsetWidth) / 2, y = (el._h2 ?? el.offsetHeight) / 2; el._bump = el.animate([{transform: `translate(${x}px,${y}px) scale(${k}) translate(${-x}px,${-y}px)`}, {transform: 'translate(0,0) scale(1) translate(0,0)'}], {duration: 260, easing: 'linear(0,.3 15%,.72 32%,.95 47%,1.05 62%,1.04 72%,1.01 86%,1)', composite: 'add'});
 };
 TD.still = el => { el._bump?.cancel(); el._bump = null };
 /** A tap felt in the trackpad, on browsers that offer it. Chrome doesn't yet (Jan 2027, WICG web-haptics), and then this does nothing. */
