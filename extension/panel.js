@@ -325,7 +325,7 @@
   async function live_card() {
     const off = !UI.live || !S.book; if (LC.hidden !== off) { LC.hidden = off; if (!off) { placeCard(); bump(LC, .88) } } if (off || drawing) return;
     // drawn as sharp as it is shown, and no more often than eight times a second
-    const size = (gesture === LC || LC._j?.on) && LC._size || Math.min(3840, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
+    const size = gesture === LC && LC._size || Math.min(3840, Math.ceil(UI.liveW * devicePixelRatio / 100) * 100); LC._size = size;
     const c = cardNow(), k = JSON.stringify([size, UI.liveX, UI.liveY, c.title, amt(c.pnl), c.rows.map(r => typeof r[1] === 'number' ? amt(r[1]) : r[1]), UI.unit, TD.cur, UI.card, UI.theme, UI.mode, Math.round(S.rate)]);
     if (k === drawn) return; const wait = drawn && drawT + (gesture === LC ? 24 : 120) - Date.now(); if (wait > 0) { late ||= setTimeout(() => { late = 0; live_card() }, wait); return }
     LC.querySelector('.code').textContent = TD.unitName(UI.unit); drawing = true; drawT = Date.now(); try { await Cards.draw(LC.firstElementChild, c, {unit: UI.unit, rate: S.rate, look: UI.card, theme: UI.theme, tag: ctx.tag(), size, wide: UI.liveX, tall: UI.liveY}); drawn = k } finally { drawing = false }
